@@ -1,4 +1,4 @@
-import type { Route } from "../http/ApiServer.js"
+import type { Route } from "../transport/RequestDispatcher.js"
 import type { AppContainer } from "../container.js"
 
 /**

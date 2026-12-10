@@ -1,8 +1,14 @@
 export interface BackendConfig {
-  /** Puerto HTTP local (solo loopback). Lo fija el sidecar de Tauri; default 47631. */
+  /**
+   * Transporte activo. `ipc` (default en la app empaquetada): stdin/stdout por
+   * tuberías con el proceso Rust padre, sin red. `http`: servidor loopback de
+   * desarrollo opt-in (solo cuando se lanza a mano en una terminal).
+   */
+  transport?: "ipc" | "http"
+  /** Puerto HTTP local (solo loopback). Solo se usa en modo http de desarrollo; default 47631. */
   port: number
   host: string
-  /** Token Bearer que exige la API local. Nunca sale de la máquina. */
+  /** Token Bearer que exige el servidor HTTP de desarrollo. En IPC no se usa (la tubería es el límite de confianza). */
   token: string
   /** Directorio de datos de la app (sesiones OpenCode, campañas, auditoría). */
   dataDir: string

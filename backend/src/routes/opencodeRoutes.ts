@@ -1,9 +1,10 @@
-import type { Route } from "../http/ApiServer.js"
+import type { Route } from "../transport/RequestDispatcher.js"
 import type { AppContainer } from "../container.js"
 
 /**
- * Rutas REST del backend local. La webview nunca las llama directo:
- * React -> invoke('api_request') -> Rust -> este servidor (con token).
+ * Rutas del backend local, servidas por el RequestDispatcher.
+ * La webview nunca las llama directo: React -> invoke('api_request') -> Rust
+ * -> frames IPC por tubería al worker (en dev sin Tauri: HTTP loopback con token).
  * Verbos: GET lectura, POST acción, PATCH update, DELETE baja.
  */
 export function opencodeRoutes(c: AppContainer): Route[] {

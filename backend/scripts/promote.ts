@@ -60,7 +60,7 @@ async function main() {
     const campaign = await container.promotion.startCampaign(input)
     console.log(`Campaña creada: ${campaign.id} (workspace ${campaign.workspaceDir}, sesión ${campaign.sessionID})`)
     const { sessionID } = await container.promotion.promptCampaign(campaign.id)
-    console.log(`Prompt de arranque enviado a la sesión ${sessionID}. Sigue el progreso en la UI o con los eventos SSE (/api/events).`)
+    console.log(`Prompt de arranque enviado a la sesión ${sessionID}. Sigue el progreso en la UI (los eventos llegan por el IPC interno / canal opencode://event).`)
     console.log(`Toolchain: ${JSON.stringify(await container.promotion.toolchain(campaign.id))}`)
   } finally {
     await container.stop()

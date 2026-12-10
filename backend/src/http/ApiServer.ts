@@ -1,60 +1,59 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import type { BackendConfig } from "../types/config.js"
-import { AppError, badRequest, toAppError, toJsonSafe } from "../services/errors.js"
+import { badRequest, toAppError, toJsonSafe } from "../services/errors.js"
 import type { EventService } from "../services/opencode/EventService.js"
+import { RequestDispatcher, type Route } from "../transport/RequestDispatcher.js"
+import { createLogger, errorMessage } from "../services/logger.js"
 
-export interface RouteContext {
-  params: Record<string, string>
-  query: URLSearchParams
-  body: any
-  config: BackendConfig
-}
+const httpLog = createLogger("http")
 
-export type RouteHandler = (ctx: RouteContext) => Promise<unknown> | unknown
-export interface Route { method: string; pattern: string; handler: RouteHandler }
+export type { Route, RouteContext, RouteHandler } from "../transport/RequestDispatcher.js"
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024
 
-function match(pattern: string, pathname: string): Record<string, string> | null {
-  const pSegs = pattern.split("/").filter(Boolean)
-  const aSegs = pathname.split("/").filter(Boolean)
-  if (pSegs.length !== aSegs.length) return null
-  const params: Record<string, string> = {}
-  for (let i = 0; i < pSegs.length; i++) {
-    const p = pSegs[i]!
-    if (p.startsWith(":")) params[p.slice(1)] = decodeURIComponent(aSegs[i]!)
-    else if (p !== aSegs[i]) return null
-  }
-  return params
-}
-
+/**
+ * Servidor HTTP de DESARROLLO (opt-in): solo cuando el backend se lanza a mano
+ * en una terminal (`MEDFEX_TRANSPORT=http`, p. ej. npm run backend:dev) o en
+ * tests/smoke. La app empaquetada NO usa HTTP: Rust habla con el worker por
+ * tuberías IPC (transport/IpcServer.ts), sin puerto ni token.
+ *
+ * Sigue exigiendo Bearer y sirve SSE en /api/events, porque aquí el "cliente"
+ * es un navegador/scripts locales y no una tubería de confianza.
+ */
 export class ApiServer {
   private server: Server | null = null
   private sseClients = new Set<ServerResponse>()
+  private readonly dispatcher: RequestDispatcher
 
   constructor(
     private readonly config: BackendConfig,
-    private readonly routes: Route[],
+    routes: Route[],
     private readonly events: EventService,
-  ) {}
+  ) {
+    this.dispatcher = new RequestDispatcher(config, routes)
+  }
 
   get url(): string {
     return `http://${this.config.host}:${this.config.port}`
   }
 
   async start(): Promise<void> {
+    httpLog.info(`levantando servidor HTTP de desarrollo en ${this.url}`)
     this.server = createServer((req, res) => void this.handle(req, res))
     await new Promise<void>((resolve, reject) => {
       this.server!.once("error", reject)
       this.server!.listen(this.config.port, this.config.host, resolve)
     })
+    httpLog.info(`servidor HTTP escuchando en ${this.url} (Bearer obligatorio, SSE en /api/events)`)
   }
 
   async stop(): Promise<void> {
+    httpLog.info(`cerrando servidor HTTP (${this.sseClients.size} clientes SSE conectados)`)
     for (const res of this.sseClients) res.end()
     this.sseClients.clear()
     if (this.server) await new Promise<void>((r) => this.server!.close(() => r()))
     this.server = null
+    httpLog.info("servidor HTTP cerrado")
   }
 
   /** CORS solo para orígenes loopback de desarrollo (vite en el navegador); el token sigue siendo obligatorio. */
@@ -72,6 +71,9 @@ export class ApiServer {
 
   private sendJson(req: IncomingMessage, res: ServerResponse, status: number, payload: unknown): void {
     const body = JSON.stringify(toJsonSafe(payload))
+    if (status >= 500) httpLog.error(`<- ${req.method ?? "?"} ${req.url ?? "?"} -> ${status}`)
+    else if (status >= 400) httpLog.warn(`<- ${req.method ?? "?"} ${req.url ?? "?"} -> ${status}`)
+    else httpLog.debug(`<- ${req.method ?? "?"} ${req.url ?? "?"} -> ${status}`)
     res.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(body), ...this.corsHeaders(req) })
     res.end(body)
   }
@@ -101,6 +103,7 @@ export class ApiServer {
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", "http://localhost")
     const pathname = url.pathname
+    httpLog.debug(`-> ${req.method ?? "?"} ${pathname}`)
     try {
       if (req.method === "OPTIONS") {
         res.writeHead(204, this.corsHeaders(req))
@@ -108,32 +111,30 @@ export class ApiServer {
         return
       }
       if (req.method === "GET" && pathname === "/health") {
-        return this.sendJson(req, res, 200, { ok: true, service: "medfex-backend", version: "0.1.0" })
+        const { status, payload } = await this.dispatcher.dispatch({ method: "GET", path: "/health" })
+        return this.sendJson(req, res, status, payload)
       }
       if (!this.authorized(req)) {
+        httpLog.warn(`rechazada petición sin token válido: ${req.method ?? "?"} ${pathname}`)
         return this.sendJson(req, res, 401, { error: { code: "UNAUTHORIZED", message: "Token inválido" } })
       }
       if (req.method === "GET" && pathname === "/api/events") return this.handleEvents(req, res)
 
       const method = req.method ?? "GET"
-      for (const route of this.routes) {
-        if (route.method !== method) continue
-        const params = match(route.pattern, pathname)
-        if (!params) continue
-        const body = method === "GET" || method === "DELETE" ? {} : await this.readBody(req)
-        const out = await route.handler({ params, query: url.searchParams, body, config: this.config })
-        return this.sendJson(req, res, 200, out === undefined ? { ok: true } : out)
-      }
-      return this.sendJson(req, res, 404, { error: { code: "NOT_FOUND", message: `Ruta no encontrada: ${method} ${pathname}` } })
+      const body = method === "GET" || method === "DELETE" ? {} : await this.readBody(req)
+      const { status, payload } = await this.dispatcher.dispatch({ method, path: url.pathname + url.search, body })
+      return this.sendJson(req, res, status, payload)
     } catch (err) {
       const e = toAppError(err)
-      if (!(err instanceof AppError)) console.error("[api]", e.message)
+      if (e.code !== "BAD_REQUEST") httpLog.error(`${req.method ?? "?"} ${pathname} falló: ${errorMessage(err)}`, err)
+      else httpLog.warn(`${req.method ?? "?"} ${pathname} petición inválida: ${e.message}`)
       return this.sendJson(req, res, e.status, { error: { code: e.code, message: e.message } })
     }
   }
 
-  /** SSE: el proceso Rust (Tauri) lo consume con header de auth y re-emite como eventos Tauri a la webview. */
+  /** SSE (solo dev HTTP): el consumidor re-emite cada evento a sus clientes. En la app empaquetada esto va por frames IPC `{event}`. */
   private handleEvents(_req: IncomingMessage, res: ServerResponse): void {
+    httpLog.info("cliente SSE conectado a /api/events")
     res.writeHead(200, {
       "content-type": "text/event-stream",
       "cache-control": "no-cache",
@@ -146,6 +147,7 @@ export class ApiServer {
     this.sseClients.add(res)
     const heartbeat = setInterval(() => res.write(": heartbeat\n\n"), 25_000)
     const cleanup = () => {
+      httpLog.info(`cliente SSE desconectado de /api/events (${this.sseClients.size} quedan)`)
       clearInterval(heartbeat)
       off()
       this.sseClients.delete(res)

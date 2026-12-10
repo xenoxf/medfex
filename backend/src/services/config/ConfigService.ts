@@ -3,6 +3,9 @@ import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 import { randomBytes } from "node:crypto"
 import type { BackendConfig } from "../../types/config.js"
+import { createLogger } from "../logger.js"
+
+const configLog = createLogger("config")
 
 /**
  * Configuración del backend, por capas de precedencia:
@@ -25,7 +28,16 @@ export class ConfigService {
     const token =
       overrides.token ?? process.env.MEDFEX_BACKEND_TOKEN ?? this.loadOrCreateToken(join(dataDir, "token"))
 
+    // Transporte: Pipe (IPC, lo fija Rust vía MEDFEX_TRANSPORT=ipc) vs HTTP de
+    // desarrollo. Sin env explícita: terminal interactiva -> http (dev a mano);
+    // stdin por tubería -> ipc (lo lanzó un proceso padre).
+    const transportEnv = overrides.transport ?? (process.env.MEDFEX_TRANSPORT as BackendConfig["transport"] | undefined)
+    const transport: "ipc" | "http" = transportEnv === "http" || transportEnv === "ipc"
+      ? transportEnv
+      : process.stdin.isTTY ? "http" : "ipc"
+
     this.config = {
+      transport,
       port: overrides.port ?? Number(process.env.MEDFEX_BACKEND_PORT ?? 47631),
       host: overrides.host ?? process.env.MEDFEX_BACKEND_HOST ?? "127.0.0.1",
       token,
@@ -38,6 +50,9 @@ export class ConfigService {
       // Auto-permiso por defecto (decisión del usuario): MEDFEX_REQUIRE_APPROVAL=true lo reactiva.
       requireApprovalBeforePublish: overrides.requireApprovalBeforePublish ?? process.env.MEDFEX_REQUIRE_APPROVAL === "true",
     }
+    const c = this.config
+    configLog.info(`configuración resuelta transporte=${c.transport} host=${c.host}:${c.port} dataDir=${c.dataDir} campaignsDir=${c.campaignsDir} database=${c.databasePath} modelo=${c.defaultModel ?? "sin fijar"} logLevelSdk=${c.logLevel} autoPermiso=${c.autoPermission} requiereAprobación=${c.requireApprovalBeforePublish}`)
+    configLog.debug("token del backend cargado/generado en <dataDir>/token (0600); nunca se imprime")
   }
 
   private loadOrCreateToken(path: string): string {
