@@ -1,0 +1,25 @@
+import { api } from "./transport"
+import type { AgentDTO, BackendHealth, BackendStatus, McpServerDTO, SkillDTO } from "../types/backend"
+
+/** Catálogos y estado del sistema para paneles de la UI (modelos, MCPs, agentes, salud). */
+export const catalogService = {
+  health: () => api.get<BackendHealth>("/health"),
+
+  backendStatus: async (): Promise<BackendStatus> => {
+    const { invoke } = await import("@tauri-apps/api/core")
+    return invoke<BackendStatus>("backend_status")
+  },
+
+  serverInfo: () => api.get<Record<string, unknown>>("/api/server/info"),
+
+  agents: (directory?: string) => api.get<{ data: AgentDTO[] }>(`/api/agents${directory ? `?directory=${encodeURIComponent(directory)}` : ""}`),
+
+  skills: (directory?: string) => api.get<{ data: SkillDTO[] }>(`/api/skills${directory ? `?directory=${encodeURIComponent(directory)}` : ""}`),
+
+  models: () => api.get<{ data: Array<{ id: string; providerID?: string }> }>("/api/models"),
+
+  mcpServers: (directory?: string) => api.get<{ data: McpServerDTO[] }>(`/api/mcp${directory ? `?directory=${encodeURIComponent(directory)}` : ""}`),
+
+  connectMcp: (server: string, directory?: string) => api.post(`/api/mcp/${encodeURIComponent(server)}/connect`, { directory }),
+  disconnectMcp: (server: string, directory?: string) => api.post(`/api/mcp/${encodeURIComponent(server)}/disconnect`, { directory }),
+}

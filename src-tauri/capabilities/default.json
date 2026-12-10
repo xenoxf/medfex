@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permisos de la ventana principal: eventos + ejecutar el sidecar del backend. La webview nunca abre red ni procesos directamente; todo pasa por el comando api_request.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:event:allow-listen",
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [{ "name": "binaries/medfex-backend", "sidecar": true }]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+import { listen, type UnlistenFn } from "@tauri-apps/api/event"
+import { api } from "./transport"
+import type { AppEventEnvelope, BackendSession, PermissionRequestDTO } from "../types/backend"
+
+/** Sesiones OpenCode + prompts + permisos + eventos en streaming. Así de simple para la UI. */
+export const sessionService = {
+  list: (params: { archived?: boolean; search?: string } = {}) =>
+    api.get<BackendSession[]>(`/api/sessions?archived=${params.archived ? "true" : "false"}${params.search ? `&search=${encodeURIComponent(params.search)}` : ""}`),
+
+  get: (sessionID: string) => api.get<BackendSession>(`/api/sessions/${sessionID}`),
+
+  create: (input: { directory: string; title?: string; agent?: string }) => api.post<BackendSession>("/api/sessions", input),
+
+  /** Envía un mensaje humano al agente. El progreso llega por onEvent. */
+  prompt: (sessionID: string, text: string) => api.post(`/api/sessions/${sessionID}/prompt`, { text }),
+
+  interrupt: (sessionID: string) => api.post(`/api/sessions/${sessionID}/interrupt`, {}),
+
+  remove: (sessionID: string) => api.delete(`/api/sessions/${sessionID}`),
+
+  messages: (sessionID: string) => api.get<{ data: unknown[] }>(`/api/sessions/${sessionID}/messages?limit=100`),
+
+  pendingPermissions: (sessionID: string) => api.get<PermissionRequestDTO[]>(`/api/sessions/${sessionID}/permissions`),
+
+  replyPermission: (sessionID: string, requestID: string, decision: "once" | "always" | "reject") =>
+    api.post(`/api/sessions/${sessionID}/permissions/${requestID}/reply`, { decision }),
+
+  /** Eventos del agente en vivo (texto, tools, permisos…) vía puente Tauri. Devuelve la función para desuscribir. */
+  async onEvent(handler: (event: AppEventEnvelope) => void): Promise<UnlistenFn> {
+    return listen<AppEventEnvelope>("opencode://event", (e) => handler(e.payload))
+  },
+}

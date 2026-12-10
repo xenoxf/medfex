@@ -78,6 +78,11 @@ export class PromotionService {
       metadata: { campaignID: campaign.id },
       permissions: this.sessionPermissions(),
     })
+    // Segundo reload tras crear la sesión: el host cachea el Location al primer uso
+    // y sin esto los listados de agentes/skills de la UI verían el estado vacío inicial.
+    // La carga es asíncrona: esperamos (acotado) a que el promoter sea visible.
+    await this.deps.hosts.reloadLocation(campaign.workspaceDir)
+    await this.waitForPromoter(campaign.workspaceDir)
     const withSession = this.deps.campaignsStore.update(campaign.id, { sessionID: session.id, status: "researching" })
     this.deps.audit.record({ campaignID: campaign.id, sessionID: session.id, action: "campaign.started", detail: { channels: channelIDs, workspace: campaign.workspaceDir } })
     return withSession
@@ -135,6 +140,18 @@ export class PromotionService {
       ].join("\n"),
     })
     return { draftId: draftID, sessionID: campaign.sessionID }
+  }
+
+  /** Polling acotado hasta que el Location expone al agente promoter. */
+  private async waitForPromoter(directory: string): Promise<void> {
+    const host = this.deps.hosts.hostNow()
+    for (let attempt = 0; attempt < 30; attempt++) {
+      try {
+        const out = await host.agent.list({ location: { directory } })
+        if ((out.data ?? []).some((a: { id?: string }) => a.id === PromotionService.AGENT)) return
+      } catch { /* Location aún cargando: seguir */ }
+      await new Promise((r) => setTimeout(r, 500))
+    }
   }
 
   async toolchain(campaignID?: string): Promise<ToolchainReport> {
