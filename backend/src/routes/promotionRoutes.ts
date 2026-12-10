@@ -6,6 +6,7 @@ export function promotionRoutes(c: AppContainer): Route[] {
   return [
     { method: "GET", pattern: "/api/promotion/channels", handler: ({ query }) => channels.list((query.get("kind") as never) ?? undefined) },
     { method: "GET", pattern: "/api/promotion/channels/recommended", handler: ({ query }) => promotion.recommendChannels({ prompt: query.get("prompt") ?? "", audienceHint: query.get("audience") ?? undefined, tagline: query.get("tagline") ?? undefined, appName: query.get("app") ?? undefined }, Number(query.get("limit") ?? 6)) },
+    { method: "GET", pattern: "/api/promotion/channels/health", handler: ({ query }) => catalogHealth.check(query.get("refresh") === "true") },
     { method: "GET", pattern: "/api/promotion/channels/:channelID", handler: ({ params }) => channels.get(params.channelID!) ?? { error: "canal no encontrado" } },
 
     { method: "POST", pattern: "/api/promotion/campaigns", handler: ({ body }) => promotion.startCampaign(body) },
@@ -54,7 +55,6 @@ export function promotionRoutes(c: AppContainer): Route[] {
     { method: "POST", pattern: "/api/promotion/copy-library", handler: ({ body }) => copyLibrary.save(body) },
     { method: "POST", pattern: "/api/promotion/publications/check", handler: ({ body }) => publications.check(body) },
     { method: "POST", pattern: "/api/promotion/publications", handler: ({ body }) => publications.record(body) },
-    { method: "GET", pattern: "/api/promotion/channels/health", handler: ({ query }) => catalogHealth.check(query.get("refresh") === "true") },
     { method: "GET", pattern: "/api/promotion/campaigns/:campaignID/budget", handler: ({ params }) => budgets.usage(params.campaignID!) },
     { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/budget/cap", handler: async ({ params, body }) => { budgets.setCap(params.campaignID!, body.capUsd); return budgets.usage(params.campaignID!) } },
     { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/drafts/:draftID/variants", handler: ({ params, body }) => drafts.addVariant(params.campaignID!, params.draftID!, body) },

@@ -8,6 +8,12 @@ import { createLogger } from "../logger.js"
 
 const draftLog = createLogger("drafts")
 
+const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
+
+function assertSafeSegment(value: string, what: string): void {
+  if (!SAFE_SEGMENT.test(value)) throw badRequest(`${what} inválido: usa solo letras, números, "_" y "-"`)
+}
+
 export class DraftService {
   constructor(private readonly campaigns: CampaignStore) {}
 
@@ -19,6 +25,7 @@ export class DraftService {
   }
 
   private writeMd(draft: Draft): void {
+    assertSafeSegment(draft.channelID, "channelID")
     const campaign = this.campaigns.get(draft.campaignID)
     const md = `# ${draft.title}\n\nCanal: ${draft.channelID} · Estado: ${draft.status}\n\n${draft.body}\n`
     writeFileSync(join(campaign.workspaceDir, "drafts", `${draft.channelID}.md`), md, "utf8")
@@ -26,6 +33,7 @@ export class DraftService {
 
   create(campaignID: string, input: { channelID: string; title: string; body: string }): Draft {
     if (!input.channelID?.trim() || !input.title?.trim() || !input.body?.trim()) throw badRequest("channelID, title y body son obligatorios")
+    assertSafeSegment(input.channelID, "channelID")
     const now = Date.now()
     const draft: Draft = { id: randomUUID().slice(0, 8), campaignID, channelID: input.channelID, title: input.title, body: input.body, status: "draft", createdAt: now, updatedAt: now }
     writeFileSync(join(this.dir(campaignID), `${draft.id}.json`), JSON.stringify(draft, null, 2), "utf8")
@@ -36,6 +44,7 @@ export class DraftService {
   }
 
   get(campaignID: string, draftID: string): Draft {
+    assertSafeSegment(draftID, "draftID")
     const path = join(this.dir(campaignID), `${draftID}.json`)
     if (!existsSync(path)) throw notFound(`Borrador ${draftID}`)
     return JSON.parse(readFileSync(path, "utf8")) as Draft
@@ -43,10 +52,15 @@ export class DraftService {
 
   list(campaignID: string): Draft[] {
     const dir = this.dir(campaignID)
-    return readdirSync(dir)
-      .filter((f) => f.endsWith(".json"))
-      .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")) as Draft)
-      .sort((a, b) => b.createdAt - a.createdAt)
+    const out: Draft[] = []
+    for (const f of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+      try {
+        out.push(JSON.parse(readFileSync(join(dir, f), "utf8")) as Draft)
+      } catch {
+        draftLog.warn(`borrador corrupto ignorado: ${f}`)
+      }
+    }
+    return out.sort((a, b) => b.createdAt - a.createdAt)
   }
 
   addVariant(campaignID: string, draftID: string, variant: DraftVariant): Draft {
@@ -59,9 +73,15 @@ export class DraftService {
     return draft
   }
 
-  update(campaignID: string, draftID: string, patch: { title?: string; body?: string; status?: DraftStatus; publishedUrl?: string }): Draft {
+  update(campaignID: string, draftID: string, patch: { title?: string; body?: string; status?: DraftStatus; publishedUrl?: string; channelID?: string }): Draft {
     const draft = this.get(campaignID, draftID)
-    Object.assign(draft, patch, { updatedAt: Date.now() })
+    if (patch.channelID !== undefined) assertSafeSegment(patch.channelID, "channelID")
+    if (patch.title !== undefined) draft.title = patch.title
+    if (patch.body !== undefined) draft.body = patch.body
+    if (patch.status !== undefined) draft.status = patch.status
+    if (patch.publishedUrl !== undefined) draft.publishedUrl = patch.publishedUrl
+    if (patch.channelID !== undefined) draft.channelID = patch.channelID
+    draft.updatedAt = Date.now()
     writeFileSync(join(this.dir(campaignID), `${draft.id}.json`), JSON.stringify(draft, null, 2), "utf8")
     this.writeMd(draft)
     draftLog.info(`borrador ${draftID} actualizado en campaña ${campaignID}: estado=${draft.status}${draft.publishedUrl ? ` url=${draft.publishedUrl}` : ""}`)

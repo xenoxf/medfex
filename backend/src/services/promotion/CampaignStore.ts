@@ -23,9 +23,11 @@ export class CampaignStore {
   }
 
   get(id: string): Campaign {
-    const dir = join(this.campaignsDir, readdirSync(this.campaignsDir).find((d) => d.startsWith(id)) ?? "")
-    const path = join(dir, "manifest.json")
-    if (!dir || !existsSync(path)) throw notFound(`Campaña ${id}`)
+    if (!id || /[\\/]/.test(id) || id === "." || id === "..") throw notFound(`Campaña ${id}`)
+    const dirName = readdirSync(this.campaignsDir).find((d) => d === id || d.startsWith(`${id}-`))
+    if (!dirName) throw notFound(`Campaña ${id}`)
+    const path = join(this.campaignsDir, dirName, "manifest.json")
+    if (!existsSync(path)) throw notFound(`Campaña ${id}`)
     return JSON.parse(readFileSync(path, "utf8")) as Campaign
   }
 
