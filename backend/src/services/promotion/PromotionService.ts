@@ -12,6 +12,7 @@ import type { ChannelCatalogService } from "./ChannelCatalogService.js"
 import type { AuditService } from "./AuditService.js"
 import type { ApprovalGateService } from "./ApprovalGateService.js"
 import type { DraftService } from "./DraftService.js"
+import type { ChannelMetricsService } from "./GrowthServices.js"
 
 /**
  * Orquestador del caso de uso "promociona mi app".
@@ -35,6 +36,7 @@ export class PromotionService {
     drafts: DraftService
     approvals: ApprovalGateService
     audit: AuditService
+    metrics?: ChannelMetricsService
   }) {}
 
   /** Agente por defecto de las campañas (definido en .opencode/agents/promoter.md). */
@@ -164,6 +166,9 @@ export class PromotionService {
   }
 
   recommendChannels(input: PromotionInput, limit = 6) {
-    return this.deps.channels.recommend(input, limit)
+    // Heurística del catálogo + historial real (canales que ya convirtieron suben).
+    const scored = this.deps.channels.recommend(input, Math.max(limit * 3, limit))
+    const withMetrics = scored.map((c) => ({ ...c, score: c.score + (this.deps.metrics?.boostFor(c.id) ?? 0) }))
+    return withMetrics.sort((a, b) => b.score - a.score).slice(0, limit)
   }
 }

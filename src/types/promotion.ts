@@ -132,6 +132,12 @@ export interface AppNotification {
   createdAt: number
 }
 
+export interface AssetTask { channelID?: string; kind: string; spec: string; action: "existing" | "generate" | "capture" | "record"; path?: string }
+export interface CampaignReply { id: string; campaignID: string; channelID: string; author?: string; text: string; url?: string; suggestedReply?: string; status: string; createdAt: number }
+export interface ChannelMetric { channelID: string; campaignID: string; ts: number; status: "published" | "blocked" | "queued"; clicks?: number; signups?: number; quality?: number; url?: string }
+export interface CopyWinner { id: string; channelID: string; title: string; body: string; performance?: string; createdAt: number }
+export interface CampaignBudget { campaignID: string; capUsd?: number; spentUsd: number; tokensIn: number; tokensOut: number; overBudget: boolean }
+
 export interface ToolchainReport {
   browser: { playwrightMcp: boolean; detail: string }
   computerUse: { installed: boolean; doctorOk: boolean; detail: string }

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
-import type { Draft, DraftStatus } from "../../types/promotion.js"
+import type { Draft, DraftStatus, DraftVariant } from "../../types/promotion.js"
 import { badRequest, notFound } from "../errors.js"
 import type { CampaignStore } from "./CampaignStore.js"
 
@@ -48,6 +48,16 @@ export class DraftService {
       .filter((f) => f.endsWith(".json"))
       .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")) as Draft)
       .sort((a, b) => b.createdAt - a.createdAt)
+  }
+
+  /** Añade una variante A/B al borrador (la ganadora se promueve copiando title/body vía update). */
+  addVariant(campaignID: string, draftID: string, variant: DraftVariant): Draft {
+    if (!variant.label?.trim() || !variant.title?.trim() || !variant.body?.trim()) throw badRequest("label, title y body son obligatorios")
+    const draft = this.get(campaignID, draftID)
+    draft.variants = [...(draft.variants ?? []), variant]
+    draft.updatedAt = Date.now()
+    writeFileSync(join(this.dir(campaignID), `${draft.id}.json`), JSON.stringify(draft, null, 2), "utf8")
+    return draft
   }
 
   update(campaignID: string, draftID: string, patch: { title?: string; body?: string; status?: DraftStatus; publishedUrl?: string }): Draft {

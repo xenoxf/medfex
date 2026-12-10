@@ -1,5 +1,5 @@
 import { api } from "./transport"
-import type { AppNotification, Campaign, ConnectIntent, ConnectorPlatform, Draft, HostingPlatformId, LandingSite, PromotionChannel, PromotionInput, ScheduledJob, ToolchainReport } from "../types/promotion"
+import type { AppNotification, AssetTask, Campaign, CampaignBudget, CampaignReply, ChannelMetric, ConnectIntent, ConnectorPlatform, CopyWinner, Draft, HostingPlatformId, LandingSite, PromotionChannel, PromotionInput, ScheduledJob, ToolchainReport } from "../types/promotion"
 
 /**
  * Caso de uso principal de Medfex en 4 verbos para la UI:
@@ -68,6 +68,25 @@ export const promotionService = {
   notifications: (campaignID?: string, unreadOnly = false) =>
     api.get<AppNotification[]>(`/api/promotion/notifications?unread=${unreadOnly}${campaignID ? `&campaignID=${campaignID}` : ""}`),
   markNotificationRead: (id: string) => api.post(`/api/promotion/notifications/${id}/read`, {}),
+
+  /** Plan de assets por canal (qué existe, qué generar/capturar/grabar). */
+  assetsPlan: (campaignID: string) => api.get<{ tasks: AssetTask[]; available: string[]; missing: number }>(`/api/promotion/campaigns/${campaignID}/assets/plan`),
+
+  /** Bandeja única de comentarios entre canales + respuesta sugerida. */
+  replies: (campaignID: string) => api.get<CampaignReply[]>(`/api/promotion/campaigns/${campaignID}/replies`),
+  addReply: (campaignID: string, reply: { channelID: string; author?: string; text: string; url?: string }) => api.post<CampaignReply>(`/api/promotion/campaigns/${campaignID}/replies`, reply),
+  suggestReply: (campaignID: string, replyID: string) => api.post<CampaignReply>(`/api/promotion/campaigns/${campaignID}/replies/${replyID}/suggest`, {}),
+
+  /** Métricas y biblioteca: lo que funcionó ordena las próximas recomendaciones. */
+  recordMetric: (metric: Omit<ChannelMetric, "ts">) => api.post<ChannelMetric>("/api/promotion/metrics", metric),
+  copyLibrary: (channelID?: string) => api.get<CopyWinner[]>(`/api/promotion/copy-library${channelID ? `?channelID=${channelID}` : ""}`),
+  saveCopyWinner: (winner: { channelID: string; title: string; body: string; performance?: string }) => api.post<CopyWinner>("/api/promotion/copy-library", winner),
+  checkDuplicate: (input: { appUrl?: string; appName?: string; channelID: string; title: string }) => api.post("/api/promotion/publications/check", input),
+  library: () => api.get("/api/promotion/library"),
+  budget: (campaignID: string) => api.get<CampaignBudget>(`/api/promotion/campaigns/${campaignID}/budget`),
+  setBudgetCap: (campaignID: string, capUsd: number) => api.post<CampaignBudget>(`/api/promotion/campaigns/${campaignID}/budget/cap`, { capUsd }),
+  addDraftVariant: (campaignID: string, draftID: string, variant: { label: string; title: string; body: string }) =>
+    api.post<Draft>(`/api/promotion/campaigns/${campaignID}/drafts/${draftID}/variants`, variant),
 
   /** Estado de navegador/Computer Use/MCPs para enseñar avisos accionables en la UI. */
   toolchain: (campaignID?: string) => api.get<ToolchainReport>(`/api/promotion/toolchain${campaignID ? `?campaignID=${campaignID}` : ""}`),

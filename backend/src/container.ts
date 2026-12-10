@@ -21,6 +21,9 @@ import { ConnectorService } from "./services/landing/ConnectorService.js"
 import { LandingService } from "./services/landing/LandingService.js"
 import { NotificationService } from "./services/promotion/NotificationService.js"
 import { ScheduleService } from "./services/promotion/ScheduleService.js"
+import { AssetPipelineService } from "./services/promotion/AssetPipelineService.js"
+import { ReplyInboxService } from "./services/promotion/ReplyInboxService.js"
+import { CampaignBudgetService, CatalogFreshnessService, ChannelMetricsService, CopyLibraryService, LibraryService, PublicationRegistryService } from "./services/promotion/GrowthServices.js"
 import type { BackendConfig } from "./types/config.js"
 
 /**
@@ -62,6 +65,14 @@ export class AppContainer {
   readonly landing: LandingService
   readonly notifications: NotificationService
   readonly schedules: ScheduleService
+  readonly assets: AssetPipelineService
+  readonly replies: ReplyInboxService
+  readonly metrics: ChannelMetricsService
+  readonly copyLibrary: CopyLibraryService
+  readonly publications: PublicationRegistryService
+  readonly catalogHealth: CatalogFreshnessService
+  readonly budgets: CampaignBudgetService
+  readonly library: LibraryService
 
   constructor(configOverrides: Partial<BackendConfig> = {}) {
     this.configService = new ConfigService(configOverrides)
@@ -93,6 +104,14 @@ export class AppContainer {
     this.accounts = new AccountService(this.campaignsStore)
     this.audit = new AuditService(this.config.dataDir)
     this.approvals = new ApprovalGateService(this.permissions, this.audit, this.config.requireApprovalBeforePublish)
+    this.metrics = new ChannelMetricsService(this.config.dataDir)
+    this.copyLibrary = new CopyLibraryService(this.config.dataDir)
+    this.publications = new PublicationRegistryService(this.config.dataDir)
+    this.catalogHealth = new CatalogFreshnessService(this.config.dataDir, this.channels)
+    this.budgets = new CampaignBudgetService(this.config.dataDir, this.campaignsStore, this.sessions)
+    this.assets = new AssetPipelineService(this.campaignsStore)
+    this.replies = new ReplyInboxService(this.campaignsStore, this.generate)
+    this.library = new LibraryService(this.campaignsStore, this.accounts, this.metrics, this.publications)
     this.promotion = new PromotionService({
       config: this.config,
       hosts: this.hosts,
@@ -106,6 +125,7 @@ export class AppContainer {
       drafts: this.drafts,
       approvals: this.approvals,
       audit: this.audit,
+      metrics: this.metrics,
     })
     this.connectors = new ConnectorService()
     this.landing = new LandingService({ campaigns: this.campaignsStore, sessions: this.sessions, mcp: this.mcp, connectors: this.connectors })

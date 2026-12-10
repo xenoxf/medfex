@@ -89,6 +89,8 @@ export interface Draft {
   channelID: string
   title: string
   body: string
+  /** Variantes A/B del mismo borrador (la ganadora se marca copiando title/body) */
+  variants?: DraftVariant[]
   status: DraftStatus
   createdAt: number
   updatedAt: number
@@ -190,6 +192,87 @@ export interface AppNotification {
   kind: "job_due" | "published" | "blocked" | "info"
   read: boolean
   createdAt: number
+}
+
+/** --- Crecimiento/medición (puntos 4,5,8,9,10,12,13) --- */
+
+export type AssetKind = "logo" | "gallery" | "og-image" | "screenshot" | "video" | "favicon"
+export type AssetAction = "existing" | "generate" | "capture" | "record"
+
+export interface AssetTask {
+  channelID?: string
+  kind: AssetKind
+  spec: string
+  action: AssetAction
+  path?: string
+}
+
+export type ReplyStatus = "new" | "suggested" | "sent" | "ignored"
+
+export interface CampaignReply {
+  id: string
+  campaignID: string
+  channelID: string
+  author?: string
+  text: string
+  url?: string
+  suggestedReply?: string
+  status: ReplyStatus
+  createdAt: number
+}
+
+export interface ChannelMetric {
+  channelID: string
+  campaignID: string
+  ts: number
+  status: "published" | "blocked" | "queued"
+  clicks?: number
+  signups?: number
+  /** calidad percibida 0..5 que reporta el agente al cerrar el canal */
+  quality?: number
+  url?: string
+}
+
+export interface CopyWinner {
+  id: string
+  channelID: string
+  title: string
+  body: string
+  performance?: string
+  createdAt: number
+}
+
+export interface PublicationRecord {
+  appKey: string
+  channelID: string
+  titleHash: string
+  url?: string
+  campaignID: string
+  ts: number
+}
+
+export interface ChannelHealth {
+  channelID: string
+  url: string
+  checkedAt: number
+  ok: boolean
+  httpStatus?: number
+  stale: boolean
+}
+
+export interface CampaignBudget {
+  campaignID: string
+  capUsd?: number
+  spentUsd: number
+  tokensIn: number
+  tokensOut: number
+  overBudget: boolean
+}
+
+export interface DraftVariant {
+  label: string
+  title: string
+  body: string
 }
 
 export interface ToolchainReport {

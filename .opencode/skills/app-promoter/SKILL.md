@@ -40,6 +40,9 @@ En campaña autónoma (la instrucción inicial autoriza todo) no hay espera de r
 4. Si un canal te bloquea (captcha/2FA/pago/verificación imposible): regístralo y sigue con el resto. La campaña es un conjunto; ningún canal único la detiene.
 
 ## Fase 5 — Primeras respuestas (convierte visitas en usuarios)
-- La primera hora tras publicar importa más que el post: responde comentarios rápido, con datos y sin vender. Prepara respuestas a objeciones típicas usando `community-posting`.
+- La primera hora tras publicar importa más que el post: responde comentarios rápido, con datos y sin vender. Registra cada comentario en la bandeja de la campaña (replies) y guarda la respuesta sugerida enviada.
 - No discutas con críticos: agradece, corrige lo cierto, enlaza a docs/repo.
+- Cierra el canal con datos: registra la métrica (publicado/bloqueado, URL, calidad percibida, registros si se ven) en el sistema de métricas — eso reordena las recomendaciones futuras.
+- Si un texto rindió, guárdalo en la biblioteca de copy ganadora del canal (como base, nunca copy-pegar) y deja variantes A/B en los borradores que sigan.
+- Antes de publicar en un canal: comprueba el registro anti-duplicados (mismo producto+canal+título o <7 días) para no repetir.
 - Actualiza RESUMEN.md con reacciones y deja notas para la siguiente tanda (qué canal funcionó, qué copy gusta).

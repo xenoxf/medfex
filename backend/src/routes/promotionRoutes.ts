@@ -9,7 +9,7 @@ import type { AppContainer } from "../container.js"
  *   listDrafts / toolchain / audit      -> GETs de abajo
  */
 export function promotionRoutes(c: AppContainer): Route[] {
-  const { promotion, channels, campaignsStore, drafts, accounts, audit, approvals, connectors, landing, notifications, schedules } = c
+  const { promotion, channels, campaignsStore, drafts, accounts, audit, approvals, connectors, landing, notifications, schedules, assets, replies, metrics, copyLibrary, publications, catalogHealth, budgets, library } = c
   return [
     { method: "GET", pattern: "/api/promotion/channels", handler: ({ query }) => channels.list((query.get("kind") as never) ?? undefined) },
     { method: "GET", pattern: "/api/promotion/channels/recommended", handler: ({ query }) => promotion.recommendChannels({ prompt: query.get("prompt") ?? "", audienceHint: query.get("audience") ?? undefined, tagline: query.get("tagline") ?? undefined, appName: query.get("app") ?? undefined }, Number(query.get("limit") ?? 6)) },
@@ -50,5 +50,23 @@ export function promotionRoutes(c: AppContainer): Route[] {
     { method: "GET", pattern: "/api/promotion/notifications", handler: ({ query }) => notifications.list({ campaignID: query.get("campaignID") ?? undefined, unreadOnly: query.get("unread") === "true", limit: Number(query.get("limit") ?? 100) }) },
     { method: "POST", pattern: "/api/promotion/notifications/:notificationID/read", handler: ({ params }) => ({ ok: notifications.markRead(params.notificationID!) }) },
     { method: "POST", pattern: "/api/promotion/notifications/read-all", handler: ({ body }) => ({ marked: notifications.markAllRead(body?.campaignID) }) },
+
+    // --- Crecimiento: assets, inbox, biblioteca, métricas, anti-duplicados, frescura, presupuesto, A/B ---
+    { method: "GET", pattern: "/api/promotion/campaigns/:campaignID/assets/plan", handler: ({ params }) => assets.plan(params.campaignID!) },
+    { method: "GET", pattern: "/api/promotion/campaigns/:campaignID/replies", handler: ({ params, query }) => replies.list(params.campaignID!, (query.get("status") as never) ?? undefined) },
+    { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/replies", handler: ({ params, body }) => replies.add(params.campaignID!, body) },
+    { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/replies/:replyID/suggest", handler: ({ params }) => replies.suggest(params.campaignID!, params.replyID!) },
+    { method: "PATCH", pattern: "/api/promotion/campaigns/:campaignID/replies/:replyID", handler: ({ params, body }) => replies.update(params.campaignID!, params.replyID!, body) },
+    { method: "GET", pattern: "/api/promotion/library", handler: () => library.overview() },
+    { method: "GET", pattern: "/api/promotion/metrics", handler: ({ query }) => metrics.list(query.get("channelID") ?? undefined) },
+    { method: "POST", pattern: "/api/promotion/metrics", handler: ({ body }) => metrics.record(body) },
+    { method: "GET", pattern: "/api/promotion/copy-library", handler: ({ query }) => copyLibrary.list(query.get("channelID") ?? undefined) },
+    { method: "POST", pattern: "/api/promotion/copy-library", handler: ({ body }) => copyLibrary.save(body) },
+    { method: "POST", pattern: "/api/promotion/publications/check", handler: ({ body }) => publications.check(body) },
+    { method: "POST", pattern: "/api/promotion/publications", handler: ({ body }) => publications.record(body) },
+    { method: "GET", pattern: "/api/promotion/channels/health", handler: ({ query }) => catalogHealth.check(query.get("refresh") === "true") },
+    { method: "GET", pattern: "/api/promotion/campaigns/:campaignID/budget", handler: ({ params }) => budgets.usage(params.campaignID!) },
+    { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/budget/cap", handler: async ({ params, body }) => { budgets.setCap(params.campaignID!, body.capUsd); return budgets.usage(params.campaignID!) } },
+    { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/drafts/:draftID/variants", handler: ({ params, body }) => drafts.addVariant(params.campaignID!, params.draftID!, body) },
   ]
 }
