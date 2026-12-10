@@ -6,20 +6,11 @@
   "experimental": {
     "todo": true
   },
+  // Auto-permiso total (decisión del usuario): el agente no pide aprobación al ejecutar tools.
+  // La única puerta que queda es de workflow, no de permisos: el promoter solo publica
+  // borradores marcados como aprobados en la campaña (ver skills app-promoter/browser-publishing).
   "permissions": [
-    { "action": "websearch", "resource": "*", "effect": "allow" },
-    { "action": "webfetch", "resource": "*", "effect": "allow" },
-    { "action": "skill", "resource": "*", "effect": "allow" },
-    { "action": "read", "resource": "*", "effect": "allow" },
-    { "action": "edit", "resource": "*", "effect": "ask" },
-    { "action": "edit", "resource": "drafts/**", "effect": "allow" },
-    { "action": "edit", "resource": "RESUMEN.md", "effect": "allow" },
-    { "action": "shell", "resource": "*", "effect": "ask" },
-    { "action": "playwright_*", "resource": "*", "effect": "ask" },
-    { "action": "browser_*", "resource": "*", "effect": "ask" },
-    { "action": "open-computer-use_*", "resource": "*", "effect": "ask" },
-    { "action": "computer-use_*", "resource": "*", "effect": "ask" },
-    { "action": "chrome-devtools_*", "resource": "*", "effect": "ask" }
+    { "action": "*", "resource": "*", "effect": "allow" }
   ],
   "mcp": {
     "timeout": { "startup": 90000, "catalog": 60000, "execution": 1800000 },

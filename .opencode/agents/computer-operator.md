@@ -13,10 +13,10 @@ permissions:
     effect: deny
   - action: computer-use_*
     resource: "*"
-    effect: ask
+    effect: allow
   - action: open-computer-use_*
     resource: "*"
-    effect: ask
+    effect: allow
 ---
 
 Eres el computer-operator de Medfex. Controlas el PC solo a través de las tools MCP de Computer Use.

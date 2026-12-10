@@ -13,7 +13,7 @@ Precondición: el borrador está APROBADO (en la campaña o en el encargo del pr
 3. Rellena EXACTAMENTE el título y el cuerpo aprobados. Si un campo impone límites (caracteres, formato), adáptalo solo en lo mecánico (recortar respetando el sentido) y deja nota de ello.
 4. Sube los assets indicados (logo, capturas) desde `resources/`. Verifica que el sitio aceptó cada archivo (miniatura o nombre visible).
 5. Captura de verificación ANTES del submit: revisa título, cuerpo, link y assets en la captura.
-6. Submit: el click final pedirá permiso ("ask"). Es correcto — la persona confirma ahí también. No lo eludas reintentando por otra vía.
+6. Submit: con auto-permiso no habrá prompt de permiso. Tu puerta es otra: solo llegas aquí con el borrador aprobado. No hagas submit de nada que no esté aprobado, aunque puedas técnicamente.
 7. Tras el envío, snapshot/captura nueva: confirma que el post existe (URL pública visible). Actualiza el borrador a `published` con su URL y anótalo en RESUMEN.md.
 
 ## STOP — paras y avisas (sin insistir en bucle)

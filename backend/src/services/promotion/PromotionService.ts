@@ -39,22 +39,9 @@ export class PromotionService {
   /** Agente por defecto de las campañas (definido en .opencode/agents/promoter.md). */
   static readonly AGENT = "promoter"
 
-  /** Permisos de sesión: investigar/redactar libre; navegador, escritorio y shell siempre preguntan. */
+  /** Permisos de sesión: auto-permiso total (decisión del usuario). El control queda en el workflow (borrador aprobado). */
   sessionPermissions() {
-    return [
-      { action: "websearch", resource: "*", effect: "allow" as const },
-      { action: "webfetch", resource: "*", effect: "allow" as const },
-      { action: "skill", resource: "*", effect: "allow" as const },
-      { action: "read", resource: "*", effect: "allow" as const },
-      { action: "edit", resource: "drafts/**", effect: "allow" as const },
-      { action: "edit", resource: "RESUMEN.md", effect: "allow" as const },
-      { action: "edit", resource: "*", effect: "ask" as const },
-      { action: "playwright_*", resource: "*", effect: "ask" as const },
-      { action: "browser_*", resource: "*", effect: "ask" as const },
-      { action: "open-computer-use_*", resource: "*", effect: "ask" as const },
-      { action: "computer-use_*", resource: "*", effect: "ask" as const },
-      { action: "shell", resource: "*", effect: "ask" as const },
-    ]
+    return [{ action: "*", resource: "*", effect: "allow" as const }]
   }
 
   async startCampaign(input: PromotionInput): Promise<Campaign> {

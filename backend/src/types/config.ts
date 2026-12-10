@@ -14,6 +14,6 @@ export interface BackendConfig {
   defaultModel?: string
   /** Nivel de log del host embebido. */
   logLevel: "debug" | "info" | "warn" | "error"
-  /** Si true, el agente nunca publica sin aprobación humana explícita (default: true). */
+  /** Si true, ApprovalGate degrada "always"->"once" al publicar. Default: false (auto-permiso del usuario). */
   requireApprovalBeforePublish: boolean
 }
