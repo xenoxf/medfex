@@ -1,5 +1,6 @@
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { ArrowLeft, CalendarClock, FileText, Image as ImageIcon, Inbox, MessagesSquare, RefreshCw, ScrollText } from "lucide-react"
+import { EmptyState } from "../components/primitives"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
 import { useAppStore } from "../store"
@@ -68,7 +69,14 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
     return (
       <div className="pad">
         <button className="btn btn-ghost btn-sm" onClick={() => setView({ kind: "board" })}><ArrowLeft size={14} /> Campañas</button>
-        <div className="empty-note" style={{ marginTop: 16 }}>{error}</div>
+        <div style={{ marginTop: 16 }}>
+          <EmptyState
+            title="No se pudo cargar la campaña"
+            action={<button className="btn btn-sm" onClick={() => setView({ kind: "board" })}><ArrowLeft size={14} /> Volver a campañas</button>}
+          >
+            <p>{error}</p>
+          </EmptyState>
+        </div>
       </div>
     )
   }

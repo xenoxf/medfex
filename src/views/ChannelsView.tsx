@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { ExternalLink, HeartPulse, Loader2, Search, Sparkles } from "lucide-react"
+import { ExternalLink, HeartPulse, Loader2, Sparkles } from "lucide-react"
+import { Banner, EmptyState, SearchField } from "../components/primitives"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
 import type { PromotionChannel } from "../types/promotion"
@@ -69,9 +70,8 @@ export default function ChannelsView() {
       <h1 className="board-title">Canales de promoción</h1>
 
       <div className="board-head" style={{ flexWrap: "wrap" }}>
-        <div style={{ position: "relative", flex: "1 1 280px", maxWidth: 460 }}>
-          <Search size={15} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--text-3)" }} />
-          <input className="input" style={{ paddingLeft: 32 }} placeholder="Buscar por nombre, audiencia o keyword…" aria-label="Buscar canales" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div style={{ flex: "1 1 280px", maxWidth: 460 }}>
+          <SearchField value={query} onChange={setQuery} placeholder="Buscar por nombre, audiencia o keyword…" label="Buscar canales" />
         </div>
         <div className="toolbar" role="group" aria-label="Filtrar por tipo de canal">
           {KINDS.map((k) => (
@@ -87,11 +87,22 @@ export default function ChannelsView() {
       </div>
 
       <div style={{ padding: "16px var(--gutter) 32px" }}>
-        {error && <div className="empty-note" style={{ marginBottom: 16 }}>{error}</div>}
+        {error && <div style={{ marginBottom: 16 }}><Banner tone="err">{error}</Banner></div>}
         {loading ? (
-          <div className="muted"><Loader2 size={15} className="spin" /> Cargando catálogo…</div>
+          <div className="grid-cards" aria-label="Cargando catálogo de canales">
+            {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton" style={{ minHeight: 148 }} />)}
+          </div>
         ) : filtered.length === 0 ? (
-          <div className="empty-note">Ningún canal coincide con el filtro.</div>
+          <EmptyState
+            title="Ningún canal coincide"
+            action={
+              <button className="btn" onClick={() => { setQuery(""); setKind("all") }}>
+                Limpiar búsqueda y filtro
+              </button>
+            }
+          >
+            <p>Prueba con otra búsqueda o cambia el filtro de tipo.</p>
+          </EmptyState>
         ) : (
           <div className="grid-cards">
             {filtered.map((c) => {

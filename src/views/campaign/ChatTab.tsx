@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, Loader2, Mic, MicOff, SendHorizonal, Square, Wrench, X } from "lucide-react"
+import { Banner, EmptyState } from "../../components/primitives"
 import { medfex } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
 import type { Campaign } from "../../types/promotion"
@@ -153,7 +154,7 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
   }
 
   if (!sessionID) {
-    return <div className="pad"><div className="empty-note">Esta campaña aún no tiene sesión de agente.</div></div>
+    return <div className="pad"><EmptyState title="Esta campaña aún no tiene sesión de agente." /></div>
   }
 
   return (
@@ -198,12 +199,12 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
             <div className="activity-group"><Loader2 size={13} className="spin" /> El agente está trabajando…</div>
           )}
           {messages.length === 0 && !streaming && (
-            <div className="empty-note">El agente está arrancando. Su actividad aparecerá aquí.</div>
+            <EmptyState title="El agente está arrancando." ><p>Su actividad aparecerá aquí.</p></EmptyState>
           )}
         </div>
       </div>
 
-      {error && <div style={{ padding: "0 var(--gutter)" }}><div className="card" style={{ padding: "10px 14px", borderColor: "var(--err)", background: "var(--err-soft)", color: "var(--err)" }}>{error}</div></div>}
+      {error && <div style={{ padding: "0 var(--gutter)" }}><Banner tone="err">{error}</Banner></div>}
 
       <div className="composer-wrap">
         <div className="composer">

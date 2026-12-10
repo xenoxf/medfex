@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { ArrowRight, ExternalLink, Loader2, MonitorSmartphone, Plug } from "lucide-react"
+import { Banner } from "../components/primitives"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
 import type { ConnectorPlatform, HostingPlatformId } from "../types/promotion"
@@ -61,8 +62,8 @@ export default function ConnectorsView() {
       <p className="board-sub">Netlify, Vercel y Wix, conectados con tu cuenta.</p>
 
       <div style={{ padding: "18px var(--gutter) 32px", maxWidth: 980, display: "flex", flexDirection: "column", gap: 16 }}>
-        {error && <div className="empty-note">{error}</div>}
-        {notice && <div className="card" style={{ padding: "12px 16px", background: "var(--accent-soft)", borderColor: "var(--border-strong)", fontSize: 13 }}>{notice}</div>}
+        {error && <Banner tone="err">{error}</Banner>}
+        {notice && <Banner tone="info">{notice}</Banner>}
 
         <div className="card" style={{ padding: 14 }}>
           <div className="toolbar">

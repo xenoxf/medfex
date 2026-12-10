@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { CalendarClock, Camera, ImagePlus, Inbox, Loader2, Sparkles, Trash2, Video } from "lucide-react"
+import { EmptyState } from "../../components/primitives"
 import { medfex } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
 import type { AssetTask, Campaign, CampaignReply, ScheduledJob } from "../../types/promotion"
@@ -23,7 +24,7 @@ export function AssetsTab({ campaign }: { campaign: Campaign }) {
   }, [campaign.id])
   useEffect(() => { void load() }, [load])
 
-  if (error) return <div className="pad"><div className="empty-note">{error}</div></div>
+  if (error) return <div className="pad"><EmptyState title="No se pudieron cargar los assets."><p>{error}</p></EmptyState></div>
   if (!plan) return <div className="pad muted"><Loader2 size={15} className="spin" /> Calculando el plan de assets…</div>
 
   return (
@@ -47,7 +48,7 @@ export function AssetsTab({ campaign }: { campaign: Campaign }) {
             <span className={`chip ${t.action === "existing" ? "chip-ok" : "chip-warn"}`}>{ACTION_LABEL[t.action]}{t.path ? ` · ${t.path}` : ""}</span>
           </div>
         ))}
-        {plan.tasks.length === 0 && <div className="empty-note">Elige canales en la campaña para ver el plan de assets.</div>}
+        {plan.tasks.length === 0 && <EmptyState title="Elige canales en la campaña para ver el plan de assets." />}
       </div>
     </div>
   )
@@ -85,7 +86,7 @@ export function InboxTab({ campaign }: { campaign: Campaign }) {
         <p className="muted" style={{ margin: 0 }}>Comentarios de todos los canales, con respuesta sugerida.</p>
       </div>
 
-      {replies.length === 0 && <div className="empty-note">Sin comentarios todavía.</div>}
+      {replies.length === 0 && <EmptyState title="Sin comentarios todavía." />}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {replies.map((r) => (
           <article key={r.id} className="card" style={{ padding: 14 }}>
@@ -164,7 +165,7 @@ export function CalendarTab({ campaign }: { campaign: Campaign }) {
         </button>
       </div>
 
-      {jobs.length === 0 && <div className="empty-note">Sin tareas programadas.</div>}
+      {jobs.length === 0 && <EmptyState title="Sin tareas programadas." />}
       <div style={{ display: "flex", flexDirection: "column" }}>
         {jobs.map((j) => (
           <div key={j.id} className="row-item" style={{ borderBottom: "1px solid var(--border)", borderRadius: 0 }}>

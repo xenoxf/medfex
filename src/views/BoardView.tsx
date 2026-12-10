@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
-import { CalendarClock, FileText, Plus, Search } from "lucide-react"
+import { CalendarClock, FileText, Plus } from "lucide-react"
+import { Banner, EmptyState, SearchField } from "../components/primitives"
 import { useAppStore } from "../store"
 import { createLogger } from "../services/logger"
 import type { Campaign, CampaignStatus } from "../types/promotion"
@@ -69,26 +70,25 @@ export default function BoardView() {
       <h1 className="board-title">Tus campañas</h1>
 
       <div className="board-head">
-        <div style={{ position: "relative", flex: 1, maxWidth: 520 }}>
-          <Search size={15} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--text-3)" }} />
-          <input
-            className="input"
-            style={{ paddingLeft: 32 }}
-            placeholder="Buscar campañas por nombre o descripción…"
-            aria-label="Buscar campañas"
+        <div style={{ flex: 1, maxWidth: 520 }}>
+          <SearchField
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={setQuery}
+            placeholder="Buscar campañas por nombre o descripción…"
+            label="Buscar campañas"
           />
         </div>
       </div>
 
       {backendOk === false && (
         <div style={{ padding: "0 var(--gutter)" }}>
-          <div className="card" style={{ padding: "14px 18px", borderColor: "var(--warn)", background: "var(--warn-soft)" }}>
+          <Banner
+            tone="warn"
+            action={<button className="btn btn-sm" onClick={() => void refreshCampaigns()} aria-label="Reintentar conexión con el backend">Reintentar</button>}
+          >
             <strong>Backend no disponible.</strong>{" "}
-            <span className="muted">El worker no respondió. En escritorio, `npm run tauri dev` lo compila y arranca solo; en navegador dev, deja corriendo `npm run backend:dev` en otra terminal.</span>{" "}
-            <button className="btn" onClick={() => void refreshCampaigns()} style={{ marginLeft: 8 }}>Reintentar</button>
-          </div>
+            <span className="muted">El worker no respondió. En escritorio, `npm run tauri dev` lo compila y arranca solo; en navegador dev, deja corriendo `npm run backend:dev` en otra terminal.</span>
+          </Banner>
         </div>
       )}
 
@@ -99,17 +99,29 @@ export default function BoardView() {
         </div>
       ) : filtered.length === 0 ? (
         <div style={{ padding: "26px var(--gutter)" }}>
-          <div className="empty-note">
-            <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>
-              {campaigns.length === 0 ? "Todavía no hay campañas" : "Sin resultados para tu búsqueda"}
-            </div>
-            <p style={{ margin: "0 0 14px" }}>Crea la primera y el agente hace el resto.</p>
-            {campaigns.length === 0 && (
-              <button className="btn btn-primary" onClick={() => setView({ kind: "new" })}>
-                <Plus size={15} /> Crear tu primera campaña
-              </button>
-            )}
-          </div>
+          {campaigns.length === 0 ? (
+            <EmptyState
+              title="Todavía no hay campañas"
+              action={
+                <button className="btn btn-primary" onClick={() => setView({ kind: "new" })}>
+                  <Plus size={15} /> Crear tu primera campaña
+                </button>
+              }
+            >
+              <p>Crea la primera y el agente hace el resto.</p>
+            </EmptyState>
+          ) : (
+            <EmptyState
+              title="Sin resultados para tu búsqueda"
+              action={
+                <button className="btn" onClick={() => setQuery("")}>
+                  Limpiar búsqueda
+                </button>
+              }
+            >
+              <p>Nada coincide con “{query.trim()}”.</p>
+            </EmptyState>
+          )}
         </div>
       ) : (
         <div className="notes-grid">

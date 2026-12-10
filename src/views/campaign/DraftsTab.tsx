@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { GitBranch, Plus, Rocket, Save } from "lucide-react"
+import { Banner, EmptyState } from "../../components/primitives"
 import { medfex } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
 import type { Campaign, Draft } from "../../types/promotion"
@@ -43,9 +44,9 @@ export default function DraftsTab({ campaign }: { campaign: Campaign }) {
         <h2 className="section-title">Borradores por canal</h2>
         <p className="muted" style={{ margin: 0 }}>Revisa y edita los textos del agente, o publícalos al momento.</p>
       </div>
-      {error && <div className="card" style={{ padding: "10px 14px", borderColor: "var(--err)", background: "var(--err-soft)", color: "var(--err)" }}>{error}</div>}
+      {error && <Banner tone="err">{error}</Banner>}
 
-      {drafts.length === 0 && <div className="empty-note">Aún no hay borradores. El agente los irá dejando aquí canal por canal.</div>}
+      {drafts.length === 0 && <EmptyState title="Aún no hay borradores."><p>El agente los irá dejando aquí canal por canal.</p></EmptyState>}
 
       {drafts.map((d) => (
         <article key={d.id} className="card" style={{ padding: 16 }}>

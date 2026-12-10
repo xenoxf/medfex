@@ -3,6 +3,7 @@ import {
   ArrowLeft, FileText, Fingerprint, Image as ImageIcon, Link2, Loader2, Mic, MicOff, Plus,
   Rocket, StickyNote, X,
 } from "lucide-react"
+import { Banner } from "../components/primitives"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
 import { useAppStore } from "../store"
@@ -280,8 +281,8 @@ export default function NewCampaignView() {
         </div>
 
         {error && (
-          <div className="card" style={{ marginTop: 16, padding: "12px 16px", borderColor: "var(--err)", background: "var(--err-soft)", color: "var(--err)" }}>
-            {error}
+          <div style={{ marginTop: 16 }}>
+            <Banner tone="err">{error}</Banner>
           </div>
         )}
 
