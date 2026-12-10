@@ -11,13 +11,14 @@
     "tauri": "tauri",
     "backend:dev": "tsx watch backend/src/index.ts",
     "backend:build": "tsc -p backend/tsconfig.json",
-    "backend:start": "node backend/dist/index.js",
+    "backend:start": "node backend/dist/src/index.js",
     "backend:smoke": "tsx backend/scripts/smoke.ts",
     "sidecar:build": "node scripts/build-sidecar.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p backend/tsconfig.json --noEmit",
     "typecheck:frontend": "tsc -p tsconfig.json --noEmit",
     "typecheck:backend": "tsc -p backend/tsconfig.json --noEmit",
-    "test": "tsx --test backend/test/*.test.ts"
+    "test": "tsx --test backend/test/*.test.ts",
+    "promote": "tsx backend/scripts/promote.ts"
   },
   "dependencies": {
     "@opencode/sdk": "2.5.0",
