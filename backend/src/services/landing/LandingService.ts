@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
-import type { HostingPlatformId, LandingSite } from "../../types/promotion.js"
+import type { AppResource, Campaign, HostingPlatformId, LandingSite } from "../../types/promotion.js"
 import { badRequest } from "../errors.js"
 import type { CampaignStore } from "../promotion/CampaignStore.js"
 import type { SessionService } from "../opencode/SessionService.js"
@@ -114,8 +114,8 @@ export class LandingService {
     const tagline = esc(input.tagline ?? input.prompt)
     const cta = input.appUrl ?? input.githubRepo ?? "#"
     const features = (input.resources ?? [])
-      .filter((r) => r.label)
-      .map((r) => `        <li>${esc(r.label!)}</li>`)
+      .filter((r: AppResource) => r.label)
+      .map((r: AppResource) => `        <li>${esc(r.label!)}</li>`)
       .join("\n")
     return `<!doctype html>
 <html lang="${esc(input.locale ?? "es")}">
