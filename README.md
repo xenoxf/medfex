@@ -7,24 +7,29 @@ App de escritorio (Tauri 2 + React + Vite) que promociona la app del usuario con
 ## Arquitectura
 
 ```
-┌─────────────────────────────┐   invoke("api_request")   ┌──────────────────────┐
-│  Webview React (sin lógica) │ ────────────────────────▶ │  Rust (src-tauri)    │
-│  src/services/*             │                            │  lanza el sidecar,   │
-│  "medfex.promotion.*"       │ ◀──── eventos Tauri ──── │  proxy HTTP+token,   │
-└─────────────────────────────┘    opencode://event      │  SSE -> eventos      │
-                                                          └──────────┬───────────┘
-                                              HTTP 127.0.0.1:47631 (Bearer) │
-                                                          ┌──────────▼───────────┐
-                                                          │ Sidecar Node/TS      │
-                                                          │ backend/src          │
-                                                          │  └─ @opencode/sdk    │
-                                                          │     (in-process)     │
-                                                          │     MCPs · skills ·  │
-                                                          │     agentes          │
-                                                          └──────────────────────┘
+┌─────────────────────────────┐  invoke("api_request")  ┌──────────────────────────────┐
+│  Webview React (sin lógica) │ ──────────────────────▶ │  Rust (src-tauri)            │
+│  src/services/*             │                          │  ÚNICO proceso visible:      │
+│                             │ ◀─── eventos Tauri ──── │  · lanza su worker interno   │
+└─────────────────────────────┘    opencode://event     │  · IPC por tuberías (NDJSON) │
+                                                       │  · hilo lector: respuestas   │
+                                                       │    por id + eventos -> UI    │
+                                                       └──────────────┬───────────────┘
+                                          stdin/stdout (pipes, sin red) │
+                                                       ┌──────────────▼───────────────┐
+                                                       │ Worker backend TS            │
+                                                       │ backend/src (dispatcher IPC) │
+                                                       │  └─ @opencode/sdk            │
+                                                       │     (in-process)             │
+                                                       │     MCPs · skills · agentes  │
+                                                       └──────────────────────────────┘
 ```
 
-El backend corre como **sidecar** lanzado por Tauri. La webview nunca ve el token ni abre red: todo pasa por el comando Rust `api_request`.
+El backend **no es un servidor aparte**: no hay HTTP, ni puerto, ni token en la app empaquetada. Rust lanza el worker como hijo interno (`std::process`, sin plugin shell) y habla con él por tuberías con frames NDJSON (`{id,method,path,body}` → `{id,status,payload}`; eventos `{event}` sin id; primer frame `{ready}`). La webview solo ve `invoke("api_request")` y eventos `opencode://event`.
+
+**Por qué el worker sigue siendo un proceso hijo y no un hilo de Rust (honestidad técnica):** el backend y `@opencode/sdk` son Node/Bun (`node:fs`, `child_process`, `worker_threads`, addons nativos `.node` de pty/photon/watcher, `bun:sqlite`); un runtime JS embebido en Rust (Boa/QuickJS/V8 sin Node) no puede ejecutarlo. La única vía a un solo proceso OS sería linkar libnode completo (~90MB, ABI exacto por plataforma) dentro del binario Rust: desproporcionado y frágil frente a empaquetar el worker dentro del bundle. El resultado práctico cumple el objetivo: **un único instalable/ejecutable visible** (`.app`, instalador NSIS o AppImage de un solo archivo), ningún servidor escuchando, nada que configurar, y ciclo de vida atado a Rust — al salir de la app se cierra stdin y el worker apaga limpio por EOF (sin huérfanos); si el worker muere, el hilo lector libera las peticiones pendientes con error y el siguiente `api_request` lo relanza.
+
+El servidor HTTP con token + SSE (`backend/src/http/ApiServer.ts`) queda solo como herramienta de desarrollo opt-in (`MEDFEX_TRANSPORT=http`, p. ej. `npm run backend:dev` en terminal o los smokes). Ambas vías comparten el mismo `RequestDispatcher` (sin transporte).
 
 ## Estructura (por capas)
 
@@ -61,10 +66,13 @@ backend/src/                  # Backend TypeScript (corre en el sidecar)
       AuditService.ts         #   auditoría append-only (audit.jsonl)
     browser/BrowserService.ts # salud de Playwright MCP (npx)
     computer-use/ComputerUseService.ts # salud de open-computer-use (instalación + `ocu doctor`)
-  http/ApiServer.ts           # HTTP local (loopback, Bearer, SSE /api/events)
-  routes/                     # REST: opencodeRoutes.ts + promotionRoutes.ts
+  transport/
+    RequestDispatcher.ts      # lógica de rutas sin transporte (compartida IPC/HTTP)
+    IpcServer.ts              # IPC por stdio (NDJSON): el camino de la app empaquetada
+  http/ApiServer.ts           # HTTP loopback+Bearer+SSE: SOLO desarrollo opt-in
+  routes/                     # rutas: opencodeRoutes.ts + promotionRoutes.ts
   container.ts                # DI manual de todos los servicios
-  index.ts                    # entrypoint del sidecar (línea READY por stdout)
+  index.ts                    # entrypoint del worker (transporte ipc por defecto)
 
 .opencode/                    # Plantilla que se copia a CADA campaña
   opencode.jsonc              # MCPs + permisos + default_agent=promoter
@@ -75,8 +83,8 @@ backend/src/                  # Backend TypeScript (corre en el sidecar)
   commands/                   # /promote, /research-channels, /draft-for-channel, /publish-approved
   instructions/AGENTS.md      # reglas de campaña
 
-src-tauri/                    # Rust: sidecar, proxy api_request, SSE->eventos, token
-scripts/build-sidecar.mjs     # genera src-tauri/binaries/medfex-backend-<triple>
+src-tauri/                    # Rust: lanza el worker interno, IPC por pipes, api_request, eventos->webview
+scripts/build-sidecar.mjs     # genera src-tauri/binaries/medfex-backend-<triple> (el worker)
 ```
 
 ## El agente de promoción
@@ -129,8 +137,9 @@ Requisitos: Node ≥ 20, npm. Para compilar Tauri además Rust (`rustup`) y en L
 npm install
 npm run typecheck                      # frontend + backend
 npm test                               # tests del dominio (node:test)
-npm run backend:smoke                  # E2E sin modelo: sesión, mensajes, catálogos, MCPs
-npm run backend:dev                    # backend solo (tsx watch, puerto 47631)
+npm run backend:smoke                  # E2E sin modelo (HTTP dev): sesión, mensajes, catálogos, MCPs
+npm run backend:smoke:ipc              # E2E sin modelo por IPC real: spawn del worker + frames por tubería
+npm run backend:dev                    # backend solo en terminal: HTTP dev opt-in (tsx watch, puerto 47631)
 npm run promote -- --prompt "quiero que promociones mi app" --name MiApp --url https://… --dry-run
 npm run tauri dev                      # app completa (compila sidecar vía beforeDevCommand/build)
 ```
@@ -139,31 +148,35 @@ npm run tauri dev                      # app completa (compila sidecar vía befo
 
 | Variable | Default | Para qué |
 |---|---|---|
-| `MEDFEX_BACKEND_PORT` | `47631` | Puerto HTTP local del sidecar |
-| `MEDFEX_DATA_DIR` | `~/.local/share/medfex` (en Tauri: app-data) | DB OpenCode, campañas, token, auditoría |
-| `MEDFEX_BACKEND_TOKEN` | generado en `<dataDir>/token` | Token Bearer (Tauri lo inyecta; la webview no lo ve) |
+| `MEDFEX_TRANSPORT` | `ipc` si stdin no es una terminal (lo fija Rust al lanzar el worker); `http` en terminal interactiva | `ipc` = tuberías con Rust (app empaquetada); `http` = servidor de desarrollo |
+| `MEDFEX_DATA_DIR` | `~/.local/share/medfex` (en Tauri: app-data) | DB OpenCode, campañas, auditoría |
+| `MEDFEX_BACKEND_PORT` | `47631` | Puerto HTTP — solo modo `http` de desarrollo; en IPC se ignora |
+| `MEDFEX_BACKEND_TOKEN` | generado en `<dataDir>/token` | Token Bearer — solo modo `http` de desarrollo; en IPC no existe |
+| `MEDFEX_BACKEND_BIN` | auto (bundle/binaries) | Ruta manual al worker (dev); `MEDFEX_BACKEND_ENTRY`, entry JS del backend |
 | `MEDFEX_TEMPLATE_DIR` | buscado hacia arriba desde cwd/módulo | Plantilla `.opencode` a copiar en campañas |
 | `MEDFEX_DEFAULT_MODEL` | — | `provider/model` por defecto de las sesiones |
 | `MEDFEX_REQUIRE_APPROVAL` | `false` (auto-permiso) | `true` reactiva la degradación always→once |
 | `MEDFEX_AUTO_PERMISSION` | `true` | `false` desactiva el plugin de auto-permiso del host SDK |
 | `TAVILY_API_KEY` | — | Activa el MCP remoto de Tavily si quitas su `disabled` |
 
-## Empaquetado del sidecar (honestidad técnica)
+## Empaquetado del worker (honestidad técnica)
 
-`scripts/build-sidecar.mjs` genera `src-tauri/binaries/medfex-backend-<triple>`:
+La app se entrega como **un único instalable**: el bundle de Tauri (`.app` en macOS, instalador en Windows, AppImage de un solo archivo en Linux) contiene el ejecutable Rust y, dentro del mismo bundle, el worker del backend y sus recursos. Rust lo localiza en el bundle (o en `src-tauri/binaries/` en dev) y lo lanza internamente; el usuario nunca lo ve ni lo configura, y no hay ningún servidor escuchando.
+
+`scripts/build-sidecar.mjs` (`npm run worker:build`) genera `src-tauri/binaries/medfex-backend-<triple>`:
 
 Métodos (por defecto en este orden):
-1. `--mode=node-copy`: copia el binario de Node como sidecar; Tauri le pasa el entry por argv/env. **El usuario final no necesita Node en `PATH`** (requiere `backend/dist` + `node_modules` como recursos, ya incluidos).
-2. **Bun `--compile`** (binario único) si el SDK lo permite en tu entorno.
+1. `--mode=node-copy` (**recomendado**): el binario de Node ES el worker; Rust le pasa el entry JS por argv. **El usuario final no necesita Node en `PATH`** (viajan `backend/dist` + `node_modules` como recursos del bundle).
+2. **Bun `--compile`** (un solo binario con todo el backend): hoy **bloqueado** — el SDK referencia la dependencia opcional `@anthropic-ai/claude-agent-sdk`, que bun no puede bundlear (`Could not resolve`); si en tu entorno compila y arranca, úsalo.
 3. **Wrapper para Node** que resuelve `backend/dist/src/index.js` en dev y en el bundle (requiere Node ≥ 20 en `PATH`).
 
-Uso recomendado para empaquetar: `node scripts/build-sidecar.mjs --mode=node-copy`.
+Uso recomendado para empaquetar: `npm run worker:build -- --mode=node-copy`.
 
-Verificado en el entorno de desarrollo: el binario Tauri compila con Cargo y, lanzado bajo Xvfb, arranca el sidecar y responde en `/health` creando su data dir (token, `opencode.db`, campañas).
+Verificado en el entorno de desarrollo: `cargo check` limpio; binario Tauri compilado y lanzado bajo Xvfb arranca su worker IPC interno; y `npm run backend:smoke:ipc` ejerce el protocolo real contra el host del SDK (sesión, mensaje sintético, eventos por tubería y apagado limpio al cerrar stdin), sin abrir ningún puerto.
 
 ## Seguridad
 
-- API del backend solo en loopback y con Bearer; el token lo guarda Rust (0600) y nunca llega a la webview.
+- En la app empaquetada no hay API de red: la webview llega a Rust por `invoke` y Rust al worker por tuberías IPC (propiedad del proceso padre). El HTTP+Bearer+loopback existe solo en el modo de desarrollo opt-in.
 - Sin cuentas falsas, sin resolver captchas/2FA, sin publicar borradores no aprobados (reglas en agentes/skills y en el orquestador).
 - Auditoría de campañas, aprobaciones y decisiones de permisos en `<dataDir>/audit.jsonl`.
 
@@ -191,7 +204,7 @@ Layout propio `sidebar | zona central`: el tablero muestra cada campaña como **
 | 11 | Frescura del catálogo | `CatalogFreshnessService` (chequeo vivo 30 días) |
 | 12 | Presupuesto por campaña | `CampaignBudgetService` (coste/tokens reales + tope) |
 | 13 | Variantes A/B | `DraftService.addVariant` |
-| 14 | Sidecar sin Node en PATH | `build-sidecar.mjs --mode=node-copy` (binario Node como sidecar; Rust pasa entry por argv/env) |
+| 14 | Worker sin Node en PATH + IPC sin servidor | `build-sidecar.mjs --mode=node-copy` + transporte IPC por tuberías lanzado por Rust (sin puerto/token) |
 | 15 | Bóveda de credenciales | `VaultService` AES-256-GCM (`vault.key` 0600); `.accounts.json` guarda solo cifrado |
 | 16 | Doctor completo | `DoctorService` → `GET /api/promotion/doctor` |
 | 17 | Auto-update y firma | plugin updater de Tauri configurado (inactivo hasta endpoints/pubkey y firma) |
