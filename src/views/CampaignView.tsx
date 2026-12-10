@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { ArrowLeft, CalendarClock, FileText, Image as ImageIcon, Inbox, MessagesSquare, RefreshCw, ScrollText } from "lucide-react"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
@@ -55,6 +55,15 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
 
   useEffect(() => { void load() }, [campaignID])
 
+  function onTabsKeyDown(e: ReactKeyboardEvent<HTMLElement>) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return
+    const current = TABS.findIndex((t) => t.id === tab)
+    const nextIndex = (current + (e.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length
+    e.preventDefault()
+    setTab(TABS[nextIndex].id)
+    e.currentTarget.querySelectorAll<HTMLButtonElement>("[role='tab']")[nextIndex]?.focus()
+  }
+
   if (error && !campaign) {
     return (
       <div className="pad">
@@ -86,7 +95,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
         <button className="btn btn-sm" onClick={() => void load()}><RefreshCw size={13} /> Actualizar</button>
       </div>
 
-      <nav className="tabs" style={{ padding: "0 16px" }} role="tablist" aria-label="Secciones de la campaña">
+      <nav className="tabs" style={{ padding: "0 16px" }} role="tablist" aria-label="Secciones de la campaña" onKeyDown={onTabsKeyDown}>
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={`tab${tab === t.id ? " active" : ""}`} onClick={() => { campaignLog.info(`pestaña -> ${t.id} (campaña ${campaignID})`); setTab(t.id) }}>
             {t.icon} {t.label}

@@ -52,7 +52,7 @@ export default function DraftsTab({ campaign }: { campaign: Campaign }) {
           <div className="toolbar">
             <span className="chip chip-accent">{d.channelID}</span>
             <span className={`chip ${STATUS_CLS[d.status] ?? "chip-neutral"}`}>{STATUS_LABEL[d.status] ?? d.status}</span>
-            {d.publishedUrl && <a href={d.publishedUrl} target="_blank" rel="noreferrer" className="mono">{d.publishedUrl}</a>}
+            {d.publishedUrl && <a href={d.publishedUrl} target="_blank" rel="noreferrer" className="mono" style={{ wordBreak: "break-all" }}>{d.publishedUrl}</a>}
             <span className="spacer" />
             <button className="btn btn-sm" onClick={() => { setEditing(d.id); setEditBody(d.body) }}>Editar</button>
             <button className="btn btn-sm" onClick={() => setVariantFor(variantFor === d.id ? null : d.id)}><GitBranch size={13} /> Variante A/B</button>

@@ -54,7 +54,7 @@ export default function OverviewTab({ campaign }: { campaign: Campaign }) {
         <p className="muted" style={{ margin: 0 }}>{input.prompt}</p>
       </div>
 
-      <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))" }}>
+      <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(min(240px,100%),1fr))" }}>
         <section className="card" style={{ padding: 16 }}>
           <div className="micro" style={{ marginBottom: 8 }}>Ficha del producto</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13.5 }}>
@@ -124,7 +124,7 @@ export default function OverviewTab({ campaign }: { campaign: Campaign }) {
                 <strong>{a.username}</strong>
                 <span className="chip chip-neutral">{a.channelID}</span>
                 {a.email && <span className="muted">{a.email}</span>}
-                {a.profileUrl && <a href={a.profileUrl} target="_blank" rel="noreferrer" className="mono">{a.profileUrl}</a>}
+                {a.profileUrl && <a href={a.profileUrl} target="_blank" rel="noreferrer" className="mono" style={{ wordBreak: "break-all" }}>{a.profileUrl}</a>}
                 <span className="spacer" />
                 <span className="chip chip-ok">{a.passwordSet ? "clave en bóveda" : "sin clave"}</span>
               </div>
