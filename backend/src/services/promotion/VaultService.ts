@@ -2,14 +2,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
 
-/**
- * Bóveda local de credenciales: AES-256-GCM con clave maestra en
- * <dataDir>/vault.key (32 bytes, 0600). Las contraseñas de las cuentas del
- * producto se guardan CIFRADAS en .accounts.json (nunca en claro).
- * Limitación honesta: la clave vive en el mismo disco que los datos; protege
- * frente a fugas accidentales del workspace, no frente a un compromiso total
- * de la máquina (para eso, llavero del SO en una iteración futura).
- */
 export class VaultService {
   private readonly key: Buffer
 
@@ -43,7 +35,6 @@ export class VaultService {
     return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8")
   }
 
-  /** Descifra si es v1; si es texto plano legacy, lo devuelve tal cual (migración al escribir). */
   decryptOrLegacy(value: string | undefined): string | undefined {
     if (!value) return undefined
     return value.startsWith("v1:") ? this.decrypt(value) : value

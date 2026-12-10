@@ -1,5 +1,3 @@
-/** DTOs que devuelve el backend (espejo de backend/src/types, sin acoplarse al SDK). */
-
 export interface BackendSession {
   id: string
   title?: string
@@ -28,7 +26,6 @@ export interface McpServerDTO {
   [k: string]: unknown
 }
 
-/** Envelope que emite el puente Tauri por el evento "opencode://event". */
 export interface AppEventEnvelope {
   type: string
   receivedAt: number
@@ -36,5 +33,5 @@ export interface AppEventEnvelope {
 }
 
 export interface BackendHealth { ok: boolean; service?: string; version?: string }
-/** Estado del worker IPC interno (lo gestiona Rust; sin puerto ni token). */
+
 export interface BackendStatus { running: boolean; ready?: boolean; transport?: string }

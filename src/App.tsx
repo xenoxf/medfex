@@ -9,7 +9,6 @@ import ChannelsView from "./views/ChannelsView"
 import ConnectorsView from "./views/ConnectorsView"
 import SystemView from "./views/SystemView"
 
-// Medfex — shell: sidebar izquierda | zona central que cambia de vista.
 const appLog = createLogger("app-shell")
 
 export default function App() {

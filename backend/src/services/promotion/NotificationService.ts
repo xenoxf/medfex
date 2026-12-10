@@ -6,11 +6,6 @@ import { createLogger } from "../logger.js"
 
 const notificationLog = createLogger("notifications")
 
-/**
- * Notificaciones persistentes de la app (parte diario de la autonomía):
- * el scheduler y los bloqueos crean avisos; la UI los lista y marca leídos.
- * (El toast en vivo llegará por eventos Tauri cuando exista UI.)
- */
 export class NotificationService {
   private readonly path: string
 

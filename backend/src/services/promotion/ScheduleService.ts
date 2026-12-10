@@ -23,16 +23,6 @@ export interface CreateJobInput {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/**
- * Calendario de campañas: convierte la promoción en un proceso que trabaja
- * durante semanas, no en un disparo único.
- * - queue_release: reservas de cola gratuita (TinyLaunch, MakerHunt, Uneed…)
- *   que el agente aparta el día 1 y ejecuta cuando llega la fecha.
- * - weekly_review: revisión autónoma semanal (canales nuevos, métricas, reposts).
- * - repost/custom: recordatorios programados con texto libre.
- * Al vencer: prompt a la sesión de la campaña + notificación + auditoría.
- * El loop corre dentro del sidecar (setInterval); los jobs persisten en disco.
- */
 export class ScheduleService {
   private readonly path: string
   private timer: NodeJS.Timeout | null = null
@@ -64,7 +54,7 @@ export class ScheduleService {
   }
 
   create(campaignID: string, input: CreateJobInput): ScheduledJob {
-    this.deps.campaigns.get(campaignID) // 404 si no existe
+    this.deps.campaigns.get(campaignID)
     const now = Date.now()
     const runAt = input.runAt ?? (now + (input.inDays ?? 0) * DAY_MS + (input.inHours ?? 0) * 60 * 60 * 1000)
     if (!Number.isFinite(runAt)) throw badRequest("runAt/inDays inválido")
@@ -87,13 +77,11 @@ export class ScheduleService {
     return job
   }
 
-  /** Atajo: reserva de cola de launch para una fecha (o en N días). */
   bookQueue(campaignID: string, input: { channelID: string; expectedAt?: number; inDays?: number }) {
     if (!input.channelID?.trim()) throw badRequest("channelID es obligatorio")
     return this.create(campaignID, { kind: "queue_release", channelID: input.channelID, runAt: input.expectedAt, inDays: input.inDays })
   }
 
-  /** Revisión semanal autónoma recurrente de la campaña. */
   weeklyReview(campaignID: string, firstInDays = 7) {
     return this.create(campaignID, { kind: "weekly_review", inDays: firstInDays, recurDays: 7 })
   }
@@ -128,7 +116,6 @@ export class ScheduleService {
     this.timer = null
   }
 
-  /** Ejecuta los jobs vencidos. Devuelve los ejecutados (útil en tests). */
   async tick(): Promise<ScheduledJob[]> {
     const now = Date.now()
     const all = this.readAll()

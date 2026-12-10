@@ -43,7 +43,7 @@ test("WorkspaceService instala la plantilla OpenCode en la campaña", () => {
   const dir = tmp()
   const ws = new WorkspaceService(join(dir, "campaigns"))
   const campaign = ws.createWorkspace({ prompt: "promociona mi app", appName: "Tpl" })
-  // En el repo la plantilla existe en .opencode/ y debe copiarse al workspace.
+
   assert.ok(existsSync(join(campaign.workspaceDir, "opencode.jsonc")), "config copiada")
   assert.ok(existsSync(join(campaign.workspaceDir, ".opencode", "agents", "promoter.md")), "agente promoter copiado")
   assert.ok(existsSync(join(campaign.workspaceDir, ".opencode", "skills", "app-promoter", "SKILL.md")), "skill copiada")

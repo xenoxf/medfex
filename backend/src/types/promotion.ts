@@ -1,39 +1,33 @@
-/** Tipos del dominio "promocionar mi app": entrada del usuario -> campaña -> borradores -> publicación aprobada. */
-
 export type ResourceKind = "url" | "githubRepo" | "markdown" | "text" | "image" | "file"
 
 export interface AppResource {
   kind: ResourceKind
   label?: string
-  /** Para kind=url|githubRepo */
+
   url?: string
-  /** Contenido en texto (markdown/text) o nombre de archivo destino */
+
   content?: string
-  /** Para kind=image|file: binario en base64 (la UI lo lee del disco y lo manda así) */
+
   base64?: string
   path?: string
   mime?: string
 }
 
 export interface PromotionInput {
-  /** Lo que escribió la persona, ej: "quiero que promociones mi app" */
+
   prompt: string
-  /**
-   * Autonomía (default true): la instrucción inicial ES la autorización completa —
-   * el agente crea cuentas del producto, genera assets y publica sin pedir
-   * aprobación por borrador. Pon false para el flujo antiguo con revisión manual.
-   */
+
   autonomous?: boolean
   appName?: string
   appUrl?: string
   githubRepo?: string
-  /** Email de contacto del producto para crear cuentas en plataformas (si se aporta). */
+
   contactEmail?: string
   tagline?: string
-  /** Pistas libres: público, categoría, tono. Ej: "devs indie, tono directo, sin humo" */
+
   audienceHint?: string
   locale?: string
-  /** Canales del catálogo elegidos por la persona; si faltan, el agente recomienda. */
+
   channelIDs?: string[]
   resources?: AppResource[]
   constraints?: string[]
@@ -71,10 +65,10 @@ export interface PromotionChannel {
   name: string
   url: string
   kind: ChannelKind
-  /** Cómo se puede publicar (siempre con aprobación humana previa, ver ApprovalGateService). */
+
   automation: AutomationMode
   needsAccount: boolean
-  /** "high" = la plataforma penaliza el spam/autoposting: publicar con cuidado y a mano si hace falta. */
+
   riskLevel: "low" | "medium" | "high"
   bestFor: string[]
   rulesUrl?: string
@@ -89,7 +83,7 @@ export interface Draft {
   channelID: string
   title: string
   body: string
-  /** Variantes A/B del mismo borrador (la ganadora se marca copiando title/body) */
+
   variants?: DraftVariant[]
   status: DraftStatus
   createdAt: number
@@ -107,7 +101,6 @@ export interface AuditEntry {
 
 export type PermissionClass = "publish" | "external_write" | "browser" | "computer_use" | "safe"
 
-/** Cuenta creada por el agente para el producto en una plataforma. La contraseña SOLO vive en el workspace local (.accounts.json, 0600); la API la redacta. */
 export interface AccountRecord {
   channelID: string
   username: string
@@ -116,17 +109,8 @@ export interface AccountRecord {
   createdAt: number
 }
 
-/** Plataformas completas (no VPS vacíos) donde el agente puede publicar la landing/sitio. */
 export type HostingPlatformId = "netlify" | "vercel" | "wix"
 
-/**
- * Vías de acceso a una plataforma externa, en el orden que fijó el producto:
- * 1. computer_use  — el agente maneja el navegador/escritorio con la cuenta del producto.
- * 2. mcp           — MCP oficial de la plataforma con la cuenta ya conectada (botón "Conectar" tipo ChatGPT).
- * 3. user_session  — la persona inicia sesión con el botón de la app; el agente continúa en esa sesión.
- * Se usa computer_use siempre que el modelo resista; mcp/user_session son el respaldo
- * cuando la plataforma exige OAuth/seguridad extra o el modelo no llega con Computer Use.
- */
 export type AccessPathType = "computer_use" | "mcp" | "user_session"
 
 export interface ConnectorPlatform {
@@ -163,7 +147,6 @@ export interface LandingSite {
   updatedAt: number
 }
 
-/** Trabajo programado de una campaña (colas de launch, revisión semanal, reposts). */
 export type ScheduleKind = "queue_release" | "weekly_review" | "repost" | "custom"
 
 export interface ScheduledJob {
@@ -171,9 +154,9 @@ export interface ScheduledJob {
   campaignID: string
   kind: ScheduleKind
   channelID?: string
-  /** epoch ms de la próxima ejecución */
+
   runAt: number
-  /** si >0, se reprograma cada N días tras ejecutarse (revisión semanal = 7) */
+
   recurDays?: number
   text?: string
   status: "pending" | "running" | "done" | "failed" | "cancelled"
@@ -193,8 +176,6 @@ export interface AppNotification {
   read: boolean
   createdAt: number
 }
-
-/** --- Crecimiento/medición (puntos 4,5,8,9,10,12,13) --- */
 
 export type AssetKind = "logo" | "gallery" | "og-image" | "screenshot" | "video" | "favicon"
 export type AssetAction = "existing" | "generate" | "capture" | "record"
@@ -228,7 +209,7 @@ export interface ChannelMetric {
   status: "published" | "blocked" | "queued"
   clicks?: number
   signups?: number
-  /** calidad percibida 0..5 que reporta el agente al cerrar el canal */
+
   quality?: number
   url?: string
 }

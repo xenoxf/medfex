@@ -6,17 +6,9 @@ const eventsLog = createLogger("events")
 
 type Listener = (event: AppEvent) => void | Promise<void>
 
-/**
- * Suscripción única al stream de eventos del host embebido con fan-out a
- * listeners en proceso (auditoría, campañas) y a clientes SSE (puente Tauri).
- *
- * Las suscripciones del SDK son live-only (sin replay): si el stream cae, se
- * re-suscribe con backoff. Un listener lento nunca bloquea a los demás:
- * sus errores se aíslan y se cuentan en `droppedListeners`.
- */
 export class EventService {
   private listeners = new Set<Listener>()
-  /** Buffer circular para que la UI pueda recuperar lo reciente tras recargar (sin replay del SDK). */
+
   private buffer: AppEvent[] = []
   private static readonly BUFFER_MAX = 500
   private running = false
@@ -83,7 +75,6 @@ export class EventService {
     eventsLog.debug("bucle de eventos terminado")
   }
 
-  /** Últimos eventos recibidos (más recientes al final), opcionalmente desde un timestamp. */
   recent(limit = 100, since?: number): AppEvent[] {
     const all = since ? this.buffer.filter((e) => e.receivedAt >= since) : this.buffer
     return all.slice(-Math.min(limit, EventService.BUFFER_MAX))

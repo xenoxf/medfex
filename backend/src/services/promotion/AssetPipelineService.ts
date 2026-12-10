@@ -3,13 +3,6 @@ import { join } from "node:path"
 import type { AssetTask } from "../../types/promotion.js"
 import type { CampaignStore } from "./CampaignStore.js"
 
-/**
- * Pipeline de assets por canal: para cada canal elegido lista qué piezas hacen
- * falta (logo, galería, OG, video…), las marca como existentes si están en
- * resources/ y, si no, la acción a ejecutar (generate/capture/record).
- * El agente crea lo que falta (generación de imagen/video de su modelo,
- * capturas reales con navegador/Computer Use) y este plan se regenera al vuelo.
- */
 const SPECS: Record<string, Array<{ kind: AssetTask["kind"]; spec: string; action: AssetTask["action"]; match: RegExp }>> = {
   "product-hunt": [
     { kind: "gallery", spec: "3-5 imágenes 2400x1800 (4:3), primera = resultado en uso. Verificar medidas en vivo en PH.", action: "capture", match: /gallery|shot|screenshot|captura|ph-/i },
@@ -37,7 +30,6 @@ export class AssetPipelineService {
     return SPECS[channelID] ?? DEFAULT_SPECS
   }
 
-  /** Archivos disponibles en resources/ (+ landing/) de la campaña. */
   available(campaignID: string): string[] {
     const campaign = this.campaigns.get(campaignID)
     const files: string[] = []

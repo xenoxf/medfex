@@ -4,13 +4,6 @@ import { createLogger } from "../logger.js"
 
 const connectorLog = createLogger("connectors")
 
-/**
- * Plataformas completas con MCP oficial y login OAuth tipo ChatGPT:
- * el botón "Conectar" de la app abre la autorización del usuario (OpenCode hace
- * el flujo OAuth/PKCE del MCP al conectarse) y desde ahí el agente ya opera
- * esa cuenta. Solo plataformas CON MCP (nada de formularios dashboard a ciegas
- * cuando existe una vía estructurada).
- */
 const PLATFORMS: ConnectorPlatform[] = [
   {
     id: "netlify",
@@ -45,9 +38,9 @@ const PLATFORMS: ConnectorPlatform[] = [
 ]
 
 export interface AccessPathOptions {
-  /** ¿El modelo actual resiste bien Computer Use en esta tarea? (default true) */
+
   computerUseReliable?: boolean
-  /** ¿El MCP de la plataforma está conectado en el Location? */
+
   mcpConnected?: boolean
 }
 
@@ -66,12 +59,6 @@ export class ConnectorService {
     return platform
   }
 
-  /**
-   * Orden de rutas según la política del producto:
-   * - Si Computer Use es fiable para el modelo: computer_use primero, luego mcp, luego sesión de usuario.
-   * - Si no lo es (seguridad extra del sitio, modelo débil en escritorio): mcp conectado primero,
-   *   después computer_use, y la sesión iniciada por el botón como último recurso.
-   */
   accessPaths(id: HostingPlatformId | string, options: AccessPathOptions = {}): AccessPathType[] {
     this.require(id)
     const reliable = options.computerUseReliable !== false
@@ -84,11 +71,6 @@ export class ConnectorService {
     return ordered
   }
 
-  /**
-   * Intent de conexión para el botón de la app ("Conectar Netlify", estilo ChatGPT):
-   * la UI abre authUrl en el navegador del usuario; OpenCode completa el OAuth del MCP
-   * al conectar el servidor en el Location de la campaña.
-   */
   connectIntent(id: HostingPlatformId | string): ConnectIntent {
     const platform = this.require(id)
     connectorLog.info(`intent de conexión creado para ${platform.id}: ${platform.loginUrl}`)

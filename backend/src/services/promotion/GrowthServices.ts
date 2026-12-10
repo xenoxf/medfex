@@ -24,7 +24,6 @@ export const hashTitle = (title: string) => createHash("sha256").update(title.tr
 export const appKeyOf = (input: { appUrl?: string; appName?: string }) =>
   (input.appUrl ?? input.appName ?? "app").toLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "")
 
-/** Métricas por canal: alimentan el ranking (canales que ya convirtieron suben). */
 export class ChannelMetricsService {
   constructor(private readonly dataDir: string) {}
   private get path() { return join(this.dataDir, "channel-metrics.json") }
@@ -42,7 +41,6 @@ export class ChannelMetricsService {
     return channelID ? all.filter((m) => m.channelID === channelID) : all
   }
 
-  /** Boost aditivo para el recomendador: publicado +2, calidad media x3, registros x0.1 (tope +12). */
   boostFor(channelID: string): number {
     const mine = this.list(channelID)
     if (!mine.length) return 0
@@ -54,7 +52,6 @@ export class ChannelMetricsService {
   }
 }
 
-/** Biblioteca de copy ganadora por canal: lo que funcionó se reutiliza como base. */
 export class CopyLibraryService {
   constructor(private readonly dataDir: string) {}
   private get path() { return join(this.dataDir, "copy-library.json") }
@@ -74,7 +71,6 @@ export class CopyLibraryService {
   }
 }
 
-/** Guardia anti-duplicados global: mismo producto+canal+título (o mismo producto+canal en 7 días). */
 export class PublicationRegistryService {
   constructor(private readonly dataDir: string) {}
   private get path() { return join(this.dataDir, "publications.json") }
@@ -112,7 +108,6 @@ export class PublicationRegistryService {
   }
 }
 
-/** Presupuesto por campaña desde el coste/tokens reales de la sesión (tope opcional). */
 export class CampaignBudgetService {
   constructor(
     private readonly dataDir: string,
@@ -142,17 +137,13 @@ export class CampaignBudgetService {
         spentUsd = info.cost?.amount ?? info.cost?.usd ?? 0
         tokensIn = info.tokens?.input ?? 0
         tokensOut = info.tokens?.output ?? 0
-      } catch { /* sesión aún sin uso */ }
+      } catch { }
     }
     const capUsd = this.caps()[campaignID]
     return { campaignID, capUsd, spentUsd, tokensIn, tokensOut, overBudget: capUsd !== undefined && spentUsd > capUsd }
   }
 }
 
-/**
- * Frescura del catálogo: comprueba en vivo que las URLs de canales/reglas siguen
- * respondiendo y marca obsoletos los chequeos de hace >30 días sin refresco.
- */
 export class CatalogFreshnessService {
   constructor(
     private readonly dataDir: string,
@@ -190,7 +181,6 @@ export class CatalogFreshnessService {
   }
 }
 
-/** Biblioteca multicampaña: cuentas, assets y canales ya usados (reuso entre campañas). */
 export class LibraryService {
   constructor(
     private readonly campaigns: CampaignStore,

@@ -6,11 +6,6 @@ import { createLogger } from "../logger.js"
 
 const storeLog = createLogger("campaign-store")
 
-/**
- * Persistencia mínima sin DB extra: un manifest.json por campaña dentro de su
- * workspace. Sobrevive reinicios, es inspeccionable por la persona y el agente
- * puede leerlo. Para v1 alcanza; si crece, se migra a SQLite sin cambiar la API.
- */
 export class CampaignStore {
   constructor(private readonly campaignsDir: string) {
     mkdirSync(campaignsDir, { recursive: true })
@@ -48,7 +43,7 @@ export class CampaignStore {
       if (!entry.isDirectory()) continue
       const path = join(this.campaignsDir, entry.name, "manifest.json")
       if (existsSync(path)) {
-        try { out.push(JSON.parse(readFileSync(path, "utf8")) as Campaign) } catch { /* manifiesto corrupto: se ignora */ }
+        try { out.push(JSON.parse(readFileSync(path, "utf8")) as Campaign) } catch { }
       }
     }
     return out.sort((a, b) => b.createdAt - a.createdAt)

@@ -6,7 +6,6 @@ import { createLogger } from "../services/logger.js"
 
 const ipcLog = createLogger("ipc")
 
-/** Margen sobre el límite de body HTTP (32MB): un frame IPC puede traer base64 + envoltorio JSON. */
 const MAX_FRAME_CHARS = 48 * 1024 * 1024
 
 export interface IpcRequestFrame {
@@ -16,23 +15,6 @@ export interface IpcRequestFrame {
   body?: unknown
 }
 
-/**
- * Servidor IPC por stdio: tuberías entre Rust (padre) y este worker.
- *
- * Protocolo (NDJSON: un JSON por línea):
- * - entrada (Rust → worker):  `{"id":1,"method":"POST","path":"/api/...","body":{...}}`
- * - salida (worker → Rust):   `{"id":1,"status":200,"payload":...}`   (respuesta)
- * - salida (worker → Rust):   `{"event":{...}}`                       (evento OpenCode, fan-out en vivo)
- * - salida (worker → Rust):   `{"ready":{...}}`                       (primer frame al arrancar)
- * - stderr: logs humanos. stdout es SOLO IPC (todo console.log se redirige a stderr).
- *
- * Sin servidor HTTP, sin puerto, sin token: el límite de confianza es la
- * tubería. Cuando Rust cierra stdin (EOF), se invoca `onShutdown`: la app
- * termina limpia y no queda ningún proceso escuchando huérfano.
- *
- * Las peticiones se procesan en paralelo (ids correlativos): un prompt largo
- * no bloquea al resto, igual que en HTTP.
- */
 export class IpcServer {
   private rl: Interface | null = null
   private offEvents: (() => void) | null = null

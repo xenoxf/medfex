@@ -1,5 +1,3 @@
-/** Espejo frontend de backend/src/types/promotion.ts (fuente de verdad: el backend). */
-
 export type ResourceKind = "url" | "githubRepo" | "markdown" | "text" | "image" | "file"
 
 export interface AppResource {
@@ -14,7 +12,7 @@ export interface AppResource {
 
 export interface PromotionInput {
   prompt: string
-  /** Default true en el backend: la instrucción inicial autoriza la campaña completa. */
+
   autonomous?: boolean
   appName?: string
   appUrl?: string

@@ -3,12 +3,6 @@ import { promisify } from "node:util"
 
 const exec = promisify(execFile)
 
-/**
- * Salud del navegador automatizado (MCP Playwright de OpenCode).
- * No descarga nada: solo comprueba que `npx` exista para que el MCP
- * `@playwright/mcp` pueda arrancar en el Location de la campaña.
- * La navegación real la hace el agente con las tools del MCP dentro de OpenCode.
- */
 export class BrowserService {
   async check(): Promise<{ playwrightMcp: boolean; detail: string }> {
     try {

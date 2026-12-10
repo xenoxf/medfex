@@ -1,10 +1,3 @@
-/**
- * Transporte único frontend <-> backend.
- * En Tauri: invoke("api_request") -> Rust -> frames IPC por tubería al worker
- * interno (sin red, sin puerto, sin token; la webview no ve nada de esto).
- * En navegador dev (vite sin Tauri): fetch directo al servidor HTTP de
- * desarrollo si defines VITE_MEDFEX_BACKEND_URL/TOKEN.
- */
 import { createLogger, errorMessage } from "./logger"
 
 const transportLog = createLogger("transport")

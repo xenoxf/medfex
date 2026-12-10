@@ -4,7 +4,6 @@ import { createLogger } from "./logger"
 const catalogLog = createLogger("catalog")
 import type { AgentDTO, BackendHealth, BackendStatus, McpServerDTO, SkillDTO } from "../types/backend"
 
-/** Catálogos y estado del sistema para paneles de la UI (modelos, MCPs, agentes, salud). */
 export const catalogService = {
   health: () => api.get<BackendHealth>("/health"),
 

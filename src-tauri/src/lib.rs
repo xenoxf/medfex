@@ -1,26 +1,3 @@
-//! Puente Tauri <-> worker backend TypeScript por IPC interno (tuberías).
-//!
-//! El backend NO es un servidor aparte: no hay HTTP, ni puerto, ni token.
-//! Rust (este proceso, el único visible para el usuario) lanza el worker
-//! `@opencode/sdk` como hijo interno gestionado por él y se comunica por
-//! stdin/stdout con frames NDJSON:
-//! - Rust -> worker:   `{"id":1,"method":"POST","path":"/api/...","body":{...}}`
-//! - worker -> Rust:   `{"id":1,"status":200,"payload":...}` (respuesta)
-//! - worker -> Rust:   `{"event":{...}}` (evento OpenCode -> webview)
-//! - worker -> Rust:   `{"ready":{...}}` (primer frame al arrancar)
-//! - stderr del worker: logs humanos (hereda la consola).
-//!
-//! Por qué el worker es un proceso hijo y no un hilo de Rust: el backend y
-//! `@opencode/sdk` son Node/Bun (node:fs, child_process, worker_threads y
-//! addons nativos `.node` de pty/photon/watcher); no existen en un runtime JS
-//! embebido en Rust (Boa/QuickJS/V8 a pelo no traen APIs de Node). La única
-//! vía a "un solo proceso OS" sería linkar libnode completo dentro del
-//! binario Rust (~90MB, ABI exacto por plataforma): desproporcionado y
-//! frágil frente a empaquetar el worker dentro del bundle de la app.
-//! Lo que sí garantiza este diseño: un único ejecutable visible, ningún
-//! servidor escuchando, ningún puerto/token que configurar, y ciclo de vida
-//! atado a Rust — al cerrar stdin (salir de la app) el worker apaga limpio
-//! por EOF; si Rust muere, la tubería se rompe y el worker termina.
 
 use std::{
     collections::HashMap,
@@ -38,16 +15,13 @@ use std::{
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// Respuestas pendientes: id de frame -> remitente para entregar el frame completo.
 type Pending = Arc<Mutex<HashMap<u64, mpsc::Sender<Result<Value, String>>>>>;
 
 #[derive(Clone)]
 struct WorkerConfig {
     data_dir: PathBuf,
     template_dir: PathBuf,
-    /// Binario worker (bun-compiled, node-copy o wrapper). None en dev sin compilar -> se usa `node`.
     worker_bin: Option<PathBuf>,
-    /// Entry JS del backend (necesario en modo node-copy y para el fallback con node).
     entry_js: Option<PathBuf>,
 }
 
@@ -55,7 +29,6 @@ pub struct BackendState {
     cfg: WorkerConfig,
     stdin: Mutex<Option<ChildStdin>>,
     child: Mutex<Option<Child>>,
-    /// Serializa (re)arranques del worker para no lanzar dos a la vez.
     spawn_lock: Mutex<()>,
     pending: Pending,
     next_id: AtomicU64,
@@ -71,7 +44,6 @@ fn first_existing_dir(candidates: &[PathBuf]) -> Option<PathBuf> {
     candidates.iter().find(|p| p.is_dir()).cloned()
 }
 
-/// Busca un binario `medfex-backend*` en los directorios del bundle/dev, en orden.
 fn find_worker_bin(dirs: &[PathBuf]) -> Option<PathBuf> {
     for dir in dirs {
         let Ok(rd) = fs::read_dir(dir) else { continue };
@@ -107,8 +79,8 @@ fn resolve_worker(app: &AppHandle, data_dir: PathBuf) -> WorkerConfig {
     if let Some(e) = &exe_dir {
         bin_dirs.push(e.join("binaries"));
         bin_dirs.push(e.clone());
-        bin_dirs.push(e.join("..").join("Resources")); // macOS: Contents/MacOS -> Contents/Resources
-        bin_dirs.push(e.join("..").join("..").join("binaries")); // dev: target/<profile> -> src-tauri/binaries
+        bin_dirs.push(e.join("..").join("Resources"));
+        bin_dirs.push(e.join("..").join("..").join("binaries"));
     }
     if let Some(c) = &cwd {
         bin_dirs.push(c.join("src-tauri").join("binaries"));
@@ -159,8 +131,6 @@ fn build_worker_command(cfg: &WorkerConfig) -> Result<Command, String> {
     let mut cmd = match (&cfg.worker_bin, &cfg.entry_js) {
         (Some(bin), entry) => {
             let mut c = Command::new(bin);
-            // node-copy necesita el entry como argv[1]; el binario bun-compiled lo
-            // ignora y el wrapper lo reenvía a node. Sin entry en bundle no pasa nada.
             if let Some(entry) = entry {
                 c.arg(entry);
             }
@@ -190,9 +160,6 @@ fn build_worker_command(cfg: &WorkerConfig) -> Result<Command, String> {
     Ok(cmd)
 }
 
-/// Hilo lector del stdout del worker: demultiplexa respuestas por id y
-/// re-emite eventos a la webview. Al llegar EOF (worker terminó) marca el
-/// estado como muerto y libera a las peticiones pendientes con error.
 fn reader_loop(app: AppHandle, stdout: ChildStdout, pending: Pending, alive: Arc<AtomicBool>, ready: Arc<AtomicBool>) {
     let reader = BufReader::new(stdout);
     for line in reader.lines() {
@@ -239,7 +206,6 @@ fn reader_loop(app: AppHandle, stdout: ChildStdout, pending: Pending, alive: Arc
     );
 }
 
-/// (Re)arranca el worker si no está vivo. Idempotente y serializado.
 fn ensure_worker(app: &AppHandle, state: &BackendState) -> Result<(), String> {
     let _guard = state.spawn_lock.lock().map_err(|e| e.to_string())?;
     if state.alive.load(Ordering::SeqCst) {
@@ -249,7 +215,6 @@ fn ensure_worker(app: &AppHandle, state: &BackendState) -> Result<(), String> {
             }
         }
     }
-    // Limpia restos de un worker anterior antes de lanzar el nuevo.
     if let Ok(mut slot) = state.child.lock() {
         if let Some(mut old) = slot.take() {
             let _ = old.kill();
@@ -312,9 +277,6 @@ async fn api_request(
         return Err(e);
     }
 
-    // Espera la respuesta demultiplexada por el hilo lector. Sin timeout
-    // duro: un prompt del agente puede tardar; si el worker muere, el lector
-    // libera el canal con error al ver EOF.
     let frame = tauri::async_runtime::spawn_blocking(move || {
         loop {
             match rx.recv() {
@@ -368,8 +330,6 @@ pub fn run() {
                 alive: Arc::new(AtomicBool::new(false)),
                 ready: Arc::new(AtomicBool::new(false)),
             });
-            // Arranque ansioso (best-effort): si falla, api_request reintenta
-            // al primer uso y la UI ve running=false en backend_status.
             let state = app.state::<BackendState>();
             if let Err(e) = ensure_worker(app.handle(), &state) {
                 eprintln!("[medfex] worker IPC no arrancó al inicio: {e}");
@@ -381,11 +341,9 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {
                 if let Some(state) = app.try_state::<BackendState>() {
-                    // 1) Cerrar stdin -> el worker ve EOF y apaga limpio.
                     if let Ok(mut guard) = state.stdin.lock() {
                         *guard = None;
                     }
-                    // 2) Esperar un poco; si no sale, matar.
                     if let Ok(mut guard) = state.child.lock() {
                         if let Some(mut child) = guard.take() {
                             let deadline = Instant::now() + Duration::from_secs(3);

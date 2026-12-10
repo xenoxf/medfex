@@ -1,12 +1,6 @@
 import type { Route } from "../transport/RequestDispatcher.js"
 import type { AppContainer } from "../container.js"
 
-/**
- * Rutas del backend local, servidas por el RequestDispatcher.
- * La webview nunca las llama directo: React -> invoke('api_request') -> Rust
- * -> frames IPC por tubería al worker (en dev sin Tauri: HTTP loopback con token).
- * Verbos: GET lectura, POST acción, PATCH update, DELETE baja.
- */
 export function opencodeRoutes(c: AppContainer): Route[] {
   const { sessions, permissions, agents, skills, commands, models, providers, projects, opencodeConfig, mcp, files, worktrees, websearch, forms, generate, references, hosts } = c
   const dir = (q: URLSearchParams) => q.get("directory") ?? undefined
@@ -17,7 +11,6 @@ export function opencodeRoutes(c: AppContainer): Route[] {
     { method: "GET", pattern: "/api/host/status", handler: async () => ({ ready: hosts.ready, events: c.events.stats() }) },
     { method: "GET", pattern: "/api/events/recent", handler: ({ query }) => c.events.recent(Number(query.get("limit") ?? 100), query.get("since") ? Number(query.get("since")) : undefined) },
 
-    // --- Sesiones ---
     { method: "GET", pattern: "/api/sessions", handler: ({ query }) => sessions.list({ limit: num(query.get("limit")), search: query.get("search") ?? undefined, archived: query.get("archived") ? query.get("archived") === "true" : undefined, directory: dir(query), parentID: query.get("parentID") }) },
     { method: "GET", pattern: "/api/sessions/active", handler: () => sessions.active() },
     { method: "POST", pattern: "/api/sessions", handler: ({ body }) => sessions.create(body) },
@@ -44,7 +37,6 @@ export function opencodeRoutes(c: AppContainer): Route[] {
     { method: "DELETE", pattern: "/api/sessions/:sessionID/inbox/:inboxID", handler: async ({ params }) => { await sessions.cancelInbox(params.sessionID!, params.inboxID!); return { ok: true } } },
     { method: "PATCH", pattern: "/api/sessions/:sessionID/inbox/:inboxID", handler: async ({ params, body }) => { await sessions.updateInbox(params.sessionID!, params.inboxID!, body.delivery); return { ok: true } } },
 
-    // --- Permisos (approval gate) ---
     { method: "GET", pattern: "/api/sessions/:sessionID/permissions", handler: ({ params }) => permissions.list(params.sessionID!) },
     { method: "GET", pattern: "/api/sessions/:sessionID/permissions/:requestID", handler: ({ params }) => permissions.get(params.sessionID!, params.requestID!) },
     { method: "POST", pattern: "/api/sessions/:sessionID/permissions/:requestID/reply", handler: async ({ params, body }) => { await permissions.reply(params.sessionID!, params.requestID!, body.decision, body.message); return { ok: true } } },
@@ -53,7 +45,6 @@ export function opencodeRoutes(c: AppContainer): Route[] {
     { method: "PATCH", pattern: "/api/permissions/saved/:id", handler: ({ params, body }) => permissions.savedUpdate({ id: params.id!, ...body }) },
     { method: "DELETE", pattern: "/api/permissions/saved/:id", handler: async ({ params }) => { await permissions.savedRemove(params.id!); return { ok: true } } },
 
-    // --- Formularios / elicitación ---
     { method: "GET", pattern: "/api/forms", handler: ({ query }) => forms.listGlobal(dir(query)) },
     { method: "GET", pattern: "/api/sessions/:sessionID/forms", handler: ({ params }) => forms.list(params.sessionID!) },
     { method: "POST", pattern: "/api/sessions/:sessionID/forms", handler: ({ params, body }) => forms.create(params.sessionID!, body) },
@@ -61,7 +52,6 @@ export function opencodeRoutes(c: AppContainer): Route[] {
     { method: "POST", pattern: "/api/sessions/:sessionID/forms/:formID/reply", handler: async ({ params, body }) => { await forms.reply(params.sessionID!, params.formID!, body.answer); return { ok: true } } },
     { method: "POST", pattern: "/api/sessions/:sessionID/forms/:formID/cancel", handler: async ({ params }) => { await forms.cancel(params.sessionID!, params.formID!); return { ok: true } } },
 
-    // --- Catálogos ---
     { method: "GET", pattern: "/api/agents", handler: ({ query }) => agents.list(dir(query)) },
     { method: "GET", pattern: "/api/agents/:agentID", handler: ({ params, query }) => agents.get(params.agentID!, dir(query)) },
     { method: "GET", pattern: "/api/skills", handler: ({ query }) => skills.list(dir(query)) },
@@ -78,7 +68,6 @@ export function opencodeRoutes(c: AppContainer): Route[] {
     { method: "POST", pattern: "/api/config/update", handler: ({ body }) => opencodeConfig.update(body) },
     { method: "GET", pattern: "/api/references", handler: ({ query }) => references.list(dir(query)) },
 
-    // --- MCP ---
     { method: "GET", pattern: "/api/mcp", handler: ({ query }) => mcp.list(dir(query)) },
     { method: "GET", pattern: "/api/mcp/resources", handler: ({ query }) => mcp.resourceCatalog(dir(query)) },
     { method: "POST", pattern: "/api/mcp", handler: async ({ body }) => { await mcp.add(body.server, body.config, body.directory); return { ok: true } } },
@@ -86,7 +75,6 @@ export function opencodeRoutes(c: AppContainer): Route[] {
     { method: "POST", pattern: "/api/mcp/:server/connect", handler: async ({ params, body }) => { await mcp.connect(params.server!, body.directory); return { ok: true } } },
     { method: "POST", pattern: "/api/mcp/:server/disconnect", handler: async ({ params, body }) => { await mcp.disconnect(params.server!, body.directory); return { ok: true } } },
 
-    // --- Archivos ---
     { method: "GET", pattern: "/api/files/read", handler: ({ query }) => files.read(query.get("path") ?? "", dir(query)) },
     { method: "GET", pattern: "/api/files", handler: ({ query }) => files.list(query.get("path") ?? undefined, dir(query)) },
     { method: "GET", pattern: "/api/files/find", handler: ({ query }) => files.find(query.get("q") ?? "", dir(query), num(query.get("limit"))) },
@@ -94,7 +82,6 @@ export function opencodeRoutes(c: AppContainer): Route[] {
     { method: "POST", pattern: "/api/files/watch", handler: async ({ body }) => { await files.watch(body.path, body.directory); return { ok: true } } },
     { method: "POST", pattern: "/api/files/unwatch", handler: async ({ body }) => { await files.unwatch(body.path, body.directory); return { ok: true } } },
 
-    // --- Worktrees / websearch / generate ---
     { method: "GET", pattern: "/api/worktrees", handler: ({ query }) => worktrees.list(query.get("projectID") ?? "") },
     { method: "POST", pattern: "/api/worktrees", handler: ({ body }) => worktrees.create(body.projectID, body) },
     { method: "POST", pattern: "/api/worktrees/remove", handler: async ({ body }) => { await worktrees.remove(body.projectID, body.directory, body.force); return { ok: true } } },

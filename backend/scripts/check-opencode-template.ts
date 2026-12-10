@@ -1,8 +1,3 @@
-/**
- * Verifica que la plantilla .opencode llega a una campaña y que OpenCode la descubre:
- * crea una campaña (session real en su workspace) y lista agentes/skills/MCPs de ese Location.
- * Uso: npm run backend:build && tsx backend/scripts/check-opencode-template.ts
- */
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"

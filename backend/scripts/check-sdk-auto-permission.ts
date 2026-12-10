@@ -1,9 +1,3 @@
-/**
- * Verifica el auto-permiso a nivel SDK (@opencode/sdk + @opencode/plugin):
- * con el plugin de producción, el agente build convierte su regla
- * `read *.env` de "ask" a "allow" y permission.create resuelve "allow".
- * Uso: tsx backend/scripts/check-sdk-auto-permission.ts
- */
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"

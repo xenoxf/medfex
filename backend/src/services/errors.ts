@@ -24,7 +24,6 @@ export function toAppError(err: unknown): AppError {
   return new AppError(anyErr?.code ?? "INTERNAL_ERROR", status, anyErr?.message ?? "Error interno", err)
 }
 
-/** Serializa cualquier valor del SDK a JSON seguro (Uint8Array -> base64, errores -> {message}). */
 export function toJsonSafe(value: unknown): unknown {
   if (value instanceof Uint8Array) return { base64: Buffer.from(value).toString("base64"), byteLength: value.byteLength }
   if (value instanceof Error) return { name: value.name, message: value.message }

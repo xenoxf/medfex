@@ -1,11 +1,3 @@
-/**
- * Smoke E2E del transporte IPC (el que usa la app empaquetada): lanza el
- * worker compilado como hijo con stdin/stdout por tubería —exactamente lo
- * que hace Rust— y ejerce frames NDJSON hasta cerrar stdin (EOF -> apagado).
- * Sin HTTP, sin puerto, sin token.
- *
- * Uso: npm run backend:build && npm run backend:smoke:ipc
- */
 import { spawn } from "node:child_process"
 import { existsSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -31,8 +23,8 @@ async function main() {
       MEDFEX_TRANSPORT: "ipc",
       MEDFEX_DATA_DIR: dataDir,
       MEDFEX_TEMPLATE_DIR: join(root, ".opencode"),
-      MEDFEX_BACKEND_PORT: "", // debe ser irrelevante en IPC
-      MEDFEX_BACKEND_TOKEN: "", // idem: no hay token en el camino IPC
+      MEDFEX_BACKEND_PORT: "",
+      MEDFEX_BACKEND_TOKEN: "",
     },
     stdio: ["pipe", "pipe", "inherit"],
   })
@@ -61,7 +53,6 @@ async function main() {
       child.stdin!.write(`${JSON.stringify({ id, method, path, body: body ?? null })}\n`)
     })
 
-  // Esperar al frame ready (primer mensaje por stdout).
   for (let i = 0; i < 200 && !ready; i++) await new Promise((r) => setTimeout(r, 100))
   if (!ready) throw new Error("el worker no envió el frame {ready} por stdout")
   console.log("ready IPC:", ready)
@@ -77,7 +68,6 @@ async function main() {
   const messages = await call("GET", `/api/sessions/${session.id}/messages?limit=5`)
   console.log("messages:", Array.isArray(messages) ? messages.length : JSON.stringify(messages).slice(0, 200))
 
-  // Apagado por EOF: al cerrar stdin el worker debe salir solo (sin kill).
   child.stdin!.end()
   const exitCode = await new Promise<number | null>((res) => child.once("exit", (code) => res(code)))
   console.log("worker salió al cerrar stdin con código:", exitCode, "| eventos recibidos por IPC:", events.length)

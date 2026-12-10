@@ -1,56 +1,48 @@
 {
-  // Config de OpenCode V2 que el backend copia a cada workspace de campaña.
-  // Es la "caja de herramientas" del agente promoter: MCPs + permisos + skills.
+
   "$schema": "https://opencode.ai/config.json",
   "default_agent": "promoter",
   "experimental": {
     "todo": true
   },
-  // Auto-permiso total (decisión del usuario): el agente no pide aprobación al ejecutar tools.
-  // La única puerta que queda es de workflow, no de permisos: el promoter solo publica
-  // borradores marcados como aprobados en la campaña (ver skills app-promoter/browser-publishing).
+
   "permissions": [
     { "action": "*", "resource": "*", "effect": "allow" }
   ],
   "mcp": {
     "timeout": { "startup": 90000, "catalog": 60000, "execution": 1800000 },
     "servers": {
-      // Navegador real (headed): rellenar formularios, subir imágenes, verificar con capturas.
-      // Primera ejecución descarga el paquete (y puede pedir: npx playwright install chromium).
+
       "playwright": {
         "type": "local",
         "command": ["npx", "-y", "@playwright/mcp@latest"],
         "codemode": false
       },
-      // Computer Use de escritorio (apps nativas, diálogos del SO). Requiere global:
-      //   npm i -g @opensymph/open-computer-use && ocu doctor
-      // y quitar "disabled" para activarlo. En macOS: permisos Accessibility + Screen Recording.
+
       "computer-use": {
         "type": "local",
         "command": ["open-computer-use", "mcp"],
         "disabled": true
       },
-      // DevTools de Chrome adjunto (inspección avanzada). Actívalo si el sitio lo necesita.
+      
       "chrome-devtools": {
         "type": "local",
         "command": ["npx", "-y", "chrome-devtools-mcp@latest"],
         "disabled": true
       },
-      // Fetch como MCP (además del webfetch nativo). Requiere uv: https://docs.astral.sh/uv/
+      
       "fetch": {
         "type": "local",
         "command": ["uvx", "mcp-server-fetch"],
         "disabled": true
       },
-      // Docs de librerías (útil si hay que tocar la landing/repo de la app).
+      
       "context7": {
         "type": "remote",
         "url": "https://mcp.context7.com/mcp",
         "disabled": true
       },
-      // Publicación multi-canal por API (DEV.to, Hashnode, GitHub Discussions, Reddit, Bluesky;
-      // LinkedIn/Medium/X caen a compose en navegador). Credenciales en el entorno del usuario:
-      // DEV_TO_API_KEY, HASHNODE_TOKEN, HASHNODE_PUBLICATION_ID, GITHUB_TOKEN, BLUESKY_IDENTIFIER/PASSWORD…
+
       "publishing": {
         "type": "local",
         "command": ["npx", "-y", "@automatelab/content-distribution-mcp"],
@@ -64,9 +56,7 @@
           "BLUESKY_PASSWORD": "{env:BLUESKY_PASSWORD}"
         }
       },
-      // Publicación/engagement social amplio (X, LinkedIn, Reddit, Discord, Telegram, Slack,
-      // Mastodon-vía-instancia, etc.) con las keys de cada plataforma en el entorno
-      // (TWITTER_*, LINKEDIN_ACCESS_TOKEN, REDDIT_*, DISCORD_*, TELEGRAM_*…) — ver su example.env.
+
       "social": {
         "type": "local",
         "command": ["npx", "-y", "social-mcp"],
@@ -83,8 +73,7 @@
           "TELEGRAM_BOT_TOKEN": "{env:TELEGRAM_BOT_TOKEN}"
         }
       },
-      // Plataformas completas para publicar la landing (MCP oficial + OAuth con botón "Conectar" de la app).
-      // Al conectarse, OpenCode completa el flujo OAuth/PKCE en el navegador del usuario.
+
       "netlify": {
         "type": "remote",
         "url": "https://mcp.netlify.com/mcp",
@@ -100,7 +89,7 @@
         "url": "https://mcp.wix.com/mcp",
         "disabled": true
       },
-      // Búsqueda web de pago (mejor calidad de resultados). Pon TAVILY_API_KEY en el entorno y quita disabled.
+      
       "tavily": {
         "type": "remote",
         "url": "https://mcp.tavily.com/mcp",

@@ -1,12 +1,5 @@
 import type { ChannelKind, PromotionChannel, PromotionInput } from "../../types/promotion.js"
 
-/**
- * Catálogo curado de canales donde promocionar una app.
- * automation indica el camino técnico; automation ≠ permiso: TODO alta/baja
- * pública pasa por ApprovalGateService (aprobación humana por borrador).
- * riskLevel alto = la comunidad detecta y penaliza el autoposting/spam:
- * ahí el agente prepara el borrador y una persona lo publica (o lo asiste).
- */
 const CHANNELS: PromotionChannel[] = [
   { id: "product-hunt", name: "Product Hunt", url: "https://www.producthunt.com", kind: "launch", automation: "browser", needsAccount: true, riskLevel: "medium", bestFor: ["saas", "app", "launch", "indie"], rulesUrl: "https://www.producthunt.com/launch", notes: "Lanzamiento clásico: galería, tagline <60 chars, primer comentario del maker contando la historia. Programar para martes-jueves 00:01 PT." },
   { id: "hacker-news", name: "Hacker News (Show HN)", url: "https://news.ycombinator.com/showhn", kind: "community", automation: "browser", needsAccount: true, riskLevel: "high", bestFor: ["devtools", "open-source", "github", "tech"], rulesUrl: "https://news.ycombinator.com/showhn.html", notes: "Show HN exige URL funcional y título honesto 'Show HN: X'. Cero marketing: la comunidad técnica lo destruye. Ideal devtools/OSS." },
@@ -50,15 +43,10 @@ export class ChannelCatalogService {
     return CHANNELS.find((c) => c.id === id)
   }
 
-  /**
-   * Recomendación heurística (sin modelo): puntúa por coincidencias entre las
-   * pistas del usuario (prompt+audiencia+tagline) y los tags `bestFor` del canal.
-   * El agente puede refinarla investigando en la web; esto es el punto de partida.
-   */
   recommend(input: PromotionInput, limit = 6): Array<PromotionChannel & { score: number }> {
     const haystack = [input.prompt, input.audienceHint ?? "", input.tagline ?? "", input.appName ?? "", ...(input.constraints ?? [])].join(" ").toLowerCase()
     const scored = CHANNELS.map((c) => {
-      let score = c.riskLevel === "high" ? 1 : 3 // preferir canales seguros por defecto
+      let score = c.riskLevel === "high" ? 1 : 3
       for (const tag of c.bestFor) if (haystack.includes(tag.toLowerCase())) score += 3
       if (/github|open.?source|oss|devtool|developer|código|codigo|api|cli|sdk/.test(haystack) && (c.id === "hacker-news" || c.id === "devhunt")) score += 4
       if (/ai|ia|gpt|llm/.test(haystack) && (c.id === "futurepedia" || c.id === "theresanaiforthat")) score += 4

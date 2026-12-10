@@ -12,26 +12,12 @@ function slugify(text: string): string {
   return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "campana"
 }
 
-/**
- * Prepara el workspace (Location de OpenCode) de cada campaña:
- *   <campaignsDir>/<id>-<slug>/
- *     brief.md          <- prompt humano + ficha de la app + recursos enlazados
- *     resources/        <- archivos/imágenes/markdowns que aportó el usuario
- *     drafts/           <- el agente escribe aquí los borradores por canal para revisión
- *     manifest.json     <- Campaign serializada (la lee CampaignStore)
- */
 export class WorkspaceService {
   constructor(
     private readonly campaignsDir: string,
     private readonly templateDir?: string,
   ) {}
 
-  /**
-   * Localiza la plantilla .opencode del proyecto (config + agentes + skills).
-   * OpenCode descubre la config desde el Location de la sesión, y las campañas
-   * viven fuera del repo: sin copiar la plantilla, el agente promoter no
-   * existiría en esas sesiones. Busca en: env, ancestros del cwd y del módulo.
-   */
   findTemplateDir(): string | null {
     if (this.templateDir && existsSync(join(this.templateDir, "opencode.jsonc"))) return this.templateDir
     const envDir = process.env.MEDFEX_TEMPLATE_DIR
@@ -50,7 +36,6 @@ export class WorkspaceService {
     return null
   }
 
-  /** Copia la plantilla OpenCode (opencode.jsonc en raíz + .opencode/{agents,skills,commands} + AGENTS.md) al workspace. */
   installTemplate(workspaceDir: string): boolean {
     const template = this.findTemplateDir()
     if (!template) {
@@ -144,7 +129,7 @@ export class WorkspaceService {
 
   private writeResource(dir: string, r: AppResource, index: number): string | null {
     try {
-      if (r.kind === "url" || r.kind === "githubRepo") return null // quedan como enlaces en el brief
+      if (r.kind === "url" || r.kind === "githubRepo") return null
       const ext = r.kind === "markdown" ? "md" : r.kind === "text" ? "txt" : (r.path?.split(".").pop() ?? (r.mime?.split("/")[1] ?? "bin"))
       const name = r.path?.split(/[\\/]/).pop() ?? `${r.kind}-${index + 1}.${ext}`
       const safe = name.replace(/[^a-zA-Z0-9._-]/g, "_")

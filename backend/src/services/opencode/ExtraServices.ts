@@ -2,7 +2,6 @@ import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import { badRequest } from "../errors.js"
 import type { ModelRefInput } from "../../types/opencode.js"
 
-/** Worktrees (aislar el trabajo del agente por campaña/rama). Requiere projectID de una sesión. */
 export class WorktreeService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   private req(projectID: string) {
@@ -23,7 +22,6 @@ export class WorktreeService {
   }
 }
 
-/** Búsqueda web de OpenCode (providers configurados por el usuario). */
 export class WebSearchService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async providers(directory?: string) {
@@ -35,10 +33,6 @@ export class WebSearchService {
   }
 }
 
-/**
- * Formularios (elicitación): el agente/MCP puede pedir datos al usuario con un
- * formulario tipado en vez de texto libre. La UI responde con `reply()`.
- */
 export class FormService {
   constructor(private readonly hosts: OpenCodeHostService) {}
 
@@ -62,7 +56,6 @@ export class FormService {
   }
 }
 
-/** Generación experimental: texto (decisiones/borradores), imágenes y video (assets de la promo). */
 export class GenerateService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async text(prompt: string, model?: ModelRefInput) {
@@ -83,7 +76,6 @@ export class GenerateService {
   }
 }
 
-/** Referencias de contexto declaradas en config (directorios/repos de apoyo). */
 export class ReferenceService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async list(directory?: string) {

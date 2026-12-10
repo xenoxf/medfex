@@ -8,11 +8,6 @@ import { createLogger } from "../logger.js"
 
 const draftLog = createLogger("drafts")
 
-/**
- * Borradores de publicación por canal.
- * Doble representación a propósito: JSON (fuente de verdad para la API/UI) +
- * `.md` legible en drafts/ que la persona puede revisar/editar a mano.
- */
 export class DraftService {
   constructor(private readonly campaigns: CampaignStore) {}
 
@@ -54,7 +49,6 @@ export class DraftService {
       .sort((a, b) => b.createdAt - a.createdAt)
   }
 
-  /** Añade una variante A/B al borrador (la ganadora se promueve copiando title/body vía update). */
   addVariant(campaignID: string, draftID: string, variant: DraftVariant): Draft {
     if (!variant.label?.trim() || !variant.title?.trim() || !variant.body?.trim()) throw badRequest("label, title y body son obligatorios")
     const draft = this.get(campaignID, draftID)

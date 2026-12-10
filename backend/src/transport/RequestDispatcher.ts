@@ -16,7 +16,7 @@ export interface Route { method: string; pattern: string; handler: RouteHandler 
 
 export interface DispatchRequest {
   method: string
-  /** Path con query string opcional, p. ej. `/api/sessions?limit=5`. */
+
   path: string
   body?: unknown
 }
@@ -39,15 +39,6 @@ function match(pattern: string, pathname: string): Record<string, string> | null
   return params
 }
 
-/**
- * Despachador agnóstico de transporte: la MISMA lógica de rutas sirve para
- * IPC por stdio (camino de la app empaquetada: sin red, sin puerto, sin token)
- * y para el servidor HTTP de desarrollo (opt-in, ver http/ApiServer.ts).
- *
- * No hace autenticación: en IPC la confianza es la tubería (quien escribe en
- * stdin es el proceso padre Rust); el HTTP de dev sí exige Bearer antes de
- * delegar aquí.
- */
 export class RequestDispatcher {
   constructor(
     private readonly config: BackendConfig,

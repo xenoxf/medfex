@@ -8,17 +8,6 @@ import { createLogger, errorMessage } from "./services/logger.js"
 
 const bootLog = createLogger("boot")
 
-/**
- * Entrypoint del worker backend. Lo lanza Rust (proceso padre) — no es un
- * servidor aparte: no escucha en ningún puerto.
- *
- * Transportes (ver ConfigService para la resolución):
- * - `ipc` (app empaquetada y cualquier lanzamiento por tuberías): NDJSON por
- *   stdin/stdout con Rust. Al cerrarse stdin (Rust sale), apaga limpio.
- *   stdout es solo protocolo IPC; logs a stderr. Primer frame: `{"ready":...}`.
- * - `http` (solo desarrollo manual en terminal): servidor loopback con token
- *   y SSE en /api/events, para poder usarlo desde un navegador/scripts.
- */
 async function main(): Promise<void> {
   bootLog.info(`arrancando el backend (pid ${process.pid})`)
   const container = createContainer()

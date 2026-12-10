@@ -9,12 +9,6 @@ import { createLogger, errorMessage } from "../logger.js"
 
 const inboxLog = createLogger("inbox")
 
-/**
- * Bandeja única de respuestas: comentarios/menciones de todos los canales en un
- * solo sitio (<workspace>/replies.json), con borrador de respuesta sugerido.
- * El agente (o la UI) registra lo que ve en cada canal; la sugerencia usa el
- * modelo vía GenerateService si está disponible y cae a una plantilla honesta.
- */
 export class ReplyInboxService {
   constructor(
     private readonly campaigns: CampaignStore,

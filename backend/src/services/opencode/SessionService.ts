@@ -9,7 +9,7 @@ export interface CreateSessionInput {
   title?: string
   agent?: string
   model?: ModelRefInput
-  /** Directorio del workspace (Location). Default: workspace de la campaña. */
+
   directory: string
   parentID?: string
   metadata?: Record<string, unknown>
@@ -26,10 +26,6 @@ export interface PromptInput {
   metadata?: Record<string, unknown>
 }
 
-/**
- * Toda la superficie de sesiones del SDK, con defaults seguros para Medfex.
- * La UI solo habla con estas funciones; nunca toca @opencode/sdk directamente.
- */
 export class SessionService {
   constructor(
     private readonly hostService: OpenCodeHostService,
@@ -63,8 +59,6 @@ export class SessionService {
       location: { directory: input.directory },
       parentID: input.parentID ?? null,
       metadata: (input.metadata ?? null) as never,
-      // Auto-permiso SDK: sin reglas explícitas, la sesión nace con allow total
-      // (además del plugin del host). Pasa permissions: [] para sesiones sin auto-permiso.
       permissions: input.permissions ?? (this.autoPermission ? [{ action: "*", resource: "*", effect: "allow" }] : null),
     })
   }
@@ -103,7 +97,6 @@ export class SessionService {
     await (await this.host()).sessions.move({ sessionID: this.assertSessionID(sessionID), directory, delivery })
   }
 
-  /** Envía un prompt humano. `prompt()` encola y devuelve enseguida; el progreso llega por eventos. */
   async prompt(sessionID: string, input: PromptInput) {
     if (!input.text?.trim() && !input.files?.length) throw badRequest("El prompt necesita texto o archivos")
     sessionLog.info(`prompt a la sesión ${sessionID}: texto=${input.text?.length ?? 0} chars archivos=${input.files?.length ?? 0} skills=${input.skills?.map((s) => s.id).join(",") || "ninguna"} entrega=${input.delivery ?? "defecto"}`)

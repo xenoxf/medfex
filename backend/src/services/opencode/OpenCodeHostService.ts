@@ -14,18 +14,12 @@ import { createLogger, errorMessage } from "../logger.js"
 
 const hostLog = createLogger("opencode-host")
 
-/**
- * Dueño del ciclo de vida del host OpenCode embebido (@opencode/sdk, in-process,
- * sin listener HTTP propio). Todos los demás servicios OpenCode reciben el host
- * a través de `host()` y nunca crean clientes por su cuenta.
- */
 export class OpenCodeHostService {
   private hostPromise: Promise<OpenCodeHost> | null = null
   private host: OpenCodeHost | null = null
 
   constructor(private readonly config: BackendConfig) {}
 
-  /** Crea (una sola vez) el host embebido. Idempotente y safe ante llamadas concurrentes. */
   async ensure(): Promise<OpenCodeHost> {
     if (this.host) return this.host
     if (!this.hostPromise) hostLog.info(`creando el host embebido de OpenCode (db=${this.config.databasePath} nivelSdk=${this.config.logLevel} autoPermiso=${this.config.autoPermission})`)
@@ -59,7 +53,6 @@ export class OpenCodeHostService {
     }
   }
 
-  /** Host ya creado; lanza NOT_READY si aún no se llamó a ensure(). */
   hostNow(): OpenCodeHost {
     if (!this.host) throw notReady()
     return this.host
@@ -74,11 +67,6 @@ export class OpenCodeHostService {
     return host.server.info()
   }
 
-  /**
-   * Fuerza la (re)carga de config/agentes/skills/MCPs de un Location.
-   * Necesario tras instalar la plantilla .opencode en un workspace nuevo:
-   * el host embebido cachea la primera carga del Location.
-   */
   async reloadLocation(directory: string): Promise<void> {
     hostLog.info(`recargando Location ${directory} (config/agentes/skills/MCPs)`)
     const host = await this.ensure()

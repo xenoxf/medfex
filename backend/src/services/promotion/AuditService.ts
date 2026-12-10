@@ -5,7 +5,6 @@ import { createLogger } from "../logger.js"
 
 const auditLog = createLogger("audit")
 
-/** Auditoría append-only (JSONL). Registra campañas, aprobaciones y permisos: nada de publicar "en silencio". */
 export class AuditService {
   private readonly path: string
 

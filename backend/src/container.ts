@@ -31,10 +31,6 @@ import { createLogger, errorMessage } from "./services/logger.js"
 
 const containerLog = createLogger("container")
 
-/**
- * Contenedor de servicios (DI manual, sin framework).
- * Añade aquí cada servicio nuevo: se instancia una vez y se expone a las rutas.
- */
 export class AppContainer {
   readonly configService: ConfigService
   readonly config: BackendConfig

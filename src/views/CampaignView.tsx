@@ -42,7 +42,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
     }
   }
 
-  useEffect(() => { void load() }, [campaignID]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load() }, [campaignID])
 
   if (error && !campaign) {
     return (

@@ -30,7 +30,6 @@ export interface DoctorReport {
   generatedAt: number
 }
 
-/** Chequeo completo en un clic: todo lo que la campaña necesita para ejecutarse sin sobresaltos. */
 export class DoctorService {
   constructor(private readonly deps: {
     config: BackendConfig

@@ -5,14 +5,6 @@ import { createLogger } from "../logger.js"
 
 const permissionLog = createLogger("permissions")
 
-/**
- * Permisos del agente (approval gate de OpenCode).
- *
- * Regla de Medfex: publicar/promocionar NUNCA se auto-aprueba desde el backend.
- * `reply()` solo se invoca cuando la persona confirma explícitamente en la UI;
- * las reglas guardadas ("always") para acciones de publicación externa se
- * rechazan aquí a propósito (ver ApprovalGateService en promotion/).
- */
 export class PermissionService {
   constructor(private readonly hostService: OpenCodeHostService) {}
 

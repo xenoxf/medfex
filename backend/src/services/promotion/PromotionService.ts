@@ -17,14 +17,6 @@ import { createLogger, errorMessage } from "../logger.js"
 
 const promotionLog = createLogger("promotion")
 
-/**
- * Orquestador del caso de uso "promociona mi app".
- * Flujo por defecto (autónomo): la instrucción inicial del usuario ES la autorización —
- * input -> workspace+brief -> sesión promoter -> investiga -> crea assets/cuentas ->
- * redacta -> PUBLICA -> verifica -> responde. Sin paso de aprobación por borrador.
- * Con autonomous:false vuelve el flujo con revisión manual (approveDraftForPublish).
- * Este servicio no escribe posts: eso lo hace el agente dentro de OpenCode, con skills/MCPs.
- */
 export class PromotionService {
   constructor(private readonly deps: {
     config: BackendConfig
@@ -42,10 +34,8 @@ export class PromotionService {
     metrics?: ChannelMetricsService
   }) {}
 
-  /** Agente por defecto de las campañas (definido en .opencode/agents/promoter.md). */
   static readonly AGENT = "promoter"
 
-  /** Permisos de sesión: auto-permiso total (decisión del usuario; la instrucción inicial autoriza la campaña). */
   sessionPermissions() {
     return [{ action: "*", resource: "*", effect: "allow" as const }]
   }
@@ -73,9 +63,6 @@ export class PromotionService {
       metadata: { campaignID: campaign.id },
       permissions: this.sessionPermissions(),
     })
-    // Segundo reload tras crear la sesión: el host cachea el Location al primer uso
-    // y sin esto los listados de agentes/skills de la UI verían el estado vacío inicial.
-    // La carga es asíncrona: esperamos (acotado) a que el promoter sea visible.
     promotionLog.info(`campaña ${campaign.id}: sesión ${session.id} creada con el agente ${PromotionService.AGENT}`)
     await this.deps.hosts.reloadLocation(campaign.workspaceDir)
     await this.waitForPromoter(campaign.workspaceDir)
@@ -90,7 +77,6 @@ export class PromotionService {
     return withSession
   }
 
-  /** Prompt de arranque para el agente promoter (el "quiero que promociones mi app" ya está en brief.md). */
   buildKickoffPrompt(campaign: Campaign): string {
     const channels = campaign.channelIDs
       .map((id) => this.deps.channels.get(id))
@@ -131,10 +117,6 @@ export class PromotionService {
     return { sessionID: campaign.sessionID }
   }
 
-  /**
-   * Publicación manual de un borrador concreto (para campañas autonomous:false o
-   * para forzar un canal). En modo autónomo el agente ya publica solo; esto es el atajo UI.
-   */
   async approveDraftForPublish(campaignID: string, draftID: string): Promise<{ draftId: string; sessionID: string }> {
     promotionLog.info(`approveDraftForPublish campaña=${campaignID} borrador=${draftID}`)
     const campaign = this.deps.campaignsStore.get(campaignID)
@@ -154,7 +136,6 @@ export class PromotionService {
     return { draftId: draftID, sessionID: campaign.sessionID }
   }
 
-  /** Polling acotado hasta que el Location expone al agente promoter. */
   private async waitForPromoter(directory: string): Promise<void> {
     const host = this.deps.hosts.hostNow()
     promotionLog.debug(`esperando a que el Location ${directory} exponga al agente ${PromotionService.AGENT}`)
@@ -180,12 +161,11 @@ export class PromotionService {
     try {
       const mcpOut = await this.deps.mcp.list(campaign?.workspaceDir)
       mcpServers = (mcpOut.data ?? []).map((m: any) => ({ name: m.name ?? "?", status: typeof m.status === "string" ? m.status : (m.status?.type ?? "unknown") }))
-    } catch { /* host aún frío: se reporta vacío */ }
+    } catch { }
     return { browser, computerUse, mcpServers }
   }
 
   recommendChannels(input: PromotionInput, limit = 6) {
-    // Heurística del catálogo + historial real (canales que ya convirtieron suben).
     const scored = this.deps.channels.recommend(input, Math.max(limit * 3, limit))
     const withMetrics = scored.map((c) => ({ ...c, score: c.score + (this.deps.metrics?.boostFor(c.id) ?? 0) }))
     return withMetrics.sort((a, b) => b.score - a.score).slice(0, limit)

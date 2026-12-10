@@ -1,13 +1,6 @@
 import type { Route } from "../transport/RequestDispatcher.js"
 import type { AppContainer } from "../container.js"
 
-/**
- * API de promoción (lo que la futura UI consumirá con 4 funciones):
- *   startCampaign(input)                -> POST /api/promotion/campaigns
- *   sendKickoff(campaignID)             -> POST /api/promotion/campaigns/:id/prompt
- *   approvePublish(campaignID, draftID) -> POST /api/promotion/campaigns/:id/drafts/:draftID/approve
- *   listDrafts / toolchain / audit      -> GETs de abajo
- */
 export function promotionRoutes(c: AppContainer): Route[] {
   const { promotion, channels, campaignsStore, drafts, accounts, audit, approvals, connectors, landing, notifications, schedules, assets, replies, metrics, copyLibrary, publications, catalogHealth, budgets, library, doctor } = c
   return [
@@ -32,7 +25,6 @@ export function promotionRoutes(c: AppContainer): Route[] {
     { method: "GET", pattern: "/api/promotion/audit", handler: ({ query }) => audit.list({ campaignID: query.get("campaignID") ?? undefined, limit: Number(query.get("limit") ?? 200) }) },
     { method: "GET", pattern: "/api/promotion/toolchain", handler: ({ query }) => promotion.toolchain(query.get("campaignID") ?? undefined) },
 
-    // --- Conectores (botón "Conectar con X", estilo ChatGPT) y landing ---
     { method: "GET", pattern: "/api/promotion/connectors", handler: () => connectors.list() },
     { method: "GET", pattern: "/api/promotion/connectors/:platform/access-path", handler: ({ params, query }) => ({ platform: params.platform, paths: connectors.accessPaths(params.platform!, { computerUseReliable: query.get("computerUseReliable") !== "false" }) }) },
     { method: "GET", pattern: "/api/promotion/connectors/:platform", handler: ({ params }) => connectors.get(params.platform!) ?? { error: "plataforma no encontrada" } },
@@ -41,7 +33,6 @@ export function promotionRoutes(c: AppContainer): Route[] {
     { method: "GET", pattern: "/api/promotion/campaigns/:campaignID/landing", handler: ({ params }) => landing.list(params.campaignID!) },
     { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/landing/deploy", handler: ({ params, body }) => landing.deploy(params.campaignID!, body.platform, { computerUseReliable: body.computerUseReliable }) },
 
-    // --- Calendario: colas de launch, revisión semanal, reposts + notificaciones ---
     { method: "GET", pattern: "/api/promotion/schedules", handler: ({ query }) => schedules.list(query.get("campaignID") ?? undefined) },
     { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/schedules", handler: ({ params, body }) => schedules.create(params.campaignID!, body) },
     { method: "DELETE", pattern: "/api/promotion/schedules/:jobID", handler: ({ params }) => schedules.cancel(params.jobID!) },
@@ -51,7 +42,6 @@ export function promotionRoutes(c: AppContainer): Route[] {
     { method: "POST", pattern: "/api/promotion/notifications/:notificationID/read", handler: ({ params }) => ({ ok: notifications.markRead(params.notificationID!) }) },
     { method: "POST", pattern: "/api/promotion/notifications/read-all", handler: ({ body }) => ({ marked: notifications.markAllRead(body?.campaignID) }) },
 
-    // --- Crecimiento: assets, inbox, biblioteca, métricas, anti-duplicados, frescura, presupuesto, A/B ---
     { method: "GET", pattern: "/api/promotion/campaigns/:campaignID/assets/plan", handler: ({ params }) => assets.plan(params.campaignID!) },
     { method: "GET", pattern: "/api/promotion/campaigns/:campaignID/replies", handler: ({ params, query }) => replies.list(params.campaignID!, (query.get("status") as never) ?? undefined) },
     { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/replies", handler: ({ params, body }) => replies.add(params.campaignID!, body) },

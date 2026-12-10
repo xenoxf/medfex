@@ -15,14 +15,6 @@ function esc(text: string): string {
   return text.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[c]!)
 }
 
-/**
- * Genera la landing de la app (HTML estático autocontenido, sin build) dentro del
- * workspace y la despliega en una plataforma completa (Netlify/Vercel/Wix) siguiendo
- * el orden de acceso de ConnectorService: Computer Use si el modelo resiste,
- * MCP oficial si está conectado, o sesión iniciada por el usuario (botón Conectar).
- * El despliegue lo ejecuta el agente en la sesión de la campaña; este servicio
- * deja el sitio generado, el encargo preciso y el registro.
- */
 export class LandingService {
   constructor(private readonly deps: {
     campaigns: CampaignStore
@@ -67,10 +59,6 @@ export class LandingService {
     }
   }
 
-  /**
-   * Despliega la landing en la plataforma elegida. Devuelve la vía usada y el
-   * intent de conexión si la vía final es user_session (la UI muestra el botón).
-   */
   async deploy(campaignID: string, platform: HostingPlatformId, options: { computerUseReliable?: boolean } = {}) {
     const campaign = this.deps.campaigns.get(campaignID)
     const connector = this.deps.connectors.get(platform)

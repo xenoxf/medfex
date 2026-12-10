@@ -11,15 +11,6 @@ export type { Route, RouteContext, RouteHandler } from "../transport/RequestDisp
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024
 
-/**
- * Servidor HTTP de DESARROLLO (opt-in): solo cuando el backend se lanza a mano
- * en una terminal (`MEDFEX_TRANSPORT=http`, p. ej. npm run backend:dev) o en
- * tests/smoke. La app empaquetada NO usa HTTP: Rust habla con el worker por
- * tuberías IPC (transport/IpcServer.ts), sin puerto ni token.
- *
- * Sigue exigiendo Bearer y sirve SSE en /api/events, porque aquí el "cliente"
- * es un navegador/scripts locales y no una tubería de confianza.
- */
 export class ApiServer {
   private server: Server | null = null
   private sseClients = new Set<ServerResponse>()
@@ -56,7 +47,6 @@ export class ApiServer {
     httpLog.info("servidor HTTP cerrado")
   }
 
-  /** CORS solo para orígenes loopback de desarrollo (vite en el navegador); el token sigue siendo obligatorio. */
   private corsHeaders(req: IncomingMessage): Record<string, string> {
     const origin = req.headers.origin ?? ""
     if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
@@ -132,7 +122,6 @@ export class ApiServer {
     }
   }
 
-  /** SSE (solo dev HTTP): el consumidor re-emite cada evento a sus clientes. En la app empaquetada esto va por frames IPC `{event}`. */
   private handleEvents(_req: IncomingMessage, res: ServerResponse): void {
     httpLog.info("cliente SSE conectado a /api/events")
     res.writeHead(200, {

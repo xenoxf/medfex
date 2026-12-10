@@ -9,18 +9,12 @@ import { createLogger } from "../logger.js"
 const accountLog = createLogger("accounts")
 
 interface StoredAccount extends AccountRecord {
-  /** legado en claro (solo lectura/migración) */
+
   password?: string
-  /** cifrado con VaultService (formato preferido) */
+
   passwordEncrypted?: string
 }
 
-/**
- * Registro de cuentas que el agente crea para el producto durante una campaña autónoma.
- * Las credenciales viven ÚNICAMENTE en <workspace>/.accounts.json (0600, fuera del repo):
- * la persona es dueña de esas cuentas y debe rotarlas/exportarlas a su gestor.
- * La API pública SIEMPRE redacta la contraseña (devuelve passwordSet: boolean).
- */
 export class AccountService {
   constructor(
     private readonly campaigns: CampaignStore,
@@ -41,7 +35,6 @@ export class AccountService {
     }
   }
 
-  /** Registra (o actualiza por channelID+username) una cuenta. Devuelve la versión redactada. */
   register(campaignID: string, input: { channelID: string; username: string; email?: string; profileUrl?: string; password?: string }) {
     if (!input.channelID?.trim() || !input.username?.trim()) throw badRequest("channelID y username son obligatorios")
     const all = this.readAll(campaignID)
@@ -50,7 +43,7 @@ export class AccountService {
       username: input.username,
       email: input.email,
       profileUrl: input.profileUrl,
-      // Con vault: solo se persiste cifrado. Sin vault (tests/dev): se mantiene el campo legado.
+
       passwordEncrypted: input.password && this.vault ? this.vault.encrypt(input.password) : undefined,
       password: input.password && this.vault ? undefined : input.password,
       createdAt: all.find((a) => a.channelID === input.channelID && a.username === input.username)?.createdAt ?? Date.now(),

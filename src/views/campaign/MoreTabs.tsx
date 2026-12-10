@@ -4,8 +4,6 @@ import { medfex } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
 import type { AssetTask, Campaign, CampaignReply, ScheduledJob } from "../../types/promotion"
 
-/* ---------- Assets ---------- */
-
 const ACTION_LABEL: Record<AssetTask["action"], string> = {
   existing: "Ya existe", generate: "Generar imagen", capture: "Capturar de la app", record: "Grabar video",
 }
@@ -54,8 +52,6 @@ export function AssetsTab({ campaign }: { campaign: Campaign }) {
     </div>
   )
 }
-
-/* ---------- Inbox ---------- */
 
 const REPLY_CLS: Record<string, string> = { new: "chip-info", suggested: "chip-accent", sent: "chip-ok", ignored: "chip-neutral" }
 
@@ -130,8 +126,6 @@ export function InboxTab({ campaign }: { campaign: Campaign }) {
     </div>
   )
 }
-
-/* ---------- Calendario ---------- */
 
 export function CalendarTab({ campaign }: { campaign: Campaign }) {
   const [jobs, setJobs] = useState<ScheduledJob[]>([])

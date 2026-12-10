@@ -1,9 +1,3 @@
-/**
- * Smoke test end-to-end (sin modelo real): levanta el backend en un puerto
- * efímero con dataDir temporal, crea una sesión, envía un prompt sintético
- * (no ejecuta modelo), lista mensajes/catálogos/estado MCP y apaga limpio.
- * Uso: npm run backend:smoke
- */
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"

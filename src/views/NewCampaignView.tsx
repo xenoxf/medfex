@@ -8,14 +8,6 @@ import { createLogger, errorMessage } from "../services/logger"
 import { useAppStore } from "../store"
 import type { AppResource } from "../types/promotion"
 
-/*
-  Nueva campaña a pantalla completa (sidebar | esta zona):
-  - Prompt grande con voz (STT) o texto.
-  - Recursos en MÓDULOS dinámicos (tarjetas): "Identidad", "Imágenes del producto"…,
-    se crean/borran libremente; la app aplana cada módulo a recursos que el agente entiende.
-    Si el usuario lo pone todo en un solo módulo, también vale: el agente lo interpreta.
-*/
-
 interface AttachedFile { name: string; isImage: boolean; base64?: string; content?: string; mime?: string; previewUrl?: string }
 interface ResourceModule { id: string; title: string; text: string; files: AttachedFile[] }
 
@@ -68,7 +60,6 @@ export default function NewCampaignView() {
     { id: uid(), title: "Identidad", text: "", files: [] },
   ])
 
-  // --- STT (Web Speech API, con detección de soporte) ---
   const [listening, setListening] = useState(false)
   const recognitionRef = useRef<any>(null)
   const promptRef = useRef(prompt)
@@ -180,7 +171,6 @@ export default function NewCampaignView() {
           Di lo que quieres promocionar y dale material al agente en módulos. Sin campos obligatorios: si lo pones todo en un módulo, la app lo entiende igual.
         </p>
 
-        {/* Prompt principal con STT */}
         <section className="card" style={{ padding: 14, marginTop: 16 }}>
           <label className="field-label" htmlFor="prompt">Qué quieres promocionar</label>
           <textarea
@@ -210,7 +200,6 @@ export default function NewCampaignView() {
           </div>
         </section>
 
-        {/* Módulos de recursos */}
         <div className="toolbar" style={{ marginTop: 22, marginBottom: 10 }}>
           <span className="section-title">Recursos en módulos</span>
           <span className="spacer" />

@@ -7,12 +7,6 @@ import { createLogger } from "../logger.js"
 
 const configLog = createLogger("config")
 
-/**
- * Configuración del backend, por capas de precedencia:
- * env MEDFEX_*  >  defaults seguros.
- * El token se genera una vez y persiste en <dataDir>/token (0600): es el
- * secreto que comparte el sidecar con el proceso Tauri (Rust), nunca llega a la webview.
- */
 export class ConfigService {
   readonly config: BackendConfig
 
@@ -28,9 +22,6 @@ export class ConfigService {
     const token =
       overrides.token ?? process.env.MEDFEX_BACKEND_TOKEN ?? this.loadOrCreateToken(join(dataDir, "token"))
 
-    // Transporte: Pipe (IPC, lo fija Rust vía MEDFEX_TRANSPORT=ipc) vs HTTP de
-    // desarrollo. Sin env explícita: terminal interactiva -> http (dev a mano);
-    // stdin por tubería -> ipc (lo lanzó un proceso padre).
     const transportEnv = overrides.transport ?? (process.env.MEDFEX_TRANSPORT as BackendConfig["transport"] | undefined)
     const transport: "ipc" | "http" = transportEnv === "http" || transportEnv === "ipc"
       ? transportEnv
@@ -47,7 +38,7 @@ export class ConfigService {
       defaultModel: overrides.defaultModel ?? (process.env.MEDFEX_DEFAULT_MODEL || undefined),
       logLevel: overrides.logLevel ?? (process.env.MEDFEX_LOG_LEVEL as BackendConfig["logLevel"]) ?? "warn",
       autoPermission: overrides.autoPermission ?? process.env.MEDFEX_AUTO_PERMISSION !== "false",
-      // Auto-permiso por defecto (decisión del usuario): MEDFEX_REQUIRE_APPROVAL=true lo reactiva.
+
       requireApprovalBeforePublish: overrides.requireApprovalBeforePublish ?? process.env.MEDFEX_REQUIRE_APPROVAL === "true",
     }
     const c = this.config

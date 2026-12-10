@@ -71,13 +71,11 @@ test("ipc: ready + request/response por id + eventos + errores de ruta", async (
   assert.equal(byId.get(3).payload.error.code, "BAD_REQUEST")
   assert.equal(byId.get(4).status, 404)
 
-  // Eventos del host: frame sin id, directo a Rust -> webview.
   emitEvent!({ type: "session.updated", receivedAt: 123, event: { type: "session.updated" } })
   await tick()
   const eventFrame = frames.find((f) => f.event?.type === "session.updated")
   assert.ok(eventFrame, "debió salir un frame {event}")
 
-  // EOF en stdin (Rust cierra la tubería) -> apagado.
   input.end()
   await tick()
   assert.equal(shutdowns, 1)

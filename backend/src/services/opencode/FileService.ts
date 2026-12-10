@@ -1,7 +1,6 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import { badRequest } from "../errors.js"
 
-/** Archivos del workspace vistos por OpenCode (lectura/listado/búsqueda). Los binarios viajan en base64. */
 export class FileService {
   constructor(private readonly hosts: OpenCodeHostService) {}
 
@@ -24,7 +23,6 @@ export class FileService {
     return (await this.hosts.ensure()).file.find({ query, limit, ...this.loc(directory) })
   }
 
-  /** Escritura experimental (payload binario). La usamos para volcar recursos de la campaña al workspace. */
   async write(path: string, base64: string, directory?: string) {
     if (!path.trim()) throw badRequest("path es obligatorio")
     const payload = new Uint8Array(Buffer.from(base64, "base64"))

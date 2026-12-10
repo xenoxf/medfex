@@ -1,7 +1,6 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import { badRequest } from "../errors.js"
 
-/** Agentes disponibles en el Location (build, plan, y los nuestros: promoter, researcher, publisher…). */
 export class AgentService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async list(directory?: string) {
@@ -13,19 +12,17 @@ export class AgentService {
   }
 }
 
-/** Skills descubiertas (las de .opencode/skills del proyecto + configuradas en opencode.jsonc). */
 export class SkillService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async list(directory?: string) {
     return (await this.hosts.ensure()).skill.list(directory ? { location: { directory } } : undefined)
   }
-  /** Lee el SKILL.md (o archivo de soporte) de una skill, vía experimental.skill.file. */
+
   async file(id: string, path: string, directory?: string) {
     return (await this.hosts.ensure()).experimental.skill.file({ id, path, ...(directory ? { location: { directory } } : {}) } as never)
   }
 }
 
-/** Comandos slash disponibles (plantillas de prompt definidas en config / MCP). */
 export class CommandService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async list(directory?: string) {
@@ -33,7 +30,6 @@ export class CommandService {
   }
 }
 
-/** Modelos y modelos por defecto según providers conectados. */
 export class ModelService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async list(directory?: string, types?: string[]) {
@@ -44,7 +40,6 @@ export class ModelService {
   }
 }
 
-/** Providers configurados/conectados. Nunca exponer credenciales: el SDK ya las redacta en list/get. */
 export class ProviderService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async list(directory?: string) {
@@ -56,7 +51,6 @@ export class ProviderService {
   }
 }
 
-/** Proyectos conocidos por OpenCode y su config efectiva/shells. */
 export class ProjectService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async list(archived = false) {
@@ -75,7 +69,7 @@ export class OpenCodeConfigService {
   async shells() {
     return (await this.hosts.ensure()).config.shells()
   }
-  /** Aplica overrides de config en runtime (experimental). Úsalo con cuidado: persiste en el Location. */
+
   async update(patch: Record<string, unknown>) {
     return (await this.hosts.ensure()).experimental.config.update(patch as never)
   }

@@ -22,11 +22,6 @@ export interface McpRemoteInput {
   timeout?: number
 }
 
-/**
- * MCPs del agente: estado, catálogo de recursos y alta/baja/conexión en runtime.
- * La configuración declarativa vive en opencode.jsonc (mcp.servers); esto es el
- * panel de control para la UI ("qué MCPs están conectados y cuáles necesitan auth").
- */
 export class McpService {
   constructor(private readonly hosts: OpenCodeHostService) {}
 
@@ -36,7 +31,7 @@ export class McpService {
 
   async list(directory?: string) {
     const out = await (await this.hosts.ensure()).mcp.list(this.loc(directory))
-    return out // { location, data: McpServer[] } con status: connected|pending|disabled|failed|needs_auth
+    return out
   }
 
   async resourceCatalog(directory?: string) {
@@ -67,7 +62,6 @@ export class McpService {
     await (await this.hosts.ensure()).experimental.mcp.disconnect({ server, ...this.loc(directory) })
   }
 
-  /** Token OAuth de cliente MCP (para apps MCP embebidas); normalmente no se usa desde la UI. */
   async clientToken(server: string, directory?: string) {
     return (await this.hosts.ensure()).experimental.mcp.client.token({ server, ...this.loc(directory) } as never)
   }

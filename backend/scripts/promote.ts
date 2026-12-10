@@ -1,13 +1,3 @@
-/**
- * CLI de promoción (alternativa sin UI, para probar el backend a mano).
- *
- * Ejemplos:
- *   npm run promote -- --prompt "quiero que promociones mi app" --name Medfex --url https://medfex.example.com --dry-run
- *   npm run promote -- --prompt "promociona mi app" --name Medfex --url https://… --github https://github.com/x/y --file README.md --image shot.png
- *
- * Sin --dry-run: crea la campaña (workspace + sesión promoter) y envía el prompt de arranque.
- * Con --dry-run: solo crea el workspace y muestra el prompt que se enviaría (no necesita modelo).
- */
 import { readFileSync } from "node:fs"
 import { basename } from "node:path"
 import { createContainer } from "../src/container.js"

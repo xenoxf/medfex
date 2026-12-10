@@ -93,7 +93,6 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
       }
     }).then((fn) => { if (cancelled) fn(); else unlisten = fn }).catch((e) => chatLog.warn("no se pudo suscribir a eventos del chat", errorMessage(e)))
     return () => { chatLog.debug(`desuscribiendo el chat de la sesión ${sessionID}`); cancelled = true; unlisten?.() }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionID])
 
   useEffect(() => {

@@ -61,7 +61,7 @@ export default function SystemView() {
       <p className="board-sub">Salud del entorno, parte diario de la autonomía y lo que la app ha aprendido entre campañas.</p>
 
       <div style={{ padding: "18px 28px 32px", maxWidth: 980, display: "flex", flexDirection: "column", gap: 16 }}>
-        {/* Doctor */}
+        
         <section className="card" style={{ padding: 18 }}>
           <div className="toolbar">
             <Stethoscope size={16} style={{ color: "var(--accent)" }} />
@@ -89,7 +89,6 @@ export default function SystemView() {
           )}
         </section>
 
-        {/* Notificaciones */}
         <section className="card" style={{ padding: 18 }}>
           <div className="toolbar">
             <Bell size={16} style={{ color: "var(--accent)" }} />
@@ -117,7 +116,6 @@ export default function SystemView() {
           </div>
         </section>
 
-        {/* Biblioteca */}
         <section className="card" style={{ padding: 18 }}>
           <div className="toolbar">
             <LibraryBig size={16} style={{ color: "var(--accent)" }} />
