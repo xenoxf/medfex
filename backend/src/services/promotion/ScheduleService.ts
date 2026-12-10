@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import type { ScheduleKind, ScheduledJob } from "../../types/promotion.js"
@@ -8,6 +8,7 @@ import type { SessionService } from "../opencode/SessionService.js"
 import type { NotificationService } from "./NotificationService.js"
 import type { AuditService } from "./AuditService.js"
 import { createLogger, errorMessage } from "../logger.js"
+import { readJsonArray } from "../jsonStore.js"
 
 const scheduleLog = createLogger("schedules")
 
@@ -22,6 +23,8 @@ export interface CreateJobInput {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
+
+const SCHEDULE_KINDS: ScheduleKind[] = ["queue_release", "weekly_review", "repost", "custom"]
 
 export class ScheduleService {
   private readonly path: string
@@ -41,12 +44,7 @@ export class ScheduleService {
   }
 
   private readAll(): ScheduledJob[] {
-    if (!existsSync(this.path)) return []
-    try {
-      return JSON.parse(readFileSync(this.path, "utf8")) as ScheduledJob[]
-    } catch {
-      return []
-    }
+    return readJsonArray<ScheduledJob>(this.path)
   }
 
   private writeAll(jobs: ScheduledJob[]): void {
@@ -55,6 +53,8 @@ export class ScheduleService {
 
   create(campaignID: string, input: CreateJobInput): ScheduledJob {
     this.deps.campaigns.get(campaignID)
+    if (!SCHEDULE_KINDS.includes(input.kind)) throw badRequest(`kind inválido: ${String(input.kind)}. Válidos: ${SCHEDULE_KINDS.join(", ")}`)
+    if (input.recurDays !== undefined && !(input.recurDays >= 0)) throw badRequest("recurDays debe ser >= 0")
     const now = Date.now()
     const runAt = input.runAt ?? (now + (input.inDays ?? 0) * DAY_MS + (input.inHours ?? 0) * 60 * 60 * 1000)
     if (!Number.isFinite(runAt)) throw badRequest("runAt/inDays inválido")

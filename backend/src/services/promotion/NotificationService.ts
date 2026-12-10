@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import type { AppNotification } from "../../types/promotion.js"
 import { createLogger } from "../logger.js"
+import { readJsonArray } from "../jsonStore.js"
 
 const notificationLog = createLogger("notifications")
 
@@ -15,12 +16,7 @@ export class NotificationService {
   }
 
   private readAll(): AppNotification[] {
-    if (!existsSync(this.path)) return []
-    try {
-      return JSON.parse(readFileSync(this.path, "utf8")) as AppNotification[]
-    } catch {
-      return []
-    }
+    return readJsonArray<AppNotification>(this.path)
   }
 
   private writeAll(list: AppNotification[]): void {
@@ -37,10 +33,12 @@ export class NotificationService {
   }
 
   list(filter: { campaignID?: string; unreadOnly?: boolean; limit?: number } = {}): AppNotification[] {
+    const limit = filter.limit ?? 100
+    if (!(limit > 0)) return []
     let all = this.readAll()
     if (filter.campaignID) all = all.filter((n) => n.campaignID === filter.campaignID)
     if (filter.unreadOnly) all = all.filter((n) => !n.read)
-    return all.slice(-(filter.limit ?? 100)).reverse()
+    return all.slice(-limit).reverse()
   }
 
   markRead(id: string): boolean {

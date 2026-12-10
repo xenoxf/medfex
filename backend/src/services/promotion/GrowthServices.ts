@@ -7,15 +7,7 @@ import type { CampaignStore } from "./CampaignStore.js"
 import type { AccountService } from "./AccountService.js"
 import type { ChannelCatalogService } from "./ChannelCatalogService.js"
 import type { SessionService } from "../opencode/SessionService.js"
-
-function readJsonArray<T>(path: string): T[] {
-  if (!existsSync(path)) return []
-  try {
-    return JSON.parse(readFileSync(path, "utf8")) as T[]
-  } catch {
-    return []
-  }
-}
+import { readJsonArray } from "../jsonStore.js"
 function writeJson(path: string, value: unknown): void {
   mkdirSync(join(path, ".."), { recursive: true })
   writeFileSync(path, JSON.stringify(value, null, 2), "utf8")
@@ -159,25 +151,27 @@ export class CatalogFreshnessService {
   async check(refresh = false): Promise<ChannelHealth[]> {
     const health = this.stored()
     const now = Date.now()
-    const results: ChannelHealth[] = []
-    for (const channel of this.catalog.list()) {
+    const channels = this.catalog.list()
+    const staleMs = 30 * 24 * 60 * 60 * 1000
+    await Promise.all(channels.map(async (channel) => {
       const url = channel.rulesUrl ?? channel.url
       const existing = health[channel.id]
-      const needsCheck = refresh || !existing || now - existing.checkedAt > 30 * 24 * 60 * 60 * 1000
-      if (needsCheck) {
-        let ok = false, status: number | undefined
-        try {
-          const res = await fetch(url, { method: "GET", redirect: "follow", signal: AbortSignal.timeout(8000), headers: { "user-agent": "MedfexCatalogCheck/0.1" } })
-          status = res.status
-          ok = res.status >= 200 && res.status < 400
-        } catch { ok = false }
-        health[channel.id] = { channelID: channel.id, url, checkedAt: now, ok, httpStatus: status, stale: false }
-      }
-      const entry = health[channel.id]!
-      results.push({ ...entry, stale: now - entry.checkedAt > 30 * 24 * 60 * 60 * 1000 })
-    }
+      const needsCheck = refresh || !existing || now - existing.checkedAt > staleMs
+      if (!needsCheck) return
+      let ok = false, status: number | undefined
+      try {
+        const res = await fetch(url, { method: "GET", redirect: "follow", signal: AbortSignal.timeout(8000), headers: { "user-agent": "MedfexCatalogCheck/0.1" } })
+        status = res.status
+        ok = res.status >= 200 && res.status < 400
+        try { await res.body?.cancel() } catch { }
+      } catch { ok = false }
+      health[channel.id] = { channelID: channel.id, url, checkedAt: now, ok, httpStatus: status, stale: false }
+    }))
     writeJson(this.path, health)
-    return results
+    return channels.map((channel) => {
+      const entry = health[channel.id]!
+      return { ...entry, stale: now - entry.checkedAt > staleMs }
+    })
   }
 }
 

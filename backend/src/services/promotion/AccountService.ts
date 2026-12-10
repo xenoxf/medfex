@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { AccountRecord } from "../../types/promotion.js"
 import { badRequest } from "../errors.js"
+import { readJsonArray } from "../jsonStore.js"
 import type { CampaignStore } from "./CampaignStore.js"
 import type { VaultService } from "./VaultService.js"
 import { createLogger } from "../logger.js"
@@ -26,13 +27,7 @@ export class AccountService {
   }
 
   private readAll(campaignID: string): StoredAccount[] {
-    const path = this.path(campaignID)
-    if (!existsSync(path)) return []
-    try {
-      return JSON.parse(readFileSync(path, "utf8")) as StoredAccount[]
-    } catch {
-      return []
-    }
+    return readJsonArray<StoredAccount>(this.path(campaignID))
   }
 
   register(campaignID: string, input: { channelID: string; username: string; email?: string; profileUrl?: string; password?: string }) {

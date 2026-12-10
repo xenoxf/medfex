@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import type { CampaignReply, ReplyStatus } from "../../types/promotion.js"
@@ -6,6 +6,7 @@ import { badRequest, notFound } from "../errors.js"
 import type { CampaignStore } from "./CampaignStore.js"
 import type { GenerateService } from "../opencode/ExtraServices.js"
 import { createLogger, errorMessage } from "../logger.js"
+import { readJsonArray } from "../jsonStore.js"
 
 const inboxLog = createLogger("inbox")
 
@@ -20,13 +21,7 @@ export class ReplyInboxService {
   }
 
   private readAll(campaignID: string): CampaignReply[] {
-    const path = this.path(campaignID)
-    if (!existsSync(path)) return []
-    try {
-      return JSON.parse(readFileSync(path, "utf8")) as CampaignReply[]
-    } catch {
-      return []
-    }
+    return readJsonArray<CampaignReply>(this.path(campaignID))
   }
 
   private writeAll(campaignID: string, replies: CampaignReply[]): void {
@@ -77,7 +72,8 @@ export class ReplyInboxService {
     const all = this.readAll(campaignID)
     const reply = all.find((r) => r.id === replyID)
     if (!reply) throw notFound(`Respuesta ${replyID}`)
-    Object.assign(reply, patch)
+    if (patch.status !== undefined) reply.status = patch.status
+    if (patch.suggestedReply !== undefined) reply.suggestedReply = patch.suggestedReply
     this.writeAll(campaignID, all)
     return reply
   }

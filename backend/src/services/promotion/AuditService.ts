@@ -22,9 +22,18 @@ export class AuditService {
 
   list(filter: { campaignID?: string; limit?: number } = {}): AuditEntry[] {
     if (!existsSync(this.path)) return []
+    const limit = filter.limit ?? 200
+    if (!(limit > 0)) return []
     const lines = readFileSync(this.path, "utf8").trim().split("\n").filter(Boolean)
-    const all = lines.map((l) => JSON.parse(l) as AuditEntry)
+    const all: AuditEntry[] = []
+    for (const line of lines) {
+      try {
+        all.push(JSON.parse(line) as AuditEntry)
+      } catch {
+        auditLog.warn("línea de auditoría corrupta ignorada")
+      }
+    }
     const filtered = filter.campaignID ? all.filter((e) => e.campaignID === filter.campaignID) : all
-    return filtered.slice(-(filter.limit ?? 200))
+    return filtered.slice(-limit)
   }
 }
