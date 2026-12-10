@@ -1,1 +1,160 @@
-# medfex
+# Medfex
+
+App de escritorio (Tauri 2 + React + Vite) que promociona la app del usuario con un agente OpenCode embebido vía `@opencode/sdk`: la persona escribe algo como *"quiero que promociones mi app"*, adjunta sus recursos (link, repo de GitHub, imágenes, `.md`…) y el agente investiga canales, redacta borradores humanos y —solo con borrador aprobado— publica con navegador (Playwright/Chrome DevTools MCP) o Computer Use.
+
+> Estado: **backend completo y verificado. Sin UI todavía** (por decisión del proyecto). La fachada frontend (`src/services`) ya expone funciones simples para construirla después.
+
+## Arquitectura
+
+```
+┌─────────────────────────────┐   invoke("api_request")   ┌──────────────────────┐
+│  Webview React (sin lógica) │ ────────────────────────▶ │  Rust (src-tauri)    │
+│  src/services/*             │                            │  lanza el sidecar,   │
+│  "medfex.promotion.*"       │ ◀──── eventos Tauri ──── │  proxy HTTP+token,   │
+└─────────────────────────────┘    opencode://event      │  SSE -> eventos      │
+                                                          └──────────┬───────────┘
+                                              HTTP 127.0.0.1:47631 (Bearer) │
+                                                          ┌──────────▼───────────┐
+                                                          │ Sidecar Node/TS      │
+                                                          │ backend/src          │
+                                                          │  └─ @opencode/sdk    │
+                                                          │     (in-process)     │
+                                                          │     MCPs · skills ·  │
+                                                          │     agentes          │
+                                                          └──────────────────────┘
+```
+
+El backend corre como **sidecar** lanzado por Tauri. La webview nunca ve el token ni abre red: todo pasa por el comando Rust `api_request`.
+
+## Estructura (por capas)
+
+```
+src/                          # Frontend (sin UI por ahora)
+  services/                   # Fachada que consumirá la UI
+    transport.ts              #   invoke Tauri (o fetch en dev sin Tauri)
+    sessionService.ts         #   sesiones, prompts, permisos, eventos en vivo
+    promotionService.ts       #   campañas, borradores, aprobación, toolchain
+    catalogService.ts         #   agentes, skills, modelos, MCPs, salud
+    index.ts                  #   export `medfex` (un solo objeto)
+  types/                      # DTOs (backend.ts, promotion.ts)
+
+backend/src/                  # Backend TypeScript (corre en el sidecar)
+  types/                      # config + tipos OpenCode/promoción
+  services/
+    config/ConfigService.ts   # env, rutas, token persistente
+    opencode/                 # TODO el SDK envuelto:
+      OpenCodeHostService.ts  #   OpenCode.create()/close(), reload de Location
+      SessionService.ts       #   sesiones: crear, prompt, fork, shell, compact, inbox…
+      EventService.ts         #   stream de eventos con fan-out + reconexión
+      PermissionService.ts    #   permisos del agente (aprobar/rechazar, reglas guardadas)
+      McpService.ts           #   estado de MCPs, alta/baja/conexión, catálogo de recursos
+      CatalogServices.ts      #   agentes, skills, comandos, modelos, providers, proyectos, config
+      FileService.ts          #   leer/listar/buscar/escribir archivos del workspace
+      ExtraServices.ts        #   worktree, websearch, formularios, generate, references
+    promotion/                # Dominio "promociona mi app"
+      PromotionService.ts     #   orquestador: input -> campaña -> sesión promoter -> publicación aprobada
+      WorkspaceService.ts     #   workspace por campaña: brief.md + resources/ + plantilla .opencode
+      CampaignStore.ts        #   persistencia (manifest.json por campaña)
+      DraftService.ts         #   borradores por canal (JSON + .md revisable)
+      ChannelCatalogService.ts#   catálogo de canales + recomendación heurística
+      ApprovalGateService.ts  #   clasificación de permisos y degradación always->once
+      AuditService.ts         #   auditoría append-only (audit.jsonl)
+    browser/BrowserService.ts # salud de Playwright MCP (npx)
+    computer-use/ComputerUseService.ts # salud de open-computer-use (instalación + `ocu doctor`)
+  http/ApiServer.ts           # HTTP local (loopback, Bearer, SSE /api/events)
+  routes/                     # REST: opencodeRoutes.ts + promotionRoutes.ts
+  container.ts                # DI manual de todos los servicios
+  index.ts                    # entrypoint del sidecar (línea READY por stdout)
+
+.opencode/                    # Plantilla que se copia a CADA campaña
+  opencode.jsonc              # MCPs + permisos + default_agent=promoter
+  agents/                     # promoter (primary), researcher, publisher, computer-operator
+  skills/                     # app-promoter, channel-research, human-copy-es/en,
+                              # community-posting, launch-playbook,
+                              # browser-publishing, computer-use-playbook
+  commands/                   # /promote, /research-channels, /draft-for-channel, /publish-approved
+  instructions/AGENTS.md      # reglas de campaña
+
+src-tauri/                    # Rust: sidecar, proxy api_request, SSE->eventos, token
+scripts/build-sidecar.mjs     # genera src-tauri/binaries/medfex-backend-<triple>
+```
+
+## El agente de promoción
+
+- **Agente `promoter`** (auto-permiso total por configuración del usuario): perfila la app → investiga canales (delega en `researcher`) → escribe borradores distintos por canal → solo publica borradores aprobados (delega en `publisher` vía navegador o `computer-operator` vía escritorio).
+- **MCPs declarados** en `.opencode/opencode.jsonc`:
+  - `playwright` (`npx -y @playwright/mcp@latest`) — activo por defecto, headed.
+  - `computer-use` (`open-computer-use mcp`) — **desactivado hasta instalar**: `npm i -g @opensymph/open-computer-use && ocu doctor`, luego quita `"disabled": true`. En macOS requiere Accessibility + Screen Recording.
+  - `chrome-devtools`, `fetch` (uvx), `context7` (remoto), `tavily` (remoto, `TAVILY_API_KEY`) — desactivados por defecto, listos para activar.
+- **Catálogo de canales** integrado (`ChannelCatalogService`, 19 canales): Product Hunt, Show HN, Indie Hackers, Reddit, dev.to, Hashnode, BetaList, AlternativeTo, MicroLaunch, Uneed, Peerlist, Fazier, OpenHunts, Futurepedia, There's An AI For That, X, LinkedIn, YouTube… cada uno con tipo, vía de publicación (browser/api/computer_use/manual), riesgo anti-spam y notas.
+- **Skills anti-slop**: copys en ES/EN que suenan a maker real, etiquetes de comunidad por plataforma, playbook de launch y ejecución segura (parar en login/captcha/2FA, verificar con capturas).
+
+### Auto-permiso (decisión del usuario)
+
+Los permisos de OpenCode están en **allow total** en la plantilla (y en la config global del usuario), para que el agente no pida permiso por cada tool. La puerta que queda es de *workflow*: el promoter solo publica borradores marcados como aprobados. Si quieres reactivar la degradación `always → once` del backend: `MEDFEX_REQUIRE_APPROVAL=true`.
+
+## Uso desde la futura UI (ya listo)
+
+```ts
+import { medfex } from "./services"
+
+const campaign = await medfex.promotion.startCampaign({
+  prompt: "quiero que promociones mi app",
+  appName: "MiApp", appUrl: "https://…", githubRepo: "https://github.com/…",
+  audienceHint: "devs indie, tono directo",
+  resources: [{ kind: "markdown", path: "README.md", content: "…" },
+              { kind: "image", path: "shot.png", base64: "…" }],
+})
+await medfex.promotion.sendKickoff(campaign.id)          // el agente investiga y redacta
+const off = await medfex.sessions.onEvent((e) => render(e)) // texto/tools/permisos en vivo
+const drafts = await medfex.promotion.listDrafts(campaign.id)
+await medfex.promotion.approvePublish(campaign.id, drafts[0].id) // publica ESE borrador
+await medfex.promotion.toolchain()                        // avisos: falta Computer Use, etc.
+```
+
+## Desarrollo
+
+Requisitos: Node ≥ 20, npm. Para compilar Tauri además Rust (`rustup`) y en Linux las libs `libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev`.
+
+```sh
+npm install
+npm run typecheck                      # frontend + backend
+npm test                               # tests del dominio (node:test)
+npm run backend:smoke                  # E2E sin modelo: sesión, mensajes, catálogos, MCPs
+npm run backend:dev                    # backend solo (tsx watch, puerto 47631)
+npm run promote -- --prompt "quiero que promociones mi app" --name MiApp --url https://… --dry-run
+npm run tauri dev                      # app completa (compila sidecar vía beforeDevCommand/build)
+```
+
+### Variables de entorno (backend)
+
+| Variable | Default | Para qué |
+|---|---|---|
+| `MEDFEX_BACKEND_PORT` | `47631` | Puerto HTTP local del sidecar |
+| `MEDFEX_DATA_DIR` | `~/.local/share/medfex` (en Tauri: app-data) | DB OpenCode, campañas, token, auditoría |
+| `MEDFEX_BACKEND_TOKEN` | generado en `<dataDir>/token` | Token Bearer (Tauri lo inyecta; la webview no lo ve) |
+| `MEDFEX_TEMPLATE_DIR` | buscado hacia arriba desde cwd/módulo | Plantilla `.opencode` a copiar en campañas |
+| `MEDFEX_DEFAULT_MODEL` | — | `provider/model` por defecto de las sesiones |
+| `MEDFEX_REQUIRE_APPROVAL` | `false` (auto-permiso) | `true` reactiva la degradación always→once |
+| `TAVILY_API_KEY` | — | Activa el MCP remoto de Tavily si quitas su `disabled` |
+
+## Empaquetado del sidecar (honestidad técnica)
+
+`scripts/build-sidecar.mjs` genera `src-tauri/binaries/medfex-backend-<triple>`:
+
+1. Intenta **Bun `--compile`** (binario único). Hoy falla por dependencias opcionales internas del SDK (`@anthropic-ai/claude-agent-sdk` no instalada, requires dinámicos): si en tu entorno compila, perfecto.
+2. Si no, genera un **wrapper para Node** que resuelve `backend/dist/src/index.js` en dev y en el bundle (Tauri incluye `backend/dist` + `node_modules` como recursos). Requiere Node ≥ 20 en el `PATH` del usuario.
+
+Verificado en el entorno de desarrollo: el binario Tauri compila con Cargo y, lanzado bajo Xvfb, arranca el sidecar y responde en `/health` creando su data dir (token, `opencode.db`, campañas).
+
+## Seguridad
+
+- API del backend solo en loopback y con Bearer; el token lo guarda Rust (0600) y nunca llega a la webview.
+- Sin cuentas falsas, sin resolver captchas/2FA, sin publicar borradores no aprobados (reglas en agentes/skills y en el orquestador).
+- Auditoría de campañas, aprobaciones y decisiones de permisos en `<dataDir>/audit.jsonl`.
+
+## Pendiente (fuera de esta entrega)
+
+- UI de chat/campañas consumiendo `src/services` (diseñada, no construida).
+- Empaquetado productivo del sidecar sin depender de Node en `PATH` (Bun compile cuando el SDK lo permita, o Node SEA).
+- Activar MCPs extra (Computer Use, Tavily, Context7) en la máquina del usuario.
