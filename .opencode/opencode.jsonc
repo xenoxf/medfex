@@ -48,6 +48,41 @@
         "url": "https://mcp.context7.com/mcp",
         "disabled": true
       },
+      // Publicación multi-canal por API (DEV.to, Hashnode, GitHub Discussions, Reddit, Bluesky;
+      // LinkedIn/Medium/X caen a compose en navegador). Credenciales en el entorno del usuario:
+      // DEV_TO_API_KEY, HASHNODE_TOKEN, HASHNODE_PUBLICATION_ID, GITHUB_TOKEN, BLUESKY_IDENTIFIER/PASSWORD…
+      "publishing": {
+        "type": "local",
+        "command": ["npx", "-y", "@automatelab/content-distribution-mcp"],
+        "disabled": true,
+        "environment": {
+          "DEV_TO_API_KEY": "{env:DEV_TO_API_KEY}",
+          "HASHNODE_TOKEN": "{env:HASHNODE_TOKEN}",
+          "HASHNODE_PUBLICATION_ID": "{env:HASHNODE_PUBLICATION_ID}",
+          "GITHUB_TOKEN": "{env:GITHUB_TOKEN}",
+          "BLUESKY_IDENTIFIER": "{env:BLUESKY_IDENTIFIER}",
+          "BLUESKY_PASSWORD": "{env:BLUESKY_PASSWORD}"
+        }
+      },
+      // Publicación/engagement social amplio (X, LinkedIn, Reddit, Discord, Telegram, Slack,
+      // Mastodon-vía-instancia, etc.) con las keys de cada plataforma en el entorno
+      // (TWITTER_*, LINKEDIN_ACCESS_TOKEN, REDDIT_*, DISCORD_*, TELEGRAM_*…) — ver su example.env.
+      "social": {
+        "type": "local",
+        "command": ["npx", "-y", "social-mcp"],
+        "disabled": true,
+        "environment": {
+          "TWITTER_API_KEY": "{env:TWITTER_API_KEY}",
+          "TWITTER_API_SECRET": "{env:TWITTER_API_SECRET}",
+          "TWITTER_ACCESS_TOKEN": "{env:TWITTER_ACCESS_TOKEN}",
+          "TWITTER_ACCESS_SECRET": "{env:TWITTER_ACCESS_SECRET}",
+          "LINKEDIN_ACCESS_TOKEN": "{env:LINKEDIN_ACCESS_TOKEN}",
+          "REDDIT_CLIENT_ID": "{env:REDDIT_CLIENT_ID}",
+          "REDDIT_CLIENT_SECRET": "{env:REDDIT_CLIENT_SECRET}",
+          "DISCORD_BOT_TOKEN": "{env:DISCORD_BOT_TOKEN}",
+          "TELEGRAM_BOT_TOKEN": "{env:TELEGRAM_BOT_TOKEN}"
+        }
+      },
       // Búsqueda web de pago (mejor calidad de resultados). Pon TAVILY_API_KEY en el entorno y quita disabled.
       "tavily": {
         "type": "remote",

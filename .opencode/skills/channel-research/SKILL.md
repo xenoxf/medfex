@@ -26,6 +26,12 @@ Objetivo: encontrar dónde está el público de ESTA app hoy, no dónde "se suel
 ## Lee references/playbooks.md
 Contiene notas por canal del catálogo de Medfex (Product Hunt, Show HN, Indie Hackers, Reddit, dev.to, directorios IA…). Úsalas como hipótesis y verifícalas igualmente.
 
+## Vía de publicación por canal (orden de preferencia)
+1. **MCP/API del producto**: MCP `publishing` (DEV.to, Hashnode, GitHub Discussions, Reddit, Bluesky) o `social` (X, LinkedIn, Discord, Telegram, Slack…) si hay credenciales de la cuenta del producto; API propia si el canal la ofrece (dev.to/Forem con token).
+2. **Navegador** (Playwright) con la cuenta del producto creada en la Fase 3.
+3. **Computer Use** solo si 1 y 2 no llegan.
+Prefiere canales con alta por email (sin OAuth de terceros) o API con token/app-password: Product Hunt, Show HN, Indie Hackers, DevHunt, SaaSHub, TinyLaunch, Launching Next, GreatestStartups, SideProjectors, Huzzler, AlternativeTo… OAuth-solo limita la autonomía; anótalo en la tabla si aplica.
+
 ## Entrega
 Tabla: Canal | Tipo | Audiencia | Formato ganador | Reglas clave (URL) | Cuenta/pago | Riesgo | Esfuerzo.
 Recomendación final: 3-6 canales para la primera tanda (mezcla: 1 launch, 1-2 comunidades del nicho, 1-2 directorios evergreen) y qué NO tocar todavía y por qué.

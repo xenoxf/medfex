@@ -29,6 +29,13 @@
 - Alta como alternativa a productos que la gente ya busca. Tags precisas valen más que la descripción larga.
 - Directorios IA (Futurepedia, There's An AI For That): categoría + logo + 1 línea; algunos cobran por destacar, el alta básica suele ser gratuita.
 
+## DevHunt / SaaSHub (catálogo extendido)
+- **DevHunt**: solo devtools (API/CLI/SDK/MCP). Listing gratuito; envia ya el repo + demo.
+- **SaaSHub**: directorio evergreen comparable "alternativas a X"; alta con email y a esperar review. Ideal SaaS con competidores buscados.
+- **TinyLaunch / Launching Next / GreatestStartups / MakerHunt / SideProjectors / Huzzler / Twelve Tools**: launch boards y directorios con cola gratuita (de días a meses). Estrategia: inscribir en TODAS las que apliquen el día 1 (quedan en cola y caen solas en semanas), y reservar Product Hunt para cuando ya tengas algo de tracción. URLs en el catálogo del backend (ChannelCatalogService).
+- **Bluesky / Mastodon**: cuentas del producto (app-password en Bluesky; alta por email en la instancia Mastodon afín). Publica vía MCP `publishing`/`social` si tienen credenciales, si no navegador.
+- **GitHub Discussions**: categoría Announcements del propio repo + posts en repos de la comunidad afín (con respeto a sus reglas). Vía MCP `publishing` con GITHUB_TOKEN.
+
 ## X / LinkedIn (social)
 - X: build-in-public con proceso real (capturas, errores, números), no anuncio frío.
 - LinkedIn: historia del founder orientada a problema de negocio; video corto > texto largo.
