@@ -34,15 +34,23 @@ export const useAppStore = create<AppState>((set) => ({
     set({ view })
   },
   refreshCampaigns: async () => {
-    storeLog.debug("refreshCampaigns: pidiendo campañas al backend")
-    try {
-      const list = await medfex.promotion.listCampaigns()
-      storeLog.info(`refreshCampaigns: ${list.length} campañas, backend OK`)
-      set({ campaigns: list, backendOk: true })
-    } catch (err) {
-      storeLog.warn("refreshCampaigns: backend no responde", errorMessage(err))
-      set({ backendOk: false })
+    const delays = [0, 400, 1_000, 2_000, 4_000]
+    let lastErr: unknown = null
+    for (const delay of delays) {
+      if (delay > 0) await new Promise((r) => setTimeout(r, delay))
+      try {
+        storeLog.debug("refreshCampaigns: pidiendo campañas al backend")
+        const list = await medfex.promotion.listCampaigns()
+        storeLog.info(`refreshCampaigns: ${list.length} campañas, backend OK`)
+        set({ campaigns: list, backendOk: true })
+        return
+      } catch (err) {
+        lastErr = err
+        storeLog.debug("refreshCampaigns: backend aún no responde, reintentando", errorMessage(err))
+      }
     }
+    storeLog.warn("refreshCampaigns: backend no responde tras reintentos", errorMessage(lastErr))
+    set({ backendOk: false })
   },
   refreshBackend: async () => {
     try {

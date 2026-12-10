@@ -1,5 +1,22 @@
+import { existsSync, readFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
 import { defineConfig, type Plugin } from "vite"
 import react from "@vitejs/plugin-react"
+
+function readBackendToken(): string | undefined {
+  if (process.env.MEDFEX_BACKEND_TOKEN) return process.env.MEDFEX_BACKEND_TOKEN
+  const dataDir = process.env.MEDFEX_DATA_DIR ?? join(homedir(), ".local", "share", "medfex")
+  const tokenPath = join(dataDir, "token")
+  try {
+    if (!existsSync(tokenPath)) return undefined
+    return readFileSync(tokenPath, "utf8").trim() || undefined
+  } catch {
+    return undefined
+  }
+}
+
+const backendTarget = `http://127.0.0.1:${process.env.MEDFEX_BACKEND_PORT ?? "47631"}`
 
 function medfexDevLogPlugin(): Plugin {
   return {
@@ -54,6 +71,20 @@ export default defineConfig({
     strictPort: true,
     host: "127.0.0.1",
     watch: { ignored: ["**/src-tauri/**", "**/backend/**"] },
+    proxy: {
+      "/api": {
+        target: backendTarget,
+        configure: (proxy) => {
+          proxy.on("proxyReq", (proxyReq) => {
+            const token = readBackendToken()
+            if (token && !proxyReq.getHeader("authorization")) {
+              proxyReq.setHeader("authorization", `Bearer ${token}`)
+            }
+          })
+        },
+      },
+      "/health": { target: backendTarget },
+    },
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {

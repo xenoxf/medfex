@@ -86,7 +86,8 @@ export default function BoardView() {
         <div style={{ padding: "0 var(--gutter)" }}>
           <div className="card" style={{ padding: "14px 18px", borderColor: "var(--warn)", background: "var(--warn-soft)" }}>
             <strong>Backend no disponible.</strong>{" "}
-            <span className="muted">Abre la app con Tauri o define <span className="mono">VITE_MEDFEX_BACKEND_URL</span> y <span className="mono">VITE_MEDFEX_BACKEND_TOKEN</span> en dev.</span>
+            <span className="muted">El worker no respondió. En escritorio, `npm run tauri dev` lo compila y arranca solo; en navegador dev, deja corriendo `npm run backend:dev` en otra terminal.</span>{" "}
+            <button className="btn" onClick={() => void refreshCampaigns()} style={{ marginLeft: 8 }}>Reintentar</button>
           </div>
         </div>
       )}

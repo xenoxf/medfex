@@ -28,17 +28,15 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       throw new Error(typeof err === "string" ? err : `Backend: ${method} ${path} falló`)
     }
   }
-  const base = import.meta.env.VITE_MEDFEX_BACKEND_URL as string | undefined
-  const token = import.meta.env.VITE_MEDFEX_BACKEND_TOKEN as string | undefined
-  if (!base) {
-    transportLog.error(`<- ${method} ${path} sin backend: falta VITE_MEDFEX_BACKEND_URL y no hay Tauri`)
-    throw new Error("Fuera de Tauri: define VITE_MEDFEX_BACKEND_URL (y VITE_MEDFEX_BACKEND_TOKEN) o ejecuta la app con Tauri.")
+  if (!import.meta.env.DEV) {
+    transportLog.error(`<- ${method} ${path} sin Tauri y sin servidor de desarrollo`)
+    throw new Error("La interfaz necesita Tauri (invoke al worker interno) o el servidor de desarrollo de Vite.")
   }
   let res: Response
   try {
-    res = await fetch(`${base}${path}`, {
+    res = await fetch(path, {
       method,
-      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      headers: { "content-type": "application/json" },
       body: options.body ? JSON.stringify(options.body) : undefined,
     })
   } catch (err) {

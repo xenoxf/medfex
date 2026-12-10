@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "app.medfex.desktop",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "npm run sidecar:build -- --mode=node-copy && npm run dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm run backend:build && npm run sidecar:build && npm run build:frontend",
     "frontendDist": "../dist"
