@@ -1,0 +1,96 @@
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { randomUUID } from "node:crypto"
+import type { AppResource, Campaign, PromotionInput } from "../../types/promotion.js"
+import { badRequest } from "../errors.js"
+
+function slugify(text: string): string {
+  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "campana"
+}
+
+/**
+ * Prepara el workspace (Location de OpenCode) de cada campaña:
+ *   <campaignsDir>/<id>-<slug>/
+ *     brief.md          <- prompt humano + ficha de la app + recursos enlazados
+ *     resources/        <- archivos/imágenes/markdowns que aportó el usuario
+ *     drafts/           <- el agente escribe aquí los borradores por canal para revisión
+ *     manifest.json     <- Campaign serializada (la lee CampaignStore)
+ */
+export class WorkspaceService {
+  constructor(private readonly campaignsDir: string) {}
+
+  createWorkspace(input: PromotionInput): Campaign {
+    if (!input.prompt?.trim()) throw badRequest("prompt es obligatorio (ej: 'quiero que promociones mi app')")
+    const id = randomUUID().slice(0, 8)
+    const slug = slugify(input.appName ?? input.prompt)
+    const dir = join(this.campaignsDir, `${id}-${slug}`)
+    mkdirSync(join(dir, "resources"), { recursive: true })
+    mkdirSync(join(dir, "drafts"), { recursive: true })
+
+    const briefPath = join(dir, "brief.md")
+    const resourceLines: string[] = []
+    for (const [i, r] of (input.resources ?? []).entries()) {
+      const name = this.writeResource(join(dir, "resources"), r, i)
+      resourceLines.push(`- [${r.kind}] ${r.label ?? name ?? r.url ?? ""}${name ? ` -> resources/${name}` : ""}`)
+    }
+
+    const brief = [
+      `# Brief de promoción — ${input.appName ?? slug}`,
+      "",
+      `ID de campaña: ${id}`,
+      "",
+      "## Prompt de la persona",
+      input.prompt,
+      "",
+      "## Ficha de la app (lo que la persona declaró)",
+      input.appName ? `- Nombre: ${input.appName}` : "",
+      input.appUrl ? `- Web: ${input.appUrl}` : "",
+      input.githubRepo ? `- GitHub: ${input.githubRepo}` : "",
+      input.tagline ? `- Tagline: ${input.tagline}` : "",
+      input.audienceHint ? `- Público/tono: ${input.audienceHint}` : "",
+      input.locale ? `- Idioma: ${input.locale}` : "",
+      (input.constraints ?? []).length ? `- Restricciones: ${input.constraints!.join("; ")}` : "",
+      "",
+      "## Recursos aportados",
+      ...(resourceLines.length ? resourceLines : ["- (ninguno; investiga la web/repo con las herramientas disponibles)"]),
+      "",
+      "## Cómo trabajar (obligatorio)",
+      "1. Carga la skill `app-promoter` y sigue su workflow completo.",
+      "2. Escribe los borradores en `drafts/<channel-id>.md` (título + cuerpo + CTAs) — NUNCA publiques sin aprobación.",
+      "3. Registra cada borrador en el backend (DraftService vía API) o avisa a la persona con el resumen final.",
+      "4. Al terminar, deja un resumen en `RESUMEN.md`: canales investigados, borradores listos y qué falta aprobar.",
+      "",
+    ].filter((l) => l !== "").join("\n") + "\n"
+    writeFileSync(briefPath, brief, "utf8")
+    writeFileSync(join(dir, "RESUMEN.md"), "# Resumen (lo rellena el agente)\n", "utf8")
+
+    const now = Date.now()
+    return {
+      id,
+      slug,
+      status: "draft",
+      createdAt: now,
+      updatedAt: now,
+      input,
+      workspaceDir: dir,
+      briefPath,
+      channelIDs: input.channelIDs ?? [],
+      draftIDs: [],
+    }
+  }
+
+  private writeResource(dir: string, r: AppResource, index: number): string | null {
+    try {
+      if (r.kind === "url" || r.kind === "githubRepo") return null // quedan como enlaces en el brief
+      const ext = r.kind === "markdown" ? "md" : r.kind === "text" ? "txt" : (r.path?.split(".").pop() ?? (r.mime?.split("/")[1] ?? "bin"))
+      const name = r.path?.split(/[\\/]/).pop() ?? `${r.kind}-${index + 1}.${ext}`
+      const safe = name.replace(/[^a-zA-Z0-9._-]/g, "_")
+      if (r.base64) writeFileSync(join(dir, safe), Buffer.from(r.base64, "base64"))
+      else if (r.content) writeFileSync(join(dir, safe), r.content, "utf8")
+      else return null
+      return safe
+    } catch {
+      return null
+    }
+  }
+}

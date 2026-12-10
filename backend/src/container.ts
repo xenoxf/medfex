@@ -7,6 +7,15 @@ import { AgentService, CommandService, ModelService, OpenCodeConfigService, Proj
 import { McpService } from "./services/opencode/McpService.js"
 import { FileService } from "./services/opencode/FileService.js"
 import { FormService, GenerateService, ReferenceService, WebSearchService, WorktreeService } from "./services/opencode/ExtraServices.js"
+import { WorkspaceService } from "./services/promotion/WorkspaceService.js"
+import { CampaignStore } from "./services/promotion/CampaignStore.js"
+import { ChannelCatalogService } from "./services/promotion/ChannelCatalogService.js"
+import { DraftService } from "./services/promotion/DraftService.js"
+import { AuditService } from "./services/promotion/AuditService.js"
+import { ApprovalGateService } from "./services/promotion/ApprovalGateService.js"
+import { PromotionService } from "./services/promotion/PromotionService.js"
+import { BrowserService } from "./services/browser/BrowserService.js"
+import { ComputerUseService } from "./services/computer-use/ComputerUseService.js"
 import type { BackendConfig } from "./types/config.js"
 
 /**
@@ -34,6 +43,15 @@ export class AppContainer {
   readonly forms: FormService
   readonly generate: GenerateService
   readonly references: ReferenceService
+  readonly browser: BrowserService
+  readonly computerUse: ComputerUseService
+  readonly channels: ChannelCatalogService
+  readonly workspaces: WorkspaceService
+  readonly campaignsStore: CampaignStore
+  readonly drafts: DraftService
+  readonly audit: AuditService
+  readonly approvals: ApprovalGateService
+  readonly promotion: PromotionService
 
   constructor(configOverrides: Partial<BackendConfig> = {}) {
     this.configService = new ConfigService(configOverrides)
@@ -56,6 +74,27 @@ export class AppContainer {
     this.forms = new FormService(this.hosts)
     this.generate = new GenerateService(this.hosts)
     this.references = new ReferenceService(this.hosts)
+    this.browser = new BrowserService()
+    this.computerUse = new ComputerUseService()
+    this.channels = new ChannelCatalogService()
+    this.workspaces = new WorkspaceService(this.config.campaignsDir)
+    this.campaignsStore = new CampaignStore(this.config.campaignsDir)
+    this.drafts = new DraftService(this.campaignsStore)
+    this.audit = new AuditService(this.config.dataDir)
+    this.approvals = new ApprovalGateService(this.permissions, this.audit, this.config.requireApprovalBeforePublish)
+    this.promotion = new PromotionService({
+      config: this.config,
+      sessions: this.sessions,
+      mcp: this.mcp,
+      browser: this.browser,
+      computerUse: this.computerUse,
+      workspaces: this.workspaces,
+      campaignsStore: this.campaignsStore,
+      channels: this.channels,
+      drafts: this.drafts,
+      approvals: this.approvals,
+      audit: this.audit,
+    })
   }
 
   /** Calienta el host embebido y arranca el fan-out de eventos, sin bloquear al servidor HTTP. */
