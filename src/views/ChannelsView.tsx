@@ -66,7 +66,7 @@ export default function ChannelsView() {
 
   return (
     <div className="central-scroll">
-      <div className="board-title">Canales de promoción</div>
+      <h1 className="board-title">Canales de promoción</h1>
 
       <div className="board-head" style={{ flexWrap: "wrap" }}>
         <div style={{ position: "relative", flex: "1 1 280px", maxWidth: 460 }}>

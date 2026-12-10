@@ -57,7 +57,7 @@ export default function SystemView() {
 
   return (
     <div className="central-scroll">
-      <div className="board-title">Sistema</div>
+      <h1 className="board-title">Sistema</h1>
       <p className="board-sub">Salud del entorno, notificaciones y biblioteca entre campañas.</p>
 
       <div style={{ padding: "18px var(--gutter) 32px", maxWidth: 980, display: "flex", flexDirection: "column", gap: 16 }}>

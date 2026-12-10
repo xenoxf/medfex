@@ -25,7 +25,7 @@ function PaperCard({ campaign, index, onOpen }: { campaign: Campaign; index: num
   const status = STATUS_LABEL[campaign.status]
   const rotate = [-0.8, 0.6, -0.4, 0.9, -0.6][index % 5]
   return (
-    <button className="paper-note" style={{ transform: `rotate(${rotate}deg)` }} onClick={onOpen} title={desc}>
+    <button className="paper-note" style={{ ["--tilt" as string]: `${rotate}deg` }} onClick={onOpen} title={desc}>
       <div className="toolbar" style={{ gap: 6 }}>
         <span className={`chip ${status.cls}`}>{status.text}</span>
         <span className="spacer" />
@@ -66,7 +66,7 @@ export default function BoardView() {
 
   return (
     <div className="central-scroll">
-      <div className="board-title">Tus campañas</div>
+      <h1 className="board-title">Tus campañas</h1>
 
       <div className="board-head">
         <div style={{ position: "relative", flex: 1, maxWidth: 520 }}>

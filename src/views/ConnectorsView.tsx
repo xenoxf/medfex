@@ -57,7 +57,7 @@ export default function ConnectorsView() {
 
   return (
     <div className="central-scroll">
-      <div className="board-title">Conectores</div>
+      <h1 className="board-title">Conectores</h1>
       <p className="board-sub">Netlify, Vercel y Wix, conectados con tu cuenta.</p>
 
       <div style={{ padding: "18px var(--gutter) 32px", maxWidth: 980, display: "flex", flexDirection: "column", gap: 16 }}>
