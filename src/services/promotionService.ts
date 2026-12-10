@@ -91,6 +91,13 @@ export const promotionService = {
   /** Doctor completo: Node/Bun, Playwright, Computer Use, modelos, MCPs, plantilla, calendario. */
   doctor: () => api.get<{ ok: boolean; checks: Array<{ id: string; label: string; status: string; detail: string; fix?: string }>; generatedAt: number }>("/api/promotion/doctor"),
 
+  /** Cuentas del producto creadas por el agente (contraseñas SIEMPRE redactadas). */
+  accounts: (campaignID: string) => api.get<Array<{ channelID: string; username: string; email?: string; profileUrl?: string; passwordSet: boolean; createdAt: number }>>(`/api/promotion/campaigns/${campaignID}/accounts`),
+  registerAccount: (campaignID: string, account: { channelID: string; username: string; email?: string; profileUrl?: string; password?: string }) =>
+    api.post(`/api/promotion/campaigns/${campaignID}/accounts`, account),
+
+  landingList: (campaignID: string) => api.get<LandingSite[]>(`/api/promotion/campaigns/${campaignID}/landing`),
+
   /** Estado de navegador/Computer Use/MCPs para enseñar avisos accionables en la UI. */
   toolchain: (campaignID?: string) => api.get<ToolchainReport>(`/api/promotion/toolchain${campaignID ? `?campaignID=${campaignID}` : ""}`),
 }

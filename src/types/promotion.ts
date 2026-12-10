@@ -60,12 +60,15 @@ export interface PromotionChannel {
 
 export type DraftStatus = "draft" | "pending_approval" | "approved" | "published" | "rejected"
 
+export interface DraftVariant { label: string; title: string; body: string }
+
 export interface Draft {
   id: string
   campaignID: string
   channelID: string
   title: string
   body: string
+  variants?: DraftVariant[]
   status: DraftStatus
   createdAt: number
   updatedAt: number

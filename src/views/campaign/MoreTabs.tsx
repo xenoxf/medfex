@@ -1,0 +1,174 @@
+import { useCallback, useEffect, useState } from "react"
+import { CalendarClock, Camera, ImagePlus, Inbox, Loader2, Sparkles, Trash2, Video } from "lucide-react"
+import { medfex } from "../../services"
+import type { AssetTask, Campaign, CampaignReply, ScheduledJob } from "../../types/promotion"
+
+/* ---------- Assets ---------- */
+
+const ACTION_LABEL: Record<AssetTask["action"], string> = {
+  existing: "Ya existe", generate: "Generar imagen", capture: "Capturar de la app", record: "Grabar video",
+}
+
+export function AssetsTab({ campaign }: { campaign: Campaign }) {
+  const [plan, setPlan] = useState<{ tasks: AssetTask[]; available: string[]; missing: number } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try { setPlan(await medfex.promotion.assetsPlan(campaign.id)) } catch (e) { setError(e instanceof Error ? e.message : "Error") }
+  }, [campaign.id])
+  useEffect(() => { void load() }, [load])
+
+  if (error) return <div className="pad"><div className="empty-note">{error}</div></div>
+  if (!plan) return <div className="pad muted"><Loader2 size={15} className="spin" /> Calculando el plan de assets…</div>
+
+  return (
+    <div className="pad" style={{ maxWidth: 900, display: "flex", flexDirection: "column", gap: 14 }}>
+      <div>
+        <h2 className="section-title">Assets por canal</h2>
+        <p className="muted" style={{ margin: 0 }}>El agente crea lo que falta (imagen/video si su modelo lo permite, o capturas reales). Disponibles: {plan.available.length || "ninguno"} · Faltan: {plan.missing}</p>
+      </div>
+      {plan.available.length > 0 && (
+        <div className="toolbar">{plan.available.map((f) => <span key={f} className="chip chip-neutral mono">{f}</span>)}</div>
+      )}
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {plan.tasks.map((t, i) => (
+          <div key={i} className="row-item" style={{ borderBottom: "1px solid var(--border)", borderRadius: 0 }}>
+            {t.action === "record" ? <Video size={15} style={{ color: "var(--text-2)" }} />
+              : t.action === "generate" ? <Sparkles size={15} style={{ color: "var(--accent)" }} />
+              : t.action === "capture" ? <Camera size={15} style={{ color: "var(--text-2)" }} />
+              : <ImagePlus size={15} style={{ color: "var(--ok)" }} />}
+            <span className="chip chip-neutral">{t.kind}</span>
+            <span style={{ flex: 1 }}>{t.spec}{t.channelID && <span className="muted"> · {t.channelID}</span>}</span>
+            <span className={`chip ${t.action === "existing" ? "chip-ok" : "chip-warn"}`}>{ACTION_LABEL[t.action]}{t.path ? ` · ${t.path}` : ""}</span>
+          </div>
+        ))}
+        {plan.tasks.length === 0 && <div className="empty-note">Elige canales en la campaña para ver el plan de assets.</div>}
+      </div>
+    </div>
+  )
+}
+
+/* ---------- Inbox ---------- */
+
+const REPLY_CLS: Record<string, string> = { new: "chip-info", suggested: "chip-accent", sent: "chip-ok", ignored: "chip-neutral" }
+
+export function InboxTab({ campaign }: { campaign: Campaign }) {
+  const [replies, setReplies] = useState<CampaignReply[]>([])
+  const [form, setForm] = useState({ channelID: campaign.channelIDs[0] ?? "", author: "", text: "" })
+  const [busyID, setBusyID] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try { setReplies(await medfex.promotion.replies(campaign.id)) } catch { /* noop */ }
+  }, [campaign.id])
+  useEffect(() => { void load() }, [load])
+
+  async function mark(id: string, status: string) {
+    try { await medfex.promotion.suggestReply(campaign.id, id) } catch { /* noop */ }
+    void load()
+    void status
+  }
+
+  return (
+    <div className="pad" style={{ maxWidth: 900, display: "flex", flexDirection: "column", gap: 14 }}>
+      <div>
+        <h2 className="section-title">Bandeja de respuestas</h2>
+        <p className="muted" style={{ margin: 0 }}>Comentarios de todos los canales en un solo sitio, con respuesta sugerida lista para enviar.</p>
+      </div>
+
+      {replies.length === 0 && <div className="empty-note">Sin comentarios registrados todavía. El agente añadirá aquí lo que vea tras publicar.</div>}
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {replies.map((r) => (
+          <article key={r.id} className="card" style={{ padding: 14 }}>
+            <div className="toolbar">
+              <span className="chip chip-accent">{r.channelID}</span>
+              <span className={`chip ${REPLY_CLS[r.status] ?? "chip-neutral"}`}>{r.status}</span>
+              {r.author && <strong style={{ fontSize: 13 }}>{r.author}</strong>}
+              {r.url && <a href={r.url} target="_blank" rel="noreferrer" className="mono">ver</a>}
+              <span className="spacer" />
+              <button className="btn btn-sm" disabled={busyID === r.id} onClick={() => { setBusyID(r.id); void mark(r.id, "suggested").finally(() => setBusyID(null)) }}>
+                {busyID === r.id ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />} Sugerir respuesta
+              </button>
+            </div>
+            <p style={{ margin: "8px 0 0", whiteSpace: "pre-wrap" }}>{r.text}</p>
+            {r.suggestedReply && (
+              <div className="card" style={{ marginTop: 10, padding: "10px 12px", background: "var(--surface-2)", boxShadow: "none" }}>
+                <span className="micro">Respuesta sugerida</span>
+                <p style={{ margin: "4px 0 0", whiteSpace: "pre-wrap" }}>{r.suggestedReply}</p>
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+
+      <article className="card" style={{ padding: 16 }}>
+        <h3 className="section-title" style={{ marginBottom: 10 }}>Registrar un comentario a mano</h3>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div className="toolbar">
+            <input className="input" style={{ flex: 1 }} placeholder="Canal (ej. product-hunt)" value={form.channelID} onChange={(e) => setForm({ ...form, channelID: e.target.value })} />
+            <input className="input" style={{ flex: 1 }} placeholder="Autor (opcional)" value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} />
+          </div>
+          <textarea className="textarea" rows={3} placeholder="Texto del comentario…" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />
+          <div>
+            <button className="btn btn-primary" disabled={!form.text.trim() || !form.channelID.trim()} onClick={() => void medfex.promotion.addReply(campaign.id, form).then(() => { setForm({ ...form, text: "", author: "" }); void load() })}>
+              <Inbox size={14} /> Añadir a la bandeja
+            </button>
+          </div>
+        </div>
+      </article>
+    </div>
+  )
+}
+
+/* ---------- Calendario ---------- */
+
+export function CalendarTab({ campaign }: { campaign: Campaign }) {
+  const [jobs, setJobs] = useState<ScheduledJob[]>([])
+  const [queue, setQueue] = useState({ channelID: campaign.channelIDs[0] ?? "", inDays: "28" })
+
+  const load = useCallback(async () => {
+    try { setJobs(await medfex.promotion.schedules(campaign.id)) } catch { /* noop */ }
+  }, [campaign.id])
+  useEffect(() => { void load() }, [load])
+
+  const fmt = (ts: number) => new Date(ts).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+
+  return (
+    <div className="pad" style={{ maxWidth: 900, display: "flex", flexDirection: "column", gap: 14 }}>
+      <div>
+        <h2 className="section-title">Calendario de la campaña</h2>
+        <p className="muted" style={{ margin: 0 }}>Reservas de cola, revisión semanal y reposts programados. Al vencer su fecha, el agente actúa solo.</p>
+      </div>
+
+      <div className="toolbar card" style={{ padding: 14 }}>
+        <CalendarClock size={16} style={{ color: "var(--accent)" }} />
+        <input className="input" style={{ width: 200 }} placeholder="Canal con cola (ej. tinylaunch)" value={queue.channelID} onChange={(e) => setQueue({ ...queue, channelID: e.target.value })} />
+        <input className="input" style={{ width: 90 }} placeholder="En días" inputMode="numeric" value={queue.inDays} onChange={(e) => setQueue({ ...queue, inDays: e.target.value })} />
+        <button className="btn btn-sm btn-primary" disabled={!queue.channelID.trim()} onClick={() => void medfex.promotion.bookQueue(campaign.id, queue.channelID.trim(), Number(queue.inDays) || 0).then(() => void load())}>
+          Reservar cola
+        </button>
+        <span className="spacer" />
+        <button className="btn btn-sm" onClick={() => void medfex.promotion.scheduleJob(campaign.id, { kind: "weekly_review", inDays: 7, recurDays: 7 }).then(() => void load())}>
+          Activar revisión semanal
+        </button>
+      </div>
+
+      {jobs.length === 0 && <div className="empty-note">Sin tareas programadas. Reserva las colas gratuitas hoy: llegan en semanas sin que nadie tenga que acordarse.</div>}
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {jobs.map((j) => (
+          <div key={j.id} className="row-item" style={{ borderBottom: "1px solid var(--border)", borderRadius: 0 }}>
+            <CalendarClock size={15} style={{ color: "var(--text-2)" }} />
+            <span className="chip chip-neutral">{j.kind}</span>
+            {j.channelID && <span className="chip chip-accent">{j.channelID}</span>}
+            <span style={{ flex: 1 }}>{fmt(j.runAt)}{j.recurDays ? <span className="muted"> · cada {j.recurDays} días</span> : null}{j.text ? <span className="muted"> · {j.text}</span> : null}</span>
+            <span className={`chip ${j.status === "done" ? "chip-ok" : j.status === "failed" ? "chip-err" : j.status === "cancelled" ? "chip-neutral" : "chip-info"}`}>{j.status}</span>
+            {j.status === "pending" && (
+              <button className="btn btn-ghost btn-sm btn-icon" title="Cancelar" onClick={() => void medfex.promotion.cancelSchedule(j.id).then(() => void load())}>
+                <Trash2 size={14} />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
