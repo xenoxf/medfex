@@ -1,5 +1,8 @@
 import type { AccessPathType, ConnectIntent, ConnectorPlatform, HostingPlatformId } from "../../types/promotion.js"
 import { badRequest } from "../errors.js"
+import { createLogger } from "../logger.js"
+
+const connectorLog = createLogger("connectors")
 
 /**
  * Plataformas completas con MCP oficial y login OAuth tipo ChatGPT:
@@ -72,6 +75,7 @@ export class ConnectorService {
   accessPaths(id: HostingPlatformId | string, options: AccessPathOptions = {}): AccessPathType[] {
     this.require(id)
     const reliable = options.computerUseReliable !== false
+    connectorLog.debug(`vías para ${id}: computerUseReliable=${reliable} mcpConnected=${options.mcpConnected === true}`)
     const ordered = reliable
       ? (["computer_use", "mcp", "user_session"] as AccessPathType[])
       : options.mcpConnected
@@ -87,6 +91,7 @@ export class ConnectorService {
    */
   connectIntent(id: HostingPlatformId | string): ConnectIntent {
     const platform = this.require(id)
+    connectorLog.info(`intent de conexión creado para ${platform.id}: ${platform.loginUrl}`)
     return {
       platform: platform.id,
       buttonLabel: `Conectar con ${platform.name}`,

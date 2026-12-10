@@ -2,6 +2,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import type { AppNotification } from "../../types/promotion.js"
+import { createLogger } from "../logger.js"
+
+const notificationLog = createLogger("notifications")
 
 /**
  * Notificaciones persistentes de la app (parte diario de la autonomía):
@@ -34,6 +37,7 @@ export class NotificationService {
     const all = this.readAll()
     all.push(notification)
     this.writeAll(all)
+    notificationLog.info(`notificación ${notification.id} tipo=${notification.kind} campaña=${notification.campaignID ?? "global"} título="${notification.title}"`)
     return notification
   }
 

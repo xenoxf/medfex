@@ -7,6 +7,9 @@ import type { CampaignStore } from "../promotion/CampaignStore.js"
 import type { SessionService } from "../opencode/SessionService.js"
 import type { McpService } from "../opencode/McpService.js"
 import type { ConnectorService } from "./ConnectorService.js"
+import { createLogger, errorMessage } from "../logger.js"
+
+const landingLog = createLogger("landing")
 
 function esc(text: string): string {
   return text.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[c]!)
@@ -49,6 +52,7 @@ export class LandingService {
         }
     if (site.status !== "live") site.status = "generated"
     writeFileSync(manifestPath, JSON.stringify(site, null, 2), "utf8")
+    landingLog.info(`landing generada campaña=${campaignID} carpeta=${dir} estado=${site.status}`)
     return site
   }
 
@@ -79,10 +83,13 @@ export class LandingService {
     try {
       const mcpOut = await this.deps.mcp.list(campaign.workspaceDir)
       mcpConnected = (mcpOut.data ?? []).some((m: { name?: string }) => m.name === connector.mcpServerName)
-    } catch { /* host frío: se asume no conectado */ }
+    } catch (err) {
+      landingLog.debug(`no pude listar MCPs para ${platform} (host frío: asumo no conectado)`, errorMessage(err))
+    }
 
     const paths = this.deps.connectors.accessPaths(platform, { computerUseReliable: options.computerUseReliable, mcpConnected })
     const accessPath = paths[0]!
+    landingLog.info(`deploy campaña=${campaignID} plataforma=${platform} mcpConectado=${mcpConnected} vía=${accessPath} orden=${paths.join(" > ")}`)
     site.accessPath = accessPath
     site.status = "deploy_requested"
     site.updatedAt = Date.now()
@@ -90,6 +97,7 @@ export class LandingService {
 
     const task = this.deployTask(site, connector.name, accessPath)
     await this.deps.sessions.prompt(campaign.sessionID, { text: task })
+    landingLog.info(`encargo de despliegue enviado a la sesión ${campaign.sessionID} vía ${accessPath} (${task.length} chars)`)
     return { site, accessPath, connectIntent: accessPath === "user_session" ? this.deps.connectors.connectIntent(platform) : undefined }
   }
 

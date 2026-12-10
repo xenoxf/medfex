@@ -4,6 +4,9 @@ import { randomUUID } from "node:crypto"
 import type { Draft, DraftStatus, DraftVariant } from "../../types/promotion.js"
 import { badRequest, notFound } from "../errors.js"
 import type { CampaignStore } from "./CampaignStore.js"
+import { createLogger } from "../logger.js"
+
+const draftLog = createLogger("drafts")
 
 /**
  * Borradores de publicación por canal.
@@ -32,6 +35,7 @@ export class DraftService {
     const draft: Draft = { id: randomUUID().slice(0, 8), campaignID, channelID: input.channelID, title: input.title, body: input.body, status: "draft", createdAt: now, updatedAt: now }
     writeFileSync(join(this.dir(campaignID), `${draft.id}.json`), JSON.stringify(draft, null, 2), "utf8")
     this.writeMd(draft)
+    draftLog.info(`borrador ${draft.id} creado en campaña ${campaignID} para ${draft.channelID} ("${draft.title}")`)
     this.campaigns.addDraft(campaignID, draft.id)
     return draft
   }
@@ -57,6 +61,7 @@ export class DraftService {
     draft.variants = [...(draft.variants ?? []), variant]
     draft.updatedAt = Date.now()
     writeFileSync(join(this.dir(campaignID), `${draft.id}.json`), JSON.stringify(draft, null, 2), "utf8")
+    draftLog.info(`variante ${variant.label} añadida al borrador ${draftID} (campaña ${campaignID})`)
     return draft
   }
 
@@ -65,6 +70,7 @@ export class DraftService {
     Object.assign(draft, patch, { updatedAt: Date.now() })
     writeFileSync(join(this.dir(campaignID), `${draft.id}.json`), JSON.stringify(draft, null, 2), "utf8")
     this.writeMd(draft)
+    draftLog.info(`borrador ${draftID} actualizado en campaña ${campaignID}: estado=${draft.status}${draft.publishedUrl ? ` url=${draft.publishedUrl}` : ""}`)
     return draft
   }
 }

@@ -27,6 +27,9 @@ import { CampaignBudgetService, CatalogFreshnessService, ChannelMetricsService, 
 import { VaultService } from "./services/promotion/VaultService.js"
 import { DoctorService } from "./services/promotion/DoctorService.js"
 import type { BackendConfig } from "./types/config.js"
+import { createLogger, errorMessage } from "./services/logger.js"
+
+const containerLog = createLogger("container")
 
 /**
  * Contenedor de servicios (DI manual, sin framework).
@@ -139,17 +142,22 @@ export class AppContainer {
     this.doctor = new DoctorService({ config: this.config, hosts: this.hosts, mcp: this.mcp, browser: this.browser, computerUse: this.computerUse, workspaces: this.workspaces, schedules: this.schedules })
   }
 
-  /** Calienta el host embebido y arranca el fan-out de eventos, sin bloquear al servidor HTTP. */
   async start(): Promise<void> {
+    containerLog.info("arrancando servicios: calendario, eventos y host embebido")
     this.schedules.start()
     await this.events.start()
-    void this.hosts.ensure().catch((err) => console.error("[host] no pudo iniciar:", err instanceof Error ? err.message : err))
+    containerLog.info("calendario y fan-out de eventos activos; calentando el host en segundo plano")
+    void this.hosts.ensure()
+      .then(() => containerLog.info("host embebido listo"))
+      .catch((err) => containerLog.error("el host embebido no pudo iniciar (se reintentará al primer uso)", errorMessage(err)))
   }
 
   async stop(): Promise<void> {
+    containerLog.info("parando servicios: calendario, eventos y host")
     this.schedules.stop()
     await this.events.stop()
     await this.hosts.close()
+    containerLog.info("servicios parados")
   }
 }
 

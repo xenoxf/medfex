@@ -1,5 +1,8 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import { badRequest } from "../errors.js"
+import { createLogger } from "../logger.js"
+
+const mcpLog = createLogger("mcp")
 
 export interface McpLocalInput {
   command: string[]
@@ -41,6 +44,7 @@ export class McpService {
   }
 
   async add(server: string, config: McpLocalInput | McpRemoteInput, directory?: string) {
+    mcpLog.info(`añadiendo servidor MCP ${server} en ${directory ?? "Location por defecto"} (${"command" in config ? "local" : "remoto"})`)
     if (!server.trim()) throw badRequest("server es obligatorio")
     if (!("command" in config) && !("url" in config)) throw badRequest("config necesita command (local) o url (remote)")
     const typed = "command" in config ? { type: "local" as const, ...config } : { type: "remote" as const, ...config }
@@ -48,14 +52,18 @@ export class McpService {
   }
 
   async remove(server: string, directory?: string) {
+    mcpLog.info(`eliminando servidor MCP ${server} en ${directory ?? "Location por defecto"}`)
     await (await this.hosts.ensure()).experimental.mcp.remove({ server, ...this.loc(directory) })
   }
 
   async connect(server: string, directory?: string) {
+    mcpLog.info(`conectando servidor MCP ${server} en ${directory ?? "Location por defecto"}`)
     await (await this.hosts.ensure()).experimental.mcp.connect({ server, ...this.loc(directory) })
+    mcpLog.info(`servidor MCP ${server} conectado`)
   }
 
   async disconnect(server: string, directory?: string) {
+    mcpLog.info(`desconectando servidor MCP ${server} en ${directory ?? "Location por defecto"}`)
     await (await this.hosts.ensure()).experimental.mcp.disconnect({ server, ...this.loc(directory) })
   }
 

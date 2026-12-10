@@ -10,6 +10,9 @@ import type { BrowserService } from "../browser/BrowserService.js"
 import type { ComputerUseService } from "../computer-use/ComputerUseService.js"
 import type { WorkspaceService } from "./WorkspaceService.js"
 import type { ScheduleService } from "./ScheduleService.js"
+import { createLogger } from "../logger.js"
+
+const doctorLog = createLogger("doctor")
 
 const exec = promisify(execFile)
 
@@ -40,8 +43,14 @@ export class DoctorService {
   }) {}
 
   async run(): Promise<DoctorReport> {
+    doctorLog.info("ejecutando el doctor del entorno")
     const checks: DoctorCheck[] = []
-    const push = (c: DoctorCheck) => checks.push(c)
+    const push = (c: DoctorCheck) => {
+      checks.push(c)
+      if (c.status === "error") doctorLog.error(`check ${c.id}: ${c.label} -> ERROR (${c.detail})`)
+      else if (c.status === "warn") doctorLog.warn(`check ${c.id}: ${c.label} -> WARN (${c.detail})`)
+      else doctorLog.debug(`check ${c.id}: ${c.label} -> ok (${c.detail})`)
+    }
 
     push({ id: "node", label: "Node.js", status: "ok", detail: process.version })
 
@@ -101,7 +110,9 @@ export class DoctorService {
     const pending = this.deps.schedules.list().filter((j) => j.status === "pending").length
     push({ id: "schedules", label: "Calendario de campañas", status: "ok", detail: `${pending} jobs pendientes` })
 
-    return { ok: checks.every((c) => c.status !== "error"), checks, generatedAt: Date.now() }
+    const report = { ok: checks.every((c) => c.status !== "error"), checks, generatedAt: Date.now() }
+    doctorLog.info(`doctor terminado ok=${report.ok}: ${checks.filter((c) => c.status === "ok").length} ok, ${checks.filter((c) => c.status === "warn").length} warn, ${checks.filter((c) => c.status === "error").length} error`)
+    return report
   }
 
   private async which(name: string): Promise<string | null> {

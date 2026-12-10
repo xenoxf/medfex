@@ -13,6 +13,9 @@ import type { AuditService } from "./AuditService.js"
 import type { ApprovalGateService } from "./ApprovalGateService.js"
 import type { DraftService } from "./DraftService.js"
 import type { ChannelMetricsService } from "./GrowthServices.js"
+import { createLogger, errorMessage } from "../logger.js"
+
+const promotionLog = createLogger("promotion")
 
 /**
  * Orquestador del caso de uso "promociona mi app".
@@ -48,14 +51,16 @@ export class PromotionService {
   }
 
   async startCampaign(input: PromotionInput): Promise<Campaign> {
+    promotionLog.info(`startCampaign: nombre=${input.appName ?? "sin nombre"} autónoma=${input.autonomous !== false} recursos=${input.resources?.length ?? 0} canalesPedidos=${input.channelIDs?.join(",") || "auto"}`)
     const campaign = this.deps.workspaces.createWorkspace(input)
+    promotionLog.info(`campaña ${campaign.id} (${campaign.slug}) creada en ${campaign.workspaceDir}`)
     this.deps.campaignsStore.save(campaign)
     const recommended = this.deps.channels.recommend(input, 6).map((c) => c.id)
     const channelIDs = input.channelIDs?.length ? input.channelIDs : recommended
     campaign.channelIDs = channelIDs
+    promotionLog.info(`campaña ${campaign.id}: canales elegidos ${channelIDs.join(", ")}`)
     this.deps.campaignsStore.update(campaign.id, { channelIDs })
 
-    // La plantilla .opencode ya está en el workspace; recarga el Location para que existan promoter/skills/MCPs.
     await this.deps.hosts.reloadLocation(campaign.workspaceDir)
 
     const session = await this.deps.sessions.create({
@@ -71,13 +76,16 @@ export class PromotionService {
     // Segundo reload tras crear la sesión: el host cachea el Location al primer uso
     // y sin esto los listados de agentes/skills de la UI verían el estado vacío inicial.
     // La carga es asíncrona: esperamos (acotado) a que el promoter sea visible.
+    promotionLog.info(`campaña ${campaign.id}: sesión ${session.id} creada con el agente ${PromotionService.AGENT}`)
     await this.deps.hosts.reloadLocation(campaign.workspaceDir)
     await this.waitForPromoter(campaign.workspaceDir)
     const withSession = this.deps.campaignsStore.update(campaign.id, { sessionID: session.id, status: "researching" })
     this.deps.audit.record({ campaignID: campaign.id, sessionID: session.id, action: "campaign.started", detail: { channels: channelIDs, workspace: campaign.workspaceDir, autonomous: input.autonomous !== false } })
-    // Autonomía por defecto: la primera instrucción ya autorizó la campaña; arrancamos solos.
     if (input.autonomous !== false) {
+      promotionLog.info(`campaña ${campaign.id}: arrancando en autónomo, envío el kickoff al promoter`)
       await this.promptCampaign(campaign.id)
+    } else {
+      promotionLog.info(`campaña ${campaign.id}: modo con revisión manual, espero aprobación antes de dar el kickoff`)
     }
     return withSession
   }
@@ -116,7 +124,9 @@ export class PromotionService {
     const campaign = this.deps.campaignsStore.get(campaignID)
     if (!campaign.sessionID) throw badRequest("La campaña no tiene sesión; créala con startCampaign")
     const text = extraText ?? this.buildKickoffPrompt(campaign)
+    promotionLog.info(`promptCampaign campaña=${campaignID} sesión=${campaign.sessionID} tipo=${extraText ? "mensaje libre" : "kickoff"} texto=${text.length} chars`)
     await this.deps.sessions.prompt(campaign.sessionID, { text, skills: [{ id: "app-promoter" }, { id: "channel-research" }] })
+    promotionLog.info(`promptCampaign campaña=${campaignID} entregado a la sesión ${campaign.sessionID}`)
     this.deps.audit.record({ campaignID, sessionID: campaign.sessionID, action: "campaign.prompted" })
     return { sessionID: campaign.sessionID }
   }
@@ -126,8 +136,10 @@ export class PromotionService {
    * para forzar un canal). En modo autónomo el agente ya publica solo; esto es el atajo UI.
    */
   async approveDraftForPublish(campaignID: string, draftID: string): Promise<{ draftId: string; sessionID: string }> {
+    promotionLog.info(`approveDraftForPublish campaña=${campaignID} borrador=${draftID}`)
     const campaign = this.deps.campaignsStore.get(campaignID)
     const draft = this.deps.drafts.get(campaignID, draftID)
+    promotionLog.info(`borrador ${draftID} es de ${draft.channelID} ("${draft.title}"): lo marco aprobado y ordeno publicar`)
     this.deps.drafts.update(campaignID, draftID, { status: "approved" })
     this.deps.audit.record({ campaignID, sessionID: campaign.sessionID, action: "draft.approved", detail: { draftID, channelID: draft.channelID } })
     if (!campaign.sessionID) throw notFound(`Sesión de la campaña ${campaignID}`)
@@ -145,13 +157,20 @@ export class PromotionService {
   /** Polling acotado hasta que el Location expone al agente promoter. */
   private async waitForPromoter(directory: string): Promise<void> {
     const host = this.deps.hosts.hostNow()
+    promotionLog.debug(`esperando a que el Location ${directory} exponga al agente ${PromotionService.AGENT}`)
     for (let attempt = 0; attempt < 30; attempt++) {
       try {
         const out = await host.agent.list({ location: { directory } })
-        if ((out.data ?? []).some((a: { id?: string }) => a.id === PromotionService.AGENT)) return
-      } catch { /* Location aún cargando: seguir */ }
+        if ((out.data ?? []).some((a: { id?: string }) => a.id === PromotionService.AGENT)) {
+          promotionLog.info(`agente ${PromotionService.AGENT} visible en ${directory} tras ${attempt + 1} intento(s)`)
+          return
+        }
+      } catch (err) {
+        promotionLog.debug(`Location aún cargando en ${directory} (intento ${attempt + 1})`, errorMessage(err))
+      }
       await new Promise((r) => setTimeout(r, 500))
     }
+    promotionLog.warn(`el agente ${PromotionService.AGENT} no apareció en ${directory} tras 15s; sigo igualmente (puede tardar el host)`)
   }
 
   async toolchain(campaignID?: string): Promise<ToolchainReport> {

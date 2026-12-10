@@ -1,5 +1,8 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import type { AppEvent } from "../../types/opencode.js"
+import { createLogger, errorMessage } from "../logger.js"
+
+const eventsLog = createLogger("events")
 
 type Listener = (event: AppEvent) => void | Promise<void>
 
@@ -36,10 +39,12 @@ export class EventService {
   async start(): Promise<void> {
     if (this.running) return
     this.running = true
+    eventsLog.info("arrancando el stream de eventos del host (fan-out en proceso)")
     void this.loop()
   }
 
   async stop(): Promise<void> {
+    eventsLog.info(`parando el stream de eventos (recibidos=${this.received} listenersCaídos=${this.droppedListeners})`)
     this.running = false
     this.abort?.abort()
     this.abort = null
@@ -51,6 +56,7 @@ export class EventService {
       try {
         const host = await this.hostService.ensure()
         this.abort = new AbortController()
+        eventsLog.info(`suscrito al stream de eventos del host (listeners=${this.listeners.size})`)
         for await (const event of host.events.subscribe(undefined, { signal: this.abort.signal })) {
           this.received++
           this.lastEventAt = Date.now()
@@ -61,18 +67,20 @@ export class EventService {
           for (const listener of this.listeners) {
             try {
               await listener(appEvent)
-            } catch {
+            } catch (err) {
               this.droppedListeners++
+              eventsLog.warn(`un listener falló con el evento ${appEvent.type} (caídos acumulados=${this.droppedListeners})`, errorMessage(err))
             }
           }
         }
       } catch (err) {
         if (!this.running) break
-        console.error(`[events] stream caído, reintento en ${backoffMs}ms:`, err instanceof Error ? err.message : err)
+        eventsLog.error(`stream de eventos caído, reintento en ${backoffMs}ms`, errorMessage(err))
         await new Promise((r) => setTimeout(r, backoffMs))
         backoffMs = Math.min(backoffMs * 2, 10_000)
       }
     }
+    eventsLog.debug("bucle de eventos terminado")
   }
 
   /** Últimos eventos recibidos (más recientes al final), opcionalmente desde un timestamp. */

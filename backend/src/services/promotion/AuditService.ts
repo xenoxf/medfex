@@ -1,6 +1,9 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { AuditEntry } from "../../types/promotion.js"
+import { createLogger } from "../logger.js"
+
+const auditLog = createLogger("audit")
 
 /** Auditoría append-only (JSONL). Registra campañas, aprobaciones y permisos: nada de publicar "en silencio". */
 export class AuditService {
@@ -14,6 +17,7 @@ export class AuditService {
   record(entry: Omit<AuditEntry, "ts"> & { ts?: number }): AuditEntry {
     const full: AuditEntry = { ...entry, ts: entry.ts ?? Date.now() }
     appendFileSync(this.path, JSON.stringify(full) + "\n", "utf8")
+    auditLog.debug(`audit ${full.action} campaña=${full.campaignID ?? "-"} sesión=${full.sessionID ?? "-"}`)
     return full
   }
 

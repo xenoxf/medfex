@@ -4,6 +4,9 @@ import type { AccountRecord } from "../../types/promotion.js"
 import { badRequest } from "../errors.js"
 import type { CampaignStore } from "./CampaignStore.js"
 import type { VaultService } from "./VaultService.js"
+import { createLogger } from "../logger.js"
+
+const accountLog = createLogger("accounts")
 
 interface StoredAccount extends AccountRecord {
   /** legado en claro (solo lectura/migración) */
@@ -54,6 +57,7 @@ export class AccountService {
     }
     const next = [...all.filter((a) => !(a.channelID === entry.channelID && a.username === entry.username)), entry]
     writeFileSync(this.path(campaignID), JSON.stringify(next, null, 2), { mode: 0o600 })
+    accountLog.info(`cuenta registrada campaña=${campaignID} canal=${entry.channelID} usuario=${entry.username} clave=${entry.passwordEncrypted ? "cifrada en bóveda" : entry.password ? "legado" : "sin clave"}`)
     return this.redact(entry)
   }
 

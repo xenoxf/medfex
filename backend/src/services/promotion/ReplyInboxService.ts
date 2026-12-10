@@ -5,6 +5,9 @@ import type { CampaignReply, ReplyStatus } from "../../types/promotion.js"
 import { badRequest, notFound } from "../errors.js"
 import type { CampaignStore } from "./CampaignStore.js"
 import type { GenerateService } from "../opencode/ExtraServices.js"
+import { createLogger, errorMessage } from "../logger.js"
+
+const inboxLog = createLogger("inbox")
 
 /**
  * Bandeja única de respuestas: comentarios/menciones de todos los canales en un
@@ -42,6 +45,7 @@ export class ReplyInboxService {
     const all = this.readAll(campaignID)
     all.push(reply)
     this.writeAll(campaignID, all)
+    inboxLog.info(`comentario registrado campaña=${campaignID} canal=${reply.channelID} autor=${reply.author ?? "anónimo"} id=${reply.id}`)
     return reply
   }
 
@@ -55,13 +59,19 @@ export class ReplyInboxService {
     const reply = all.find((r) => r.id === replyID)
     if (!reply) throw notFound(`Respuesta ${replyID}`)
     let suggestion: string | undefined
+    inboxLog.info(`sugiriendo respuesta para el comentario ${replyID} en canal ${reply.channelID}`)
     if (this.generate) {
       try {
         const out = await this.generate.text(
           `Eres el maker de este producto. Alguien comentó esto en ${reply.channelID}: "${reply.text}". Escribe UNA respuesta breve, honesta y útil (sin vender humo, sin disculpas excesivas). Si critican algo cierto, reconócelo.`,
         )
         suggestion = out.text?.trim() || undefined
-      } catch { /* fallback abajo */ }
+        inboxLog.debug(`respuesta sugerida por el modelo para ${replyID}: ${suggestion?.length ?? 0} chars`)
+      } catch (err) {
+        inboxLog.warn("falló la sugerencia por modelo; uso la plantilla de respaldo", errorMessage(err))
+      }
+    } else {
+      inboxLog.debug("sin GenerateService: uso la plantilla de respaldo directamente")
     }
     reply.suggestedReply = suggestion ?? `Gracias por el comentario. Sobre "${reply.text.slice(0, 80)}": lo reviso y te respondo con datos en cuanto pueda — si me dices tu caso concreto, te ayudo mejor.`
     reply.status = "suggested"

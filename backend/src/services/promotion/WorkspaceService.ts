@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url"
 import { randomUUID } from "node:crypto"
 import type { AppResource, Campaign, PromotionInput } from "../../types/promotion.js"
 import { badRequest } from "../errors.js"
+import { createLogger } from "../logger.js"
+
+const workspaceLog = createLogger("workspace")
 
 function slugify(text: string): string {
   return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "campana"
@@ -50,7 +53,11 @@ export class WorkspaceService {
   /** Copia la plantilla OpenCode (opencode.jsonc en raíz + .opencode/{agents,skills,commands} + AGENTS.md) al workspace. */
   installTemplate(workspaceDir: string): boolean {
     const template = this.findTemplateDir()
-    if (!template) return false
+    if (!template) {
+      workspaceLog.warn(`sin plantilla .opencode encontrada: el workspace ${workspaceDir} no tendrá promoter/skills/MCPs de Medfex`)
+      return false
+    }
+    workspaceLog.info(`instalando plantilla .opencode desde ${template} en ${workspaceDir}`)
     try {
       cpSync(join(template, "opencode.jsonc"), join(workspaceDir, "opencode.jsonc"))
       for (const sub of ["agents", "skills", "commands"]) {
@@ -117,6 +124,7 @@ export class WorkspaceService {
     ].filter((l) => l !== "").join("\n") + "\n"
     writeFileSync(briefPath, brief, "utf8")
     writeFileSync(join(dir, "RESUMEN.md"), "# Resumen (lo rellena el agente)\n", "utf8")
+    workspaceLog.info(`workspace ${id} (${slug}) listo en ${dir}: ${input.resources?.length ?? 0} recursos escritos, brief.md generado`)
     this.installTemplate(dir)
 
     const now = Date.now()

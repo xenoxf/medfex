@@ -10,6 +10,9 @@ import type { BackendConfig } from "../../types/config.js"
 import type { OpenCodeHost } from "../../types/opencode.js"
 import { notReady } from "../errors.js"
 import { createAutoPermissionPlugin } from "./AutoPermissionPlugin.js"
+import { createLogger, errorMessage } from "../logger.js"
+
+const hostLog = createLogger("opencode-host")
 
 /**
  * Dueño del ciclo de vida del host OpenCode embebido (@opencode/sdk, in-process,
@@ -25,25 +28,32 @@ export class OpenCodeHostService {
   /** Crea (una sola vez) el host embebido. Idempotente y safe ante llamadas concurrentes. */
   async ensure(): Promise<OpenCodeHost> {
     if (this.host) return this.host
+    if (!this.hostPromise) hostLog.info(`creando el host embebido de OpenCode (db=${this.config.databasePath} nivelSdk=${this.config.logLevel} autoPermiso=${this.config.autoPermission})`)
     this.hostPromise ??= OpenCode.create({
       database: { path: this.config.databasePath },
       log: {
         level: this.config.logLevel,
         emit: (entry: HostLogEntry) => {
-          // El sidecar escribe a stderr: stdout queda libre para la línea READY que lee Tauri.
-          console.error(`[opencode:${entry.level}] ${entry.message}`)
+          const message = entry.cause ? `${entry.message} causa=${errorMessage(entry.cause)}` : entry.message
+          if (entry.level === "error") hostLog.error(`sdk: ${message}`, entry.attributes ?? {})
+          else if (entry.level === "warn") hostLog.warn(`sdk: ${message}`, entry.attributes ?? {})
+          else if (entry.level === "info") hostLog.info(`sdk: ${message}`)
+          else hostLog.debug(`sdk: ${message}`)
         },
       },
     }).then(async (h: OpenCodeHost) => {
-      // Auto-permiso a nivel SDK: se registra tras crear el host y se ESPERA a que
-      // termine su setup (transform de agentes + hook de permisos) antes de servir sesiones.
-      if (this.config.autoPermission) await h.plugin(createAutoPermissionPlugin())
+      if (this.config.autoPermission) {
+        await h.plugin(createAutoPermissionPlugin())
+        hostLog.info("plugin de auto-permiso registrado en el host")
+      }
       this.host = h
+      hostLog.info("host embebido listo")
       return h
     })
     try {
       return await this.hostPromise
     } catch (err) {
+      hostLog.error("no se pudo crear el host embebido; limpio la promesa para reintentar en la próxima llamada", err)
       this.hostPromise = null
       throw err
     }
@@ -70,14 +80,22 @@ export class OpenCodeHostService {
    * el host embebido cachea la primera carga del Location.
    */
   async reloadLocation(directory: string): Promise<void> {
+    hostLog.info(`recargando Location ${directory} (config/agentes/skills/MCPs)`)
     const host = await this.ensure()
     await host.location.reload({ location: { directory } })
+    hostLog.debug(`Location recargado: ${directory}`)
   }
 
   async close(): Promise<void> {
     const host = this.host
     this.host = null
     this.hostPromise = null
-    if (host) await host.close()
+    if (host) {
+      hostLog.info("cerrando el host embebido")
+      await host.close()
+      hostLog.info("host embebido cerrado")
+    } else {
+      hostLog.debug("close llamado sin host creado: nada que cerrar")
+    }
   }
 }

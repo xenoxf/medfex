@@ -2,6 +2,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from "node:path"
 import type { Campaign, CampaignStatus } from "../../types/promotion.js"
 import { notFound } from "../errors.js"
+import { createLogger } from "../logger.js"
+
+const storeLog = createLogger("campaign-store")
 
 /**
  * Persistencia mínima sin DB extra: un manifest.json por campaña dentro de su
@@ -20,6 +23,7 @@ export class CampaignStore {
   save(campaign: Campaign): Campaign {
     campaign.updatedAt = Date.now()
     writeFileSync(this.manifestPath(campaign), JSON.stringify(campaign, null, 2), "utf8")
+    storeLog.debug(`manifest guardado campaña=${campaign.id} estado=${campaign.status} sesión=${campaign.sessionID ?? "sin sesión"}`)
     return campaign
   }
 
@@ -51,6 +55,7 @@ export class CampaignStore {
   }
 
   update(id: string, patch: Partial<Pick<Campaign, "status" | "channelIDs">> & { sessionID?: string }): Campaign {
+    storeLog.info(`actualizando campaña ${id}: ${JSON.stringify({ status: patch.status, channelIDs: patch.channelIDs, sessionID: patch.sessionID })}`)
     const campaign = this.get(id)
     if (patch.status) campaign.status = patch.status as CampaignStatus
     if (patch.channelIDs) campaign.channelIDs = patch.channelIDs
@@ -59,6 +64,7 @@ export class CampaignStore {
   }
 
   addDraft(id: string, draftID: string): Campaign {
+    storeLog.debug(`añadiendo borrador ${draftID} a la campaña ${id}`)
     const campaign = this.get(id)
     if (!campaign.draftIDs.includes(draftID)) campaign.draftIDs.push(draftID)
     return this.save(campaign)

@@ -7,6 +7,9 @@ import type { CampaignStore } from "./CampaignStore.js"
 import type { SessionService } from "../opencode/SessionService.js"
 import type { NotificationService } from "./NotificationService.js"
 import type { AuditService } from "./AuditService.js"
+import { createLogger, errorMessage } from "../logger.js"
+
+const scheduleLog = createLogger("schedules")
 
 export interface CreateJobInput {
   kind: ScheduleKind
@@ -80,6 +83,7 @@ export class ScheduleService {
     const all = this.readAll()
     all.push(job)
     this.writeAll(all)
+    scheduleLog.info(`tarea ${job.id} programada campaña=${campaignID} tipo=${job.kind} canal=${job.channelID ?? "-"} ejecuta=${new Date(job.runAt).toISOString()}${job.recurDays ? ` cada ${job.recurDays}d` : ""}`)
     return job
   }
 
@@ -106,17 +110,20 @@ export class ScheduleService {
     if (!job) throw notFound(`Job ${jobID}`)
     job.status = "cancelled"
     this.writeAll(all)
+    scheduleLog.info(`tarea ${jobID} cancelada (campaña ${job.campaignID})`)
     return job
   }
 
   start(intervalMs = 30_000): void {
     if (this.timer) return
+    scheduleLog.info(`arrancando el calendario: revisión cada ${intervalMs}ms`)
     this.timer = setInterval(() => void this.tick(), intervalMs)
     this.timer.unref?.()
     void this.tick()
   }
 
   stop(): void {
+    if (this.timer) scheduleLog.info("parando el calendario")
     if (this.timer) clearInterval(this.timer)
     this.timer = null
   }
@@ -126,8 +133,11 @@ export class ScheduleService {
     const now = Date.now()
     const all = this.readAll()
     const due = all.filter((j) => j.status === "pending" && j.runAt <= now)
+    if (due.length > 0) scheduleLog.info(`tick del calendario: ${due.length} tarea(s) vencidas de ${all.length} en total`)
+    else scheduleLog.debug(`tick del calendario: nada vencido (${all.length} tareas en total)`)
     const executed: ScheduledJob[] = []
     for (const job of due) {
+      scheduleLog.info(`ejecutando tarea ${job.id} tipo=${job.kind} campaña=${job.campaignID} canal=${job.channelID ?? "-"}`)
       job.status = "running"
       this.writeAll(all)
       try {
@@ -151,7 +161,9 @@ export class ScheduleService {
           body: job.channelID ? `Canal ${job.channelID} (campaña ${job.campaignID})` : `Campaña ${job.campaignID}`,
         })
         this.deps.audit.record({ campaignID: job.campaignID, sessionID: campaign.sessionID, action: "schedule.executed", detail: { jobID: job.id, kind: job.kind, channelID: job.channelID } })
+        scheduleLog.info(`tarea ${job.id} ejecutada: prompt enviado a la sesión ${campaign.sessionID}`)
       } catch (err) {
+        scheduleLog.error(`tarea ${job.id} falló`, errorMessage(err))
         job.status = "failed"
         job.lastError = err instanceof Error ? err.message : String(err)
         job.lastRunAt = now
@@ -167,6 +179,7 @@ export class ScheduleService {
       executed.push({ ...job })
       this.writeAll(all)
     }
+    scheduleLog.debug(`tick terminado: ${executed.length} tarea(s) procesadas`)
     return executed
   }
 
