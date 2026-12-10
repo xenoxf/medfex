@@ -36,4 +36,5 @@ export interface AppEventEnvelope {
 }
 
 export interface BackendHealth { ok: boolean; service?: string; version?: string }
-export interface BackendStatus { running: boolean; port: number }
+/** Estado del worker IPC interno (lo gestiona Rust; sin puerto ni token). */
+export interface BackendStatus { running: boolean; ready?: boolean; transport?: string }

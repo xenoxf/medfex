@@ -1,15 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permisos de la ventana principal: eventos + ejecutar el sidecar del backend. La webview nunca abre red ni procesos directamente; todo pasa por el comando api_request.",
+  "description": "Permisos de la ventana principal: eventos + updater. La webview nunca abre red ni procesos directamente; todo pasa por el comando api_request hacia el worker IPC que lanza Rust (sin plugin shell: el proceso lo gestiona std::process en lib.rs).",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "core:event:allow-listen",
-    "updater:default",
-    {
-      "identifier": "shell:allow-execute",
-      "allow": [{ "name": "binaries/medfex-backend", "sidecar": true }]
-    }
+    "updater:default"
   ]
 }

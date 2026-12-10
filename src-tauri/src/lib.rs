@@ -1,221 +1,379 @@
-//! Puente Tauri <-> backend TypeScript (sidecar).
+//! Puente Tauri <-> worker backend TypeScript por IPC interno (tuberías).
 //!
-//! Responsabilidades (y nada más):
-//! - Lanzar el sidecar `medfex-backend` (Node/TS con @opencode/sdk embebido) pasándole
-//!   token, directorio de datos y plantilla .opencode por entorno.
-//! - Exponer `api_request`: proxy HTTP a 127.0.0.1:<port> con el token (la webview no lo ve).
-//! - Consumir el SSE del backend y re-emitirlo como evento Tauri `opencode://event`.
-//! - Apagar el sidecar al cerrar la app.
+//! El backend NO es un servidor aparte: no hay HTTP, ni puerto, ni token.
+//! Rust (este proceso, el único visible para el usuario) lanza el worker
+//! `@opencode/sdk` como hijo interno gestionado por él y se comunica por
+//! stdin/stdout con frames NDJSON:
+//! - Rust -> worker:   `{"id":1,"method":"POST","path":"/api/...","body":{...}}`
+//! - worker -> Rust:   `{"id":1,"status":200,"payload":...}` (respuesta)
+//! - worker -> Rust:   `{"event":{...}}` (evento OpenCode -> webview)
+//! - worker -> Rust:   `{"ready":{...}}` (primer frame al arrancar)
+//! - stderr del worker: logs humanos (hereda la consola).
 //!
-//! El token se persiste en <app_data_dir>/backend-token (0600 en Unix).
+//! Por qué el worker es un proceso hijo y no un hilo de Rust: el backend y
+//! `@opencode/sdk` son Node/Bun (node:fs, child_process, worker_threads y
+//! addons nativos `.node` de pty/photon/watcher); no existen en un runtime JS
+//! embebido en Rust (Boa/QuickJS/V8 a pelo no traen APIs de Node). La única
+//! vía a "un solo proceso OS" sería linkar libnode completo dentro del
+//! binario Rust (~90MB, ABI exacto por plataforma): desproporcionado y
+//! frágil frente a empaquetar el worker dentro del bundle de la app.
+//! Lo que sí garantiza este diseño: un único ejecutable visible, ningún
+//! servidor escuchando, ningún puerto/token que configurar, y ciclo de vida
+//! atado a Rust — al cerrar stdin (salir de la app) el worker apaga limpio
+//! por EOF; si Rust muere, la tubería se rompe y el worker termina.
 
 use std::{
+    collections::HashMap,
     fs,
-    io::{BufRead, BufReader, Read, Write},
-    net::TcpStream,
+    io::{BufRead, BufReader, Write},
     path::PathBuf,
-    sync::Mutex,
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc, Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_shell::{process::CommandChild, ShellExt};
 
-const DEFAULT_PORT: u16 = 47631;
+/// Respuestas pendientes: id de frame -> remitente para entregar el frame completo.
+type Pending = Arc<Mutex<HashMap<u64, mpsc::Sender<Result<Value, String>>>>>;
+
+#[derive(Clone)]
+struct WorkerConfig {
+    data_dir: PathBuf,
+    template_dir: PathBuf,
+    /// Binario worker (bun-compiled, node-copy o wrapper). None en dev sin compilar -> se usa `node`.
+    worker_bin: Option<PathBuf>,
+    /// Entry JS del backend (necesario en modo node-copy y para el fallback con node).
+    entry_js: Option<PathBuf>,
+}
 
 pub struct BackendState {
-    token: String,
-    port: u16,
-    child: Mutex<Option<CommandChild>>,
+    cfg: WorkerConfig,
+    stdin: Mutex<Option<ChildStdin>>,
+    child: Mutex<Option<Child>>,
+    /// Serializa (re)arranques del worker para no lanzar dos a la vez.
+    spawn_lock: Mutex<()>,
+    pending: Pending,
+    next_id: AtomicU64,
+    alive: Arc<AtomicBool>,
+    ready: Arc<AtomicBool>,
 }
 
-fn backend_port() -> u16 {
-    std::env::var("MEDFEX_BACKEND_PORT")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(DEFAULT_PORT)
+fn first_existing_file(candidates: &[PathBuf]) -> Option<PathBuf> {
+    candidates.iter().find(|p| p.is_file()).cloned()
 }
 
-fn load_or_create_token(path: &PathBuf) -> String {
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Ok(existing) = fs::read_to_string(path) {
-        let existing = existing.trim();
-        if existing.len() >= 32 {
-            return existing.to_string();
+fn first_existing_dir(candidates: &[PathBuf]) -> Option<PathBuf> {
+    candidates.iter().find(|p| p.is_dir()).cloned()
+}
+
+/// Busca un binario `medfex-backend*` en los directorios del bundle/dev, en orden.
+fn find_worker_bin(dirs: &[PathBuf]) -> Option<PathBuf> {
+    for dir in dirs {
+        let Ok(rd) = fs::read_dir(dir) else { continue };
+        let mut matches: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .map(|n| n.starts_with("medfex-backend"))
+                        .unwrap_or(false)
+            })
+            .collect();
+        matches.sort();
+        if let Some(first) = matches.into_iter().next() {
+            return Some(first);
         }
     }
-    // Token aleatorio simple sin dependencias extra: tiempo + pid + /dev/urandom si existe.
-    let mut seed = String::new();
-    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-        let mut buf = [0u8; 32];
-        if f.read_exact(&mut buf).is_ok() {
-            seed = buf.iter().map(|b| format!("{:02x}", b)).collect();
-        }
-    }
-    if seed.is_empty() {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        seed = format!("{:032x}{:08x}", nanos ^ (std::process::id() as u128).rotate_left(37), std::process::id());
-    }
-    let _ = fs::write(path, &seed);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
-    }
-    seed
+    None
 }
 
-/// Una petición HTTP/1.1 simple con `Connection: close` (el backend responde con Content-Length).
-/// Devuelve (status, body). No usar para SSE (eso va en `forward_events`).
-fn http_request(port: u16, token: Option<&str>, method: &str, path: &str, body: Option<&str>) -> Result<(u16, String), String> {
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).map_err(|e| format!("sin conexión al backend: {e}"))?;
-    stream.set_read_timeout(Some(Duration::from_secs(120))).ok();
-    let body = body.unwrap_or("");
-    let mut req = format!(
-        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
-        body.len()
+fn resolve_worker(app: &AppHandle, data_dir: PathBuf) -> WorkerConfig {
+    let resource_dir = app.path().resource_dir().ok();
+    let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    let cwd = std::env::current_dir().ok();
+
+    let mut bin_dirs: Vec<PathBuf> = Vec::new();
+    if let Some(r) = &resource_dir {
+        bin_dirs.push(r.join("binaries"));
+        bin_dirs.push(r.clone());
+    }
+    if let Some(e) = &exe_dir {
+        bin_dirs.push(e.join("binaries"));
+        bin_dirs.push(e.clone());
+        bin_dirs.push(e.join("..").join("Resources")); // macOS: Contents/MacOS -> Contents/Resources
+        bin_dirs.push(e.join("..").join("..").join("binaries")); // dev: target/<profile> -> src-tauri/binaries
+    }
+    if let Some(c) = &cwd {
+        bin_dirs.push(c.join("src-tauri").join("binaries"));
+        bin_dirs.push(c.join("binaries"));
+    }
+
+    let worker_bin = std::env::var_os("MEDFEX_BACKEND_BIN")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .or_else(|| find_worker_bin(&bin_dirs));
+
+    let mut entry_candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(v) = std::env::var("MEDFEX_BACKEND_ENTRY") {
+        entry_candidates.push(PathBuf::from(v));
+    }
+    if let Some(r) = &resource_dir {
+        entry_candidates.push(r.join("backend").join("dist").join("src").join("index.js"));
+    }
+    if let Some(e) = &exe_dir {
+        entry_candidates.push(e.join("..").join("Resources").join("backend").join("dist").join("src").join("index.js"));
+        entry_candidates.push(e.join("..").join("resources").join("backend").join("dist").join("src").join("index.js"));
+        entry_candidates.push(e.join("..").join("..").join("..").join("backend").join("dist").join("src").join("index.js"));
+    }
+    if let Some(c) = &cwd {
+        entry_candidates.push(c.join("backend").join("dist").join("src").join("index.js"));
+    }
+    let entry_js = first_existing_file(&entry_candidates);
+
+    let mut template_candidates: Vec<PathBuf> = Vec::new();
+    if let Some(r) = &resource_dir {
+        template_candidates.push(r.join(".opencode"));
+    }
+    if let Some(e) = &exe_dir {
+        template_candidates.push(e.join("..").join("Resources").join(".opencode"));
+        template_candidates.push(e.join("..").join("..").join("..").join(".opencode"));
+    }
+    if let Some(c) = &cwd {
+        template_candidates.push(c.join(".opencode"));
+    }
+    let template_dir = first_existing_dir(&template_candidates)
+        .or_else(|| resource_dir.as_ref().map(|r| r.join(".opencode")))
+        .unwrap_or_else(|| PathBuf::from(".opencode"));
+
+    WorkerConfig { data_dir, template_dir, worker_bin, entry_js }
+}
+
+fn build_worker_command(cfg: &WorkerConfig) -> Result<Command, String> {
+    let mut cmd = match (&cfg.worker_bin, &cfg.entry_js) {
+        (Some(bin), entry) => {
+            let mut c = Command::new(bin);
+            // node-copy necesita el entry como argv[1]; el binario bun-compiled lo
+            // ignora y el wrapper lo reenvía a node. Sin entry en bundle no pasa nada.
+            if let Some(entry) = entry {
+                c.arg(entry);
+            }
+            c
+        }
+        (None, Some(entry)) => {
+            let mut c = Command::new("node");
+            c.arg(entry);
+            c
+        }
+        (None, None) => {
+            return Err(
+                "no se encontró el worker del backend (¿compilaste con `npm run sidecar:build` o `npm run backend:build`?)"
+                    .to_string(),
+            )
+        }
+    };
+    cmd.env("MEDFEX_TRANSPORT", "ipc")
+        .env("MEDFEX_DATA_DIR", &cfg.data_dir)
+        .env("MEDFEX_TEMPLATE_DIR", &cfg.template_dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+    if let Some(entry) = &cfg.entry_js {
+        cmd.env("MEDFEX_BACKEND_ENTRY", entry);
+    }
+    Ok(cmd)
+}
+
+/// Hilo lector del stdout del worker: demultiplexa respuestas por id y
+/// re-emite eventos a la webview. Al llegar EOF (worker terminó) marca el
+/// estado como muerto y libera a las peticiones pendientes con error.
+fn reader_loop(app: AppHandle, stdout: ChildStdout, pending: Pending, alive: Arc<AtomicBool>, ready: Arc<AtomicBool>) {
+    let reader = BufReader::new(stdout);
+    for line in reader.lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(&line) else {
+            eprintln!("[medfex-ipc] línea no JSON del worker ignorada (stdout es solo IPC)");
+            continue;
+        };
+        if value.get("ready").is_some() {
+            ready.store(true, Ordering::SeqCst);
+            let _ = app.emit(
+                "opencode://event",
+                json!({ "type": "backend.connected", "receivedAt": 0, "event": null }),
+            );
+            continue;
+        }
+        if let Some(event) = value.get("event") {
+            let _ = app.emit("opencode://event", event.clone());
+            continue;
+        }
+        if let Some(id) = value.get("id").and_then(|v| v.as_u64()) {
+            let sender = pending.lock().ok().and_then(|mut m| m.remove(&id));
+            if let Some(tx) = sender {
+                let _ = tx.send(Ok(value));
+            }
+            continue;
+        }
+        eprintln!("[medfex-ipc] frame del worker sin id/event/ready ignorado");
+    }
+
+    alive.store(false, Ordering::SeqCst);
+    ready.store(false, Ordering::SeqCst);
+    if let Ok(mut guard) = pending.lock() {
+        for (_, tx) in guard.drain() {
+            let _ = tx.send(Err("backend IPC cerrado (el worker terminó)".to_string()));
+        }
+    }
+    let _ = app.emit(
+        "opencode://event",
+        json!({ "type": "backend.disconnected", "receivedAt": 0, "event": null }),
     );
-    if let Some(token) = token {
-        req.push_str(&format!("Authorization: Bearer {token}\r\n"));
+}
+
+/// (Re)arranca el worker si no está vivo. Idempotente y serializado.
+fn ensure_worker(app: &AppHandle, state: &BackendState) -> Result<(), String> {
+    let _guard = state.spawn_lock.lock().map_err(|e| e.to_string())?;
+    if state.alive.load(Ordering::SeqCst) {
+        if let Ok(stdin) = state.stdin.lock() {
+            if stdin.is_some() {
+                return Ok(());
+            }
+        }
     }
-    req.push_str("\r\n");
-    req.push_str(body);
-    stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
-    let mut raw = String::new();
-    stream.read_to_string(&mut raw).map_err(|e| e.to_string())?;
-    let status: u16 = raw
-        .split_whitespace()
-        .nth(1)
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(500);
-    let payload = raw.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
-    Ok((status, payload))
+    // Limpia restos de un worker anterior antes de lanzar el nuevo.
+    if let Ok(mut slot) = state.child.lock() {
+        if let Some(mut old) = slot.take() {
+            let _ = old.kill();
+            let _ = old.wait();
+        }
+    }
+    let mut cmd = build_worker_command(&state.cfg)?;
+    let mut child = cmd.spawn().map_err(|e| format!("no se pudo lanzar el worker del backend: {e}"))?;
+    let stdin = child.stdin.take().ok_or("el worker no expone stdin")?;
+    let stdout = child.stdout.take().ok_or("el worker no expone stdout")?;
+    if let Ok(mut slot) = state.child.lock() {
+        *slot = Some(child);
+    }
+    if let Ok(mut slot) = state.stdin.lock() {
+        *slot = Some(stdin);
+    }
+    state.alive.store(true, Ordering::SeqCst);
+    std::thread::spawn({
+        let app = app.clone();
+        let pending = Arc::clone(&state.pending);
+        let alive = Arc::clone(&state.alive);
+        let ready = Arc::clone(&state.ready);
+        move || reader_loop(app, stdout, pending, alive, ready)
+    });
+    Ok(())
 }
 
 #[tauri::command]
 async fn api_request(
+    app: AppHandle,
     state: State<'_, BackendState>,
     method: String,
     path: String,
     body: Option<Value>,
 ) -> Result<Value, String> {
-    let token = state.token.clone();
-    let port = state.port;
-    tauri::async_runtime::spawn_blocking(move || {
-        let body_str = body.map(|b| b.to_string());
-        let (status, payload) = http_request(port, Some(&token), &method, &path, body_str.as_deref())?;
-        if status >= 400 {
-            let msg = serde_json::from_str::<Value>(&payload)
-                .ok()
-                .and_then(|v| v.get("error").and_then(|e| e.get("message")).and_then(|m| m.as_str()).map(|s| s.to_string()))
-                .unwrap_or(payload);
-            return Err(format!("{msg} (HTTP {status})"));
+    ensure_worker(&app, &state)?;
+
+    let id = state.next_id.fetch_add(1, Ordering::SeqCst);
+    let (tx, rx) = mpsc::channel::<Result<Value, String>>();
+    state
+        .pending
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(id, tx);
+
+    let frame = json!({ "id": id, "method": method, "path": path, "body": body });
+    let write_result = {
+        let mut guard = state.stdin.lock().map_err(|e| e.to_string())?;
+        match guard.as_mut() {
+            Some(stdin) => writeln!(stdin, "{frame}")
+                .and_then(|_| stdin.flush())
+                .map_err(|e| format!("no se pudo escribir en el IPC del backend: {e}")),
+            None => Err("el IPC del backend está cerrado".to_string()),
         }
-        serde_json::from_str::<Value>(&payload).map_err(|e| format!("respuesta no JSON del backend: {e}"))
+    };
+    if let Err(e) = write_result {
+        if let Ok(mut pending) = state.pending.lock() {
+            pending.remove(&id);
+        }
+        return Err(e);
+    }
+
+    // Espera la respuesta demultiplexada por el hilo lector. Sin timeout
+    // duro: un prompt del agente puede tardar; si el worker muere, el lector
+    // libera el canal con error al ver EOF.
+    let frame = tauri::async_runtime::spawn_blocking(move || {
+        loop {
+            match rx.recv() {
+                Ok(result) => return result,
+                Err(_) => return Err("backend IPC cerrado (el worker terminó)".to_string()),
+            }
+        }
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+
+    let status = frame.get("status").and_then(|v| v.as_u64()).unwrap_or(500);
+    let payload = frame.get("payload").cloned().unwrap_or(Value::Null);
+    if status >= 400 {
+        let msg = payload
+            .get("error")
+            .and_then(|e| e.get("message"))
+            .and_then(|m| m.as_str())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| payload.to_string());
+        return Err(format!("{msg} (IPC status {status})"));
+    }
+    Ok(if payload.is_null() { json!({}) } else { payload })
 }
 
 #[tauri::command]
 fn backend_status(state: State<'_, BackendState>) -> Value {
-    let running = state.child.lock().map(|c| c.is_some()).unwrap_or(false);
-    json!({ "running": running, "port": state.port })
-}
-
-/// Hilo SSE: se reconecta solo mientras el sidecar viva y re-emite cada evento a la webview.
-fn forward_events(app: AppHandle, port: u16, token: String) {
-    std::thread::spawn(move || loop {
-        let stream = TcpStream::connect(("127.0.0.1", port));
-        let stream = match stream {
-            Ok(s) => s,
-            Err(_) => {
-                std::thread::sleep(Duration::from_secs(1));
-                continue;
-            }
-        };
-        let mut stream = stream;
-        let req = format!(
-            "GET /api/events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\nConnection: keep-alive\r\n\r\n"
-        );
-        if stream.write_all(req.as_bytes()).is_err() {
-            std::thread::sleep(Duration::from_secs(1));
-            continue;
-        }
-        let reader = BufReader::new(stream);
-        for line in reader.lines() {
-            let Ok(line) = line else { break };
-            if let Some(data) = line.strip_prefix("data: ") {
-                if let Ok(value) = serde_json::from_str::<Value>(data) {
-                    let _ = app.emit("opencode://event", value);
-                }
-            }
-        }
-        std::thread::sleep(Duration::from_secs(1));
-    });
-}
-
-fn wait_ready(port: u16) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while Instant::now() < deadline {
-        if let Ok((status, _)) = http_request(port, None, "GET", "/health", None) {
-            if status == 200 {
-                return true;
-            }
-        }
-        std::thread::sleep(Duration::from_millis(400));
-    }
-    false
+    json!({
+        "running": state.alive.load(Ordering::SeqCst),
+        "ready": state.ready.load(Ordering::SeqCst),
+        "transport": "ipc",
+    })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![api_request, backend_status])
         .setup(|app| {
-            let port = backend_port();
             let data_dir = app.path().app_data_dir()?;
             fs::create_dir_all(&data_dir).ok();
-            let token = load_or_create_token(&data_dir.join("backend-token"));
-            let template_dir = app.path().resource_dir()?.join(".opencode");
-
-            // Entry del backend: lo usa el wrapper (env) y el modo node-copy (argv = binario Node).
-            let backend_entry = app.path().resource_dir()?.join("backend").join("dist").join("src").join("index.js");
-            let sidecar = app
-                .shell()
-                .sidecar("medfex-backend")
-                .map_err(|e| format!("no se encontró el sidecar medfex-backend: {e}"))?
-                .args([backend_entry.to_string_lossy().to_string()])
-                .env("MEDFEX_BACKEND_ENTRY", backend_entry.to_string_lossy().to_string())
-                .env("MEDFEX_BACKEND_TOKEN", &token)
-                .env("MEDFEX_DATA_DIR", data_dir.to_string_lossy().to_string())
-                .env("MEDFEX_TEMPLATE_DIR", template_dir.to_string_lossy().to_string())
-                .env("MEDFEX_BACKEND_PORT", port.to_string());
-            let (_rx, child) = sidecar.spawn().map_err(|e| format!("no se pudo lanzar el backend: {e}"))?;
-
+            let cfg = resolve_worker(app.handle(), data_dir);
             app.manage(BackendState {
-                token: token.clone(),
-                port,
-                child: Mutex::new(Some(child)),
+                cfg,
+                stdin: Mutex::new(None),
+                child: Mutex::new(None),
+                spawn_lock: Mutex::new(()),
+                pending: Arc::new(Mutex::new(HashMap::new())),
+                next_id: AtomicU64::new(1),
+                alive: Arc::new(AtomicBool::new(false)),
+                ready: Arc::new(AtomicBool::new(false)),
             });
-
-            let handle = app.handle().clone();
-            std::thread::spawn(move || {
-                if wait_ready(port) {
-                    let _ = handle.emit("opencode://event", json!({ "type": "backend.connected", "receivedAt": 0, "event": null }));
-                    forward_events(handle.clone(), port, token);
-                } else {
-                    eprintln!("[medfex] el backend no respondió a tiempo (¿sidecar compilado con `npm run sidecar:build`?)");
-                }
-            });
+            // Arranque ansioso (best-effort): si falla, api_request reintenta
+            // al primer uso y la UI ve running=false en backend_status.
+            let state = app.state::<BackendState>();
+            if let Err(e) = ensure_worker(app.handle(), &state) {
+                eprintln!("[medfex] worker IPC no arrancó al inicio: {e}");
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -223,9 +381,27 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {
                 if let Some(state) = app.try_state::<BackendState>() {
+                    // 1) Cerrar stdin -> el worker ve EOF y apaga limpio.
+                    if let Ok(mut guard) = state.stdin.lock() {
+                        *guard = None;
+                    }
+                    // 2) Esperar un poco; si no sale, matar.
                     if let Ok(mut guard) = state.child.lock() {
-                        if let Some(child) = guard.take() {
-                            let _ = child.kill();
+                        if let Some(mut child) = guard.take() {
+                            let deadline = Instant::now() + Duration::from_secs(3);
+                            loop {
+                                match child.try_wait() {
+                                    Ok(Some(_)) => break,
+                                    Ok(None) if Instant::now() < deadline => {
+                                        std::thread::sleep(Duration::from_millis(50));
+                                    }
+                                    _ => {
+                                        let _ = child.kill();
+                                        let _ = child.wait();
+                                        break;
+                                    }
+                                }
+                            }
                         }
                     }
                 }

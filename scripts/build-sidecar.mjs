@@ -1,13 +1,23 @@
 #!/usr/bin/env node
 /**
- * Construye el binario sidecar `medfex-backend-<target-triple>` que Tauri lanza como proceso hijo.
+ * Construye el binario worker `medfex-backend-<target-triple>` que Rust lanza
+ * internamente y con el que habla por IPC (tuberías stdin/stdout, NDJSON).
+ * No es un servidor: no escucha en ningún puerto (ver backend/src/transport/IpcServer.ts).
  *
  * Orden de intentos:
- *  1. Bun `--compile` (recomendado para producción: binario único con todo el backend TS + SDK).
- *  2. Fallback dev (Unix): wrapper que ejecuta `node backend/dist/src/index.js` (ruta absoluta del repo).
+ *  1. Bun `--compile` (binario único con todo el backend TS + SDK). Hoy BLOQUEADO
+ *     sin resolver: el SDK referencia dependencias opcionales no instaladas
+ *     (`@anthropic-ai/claude-agent-sdk`) que bun no puede bundlear; si en tu
+ *     entorno sí compila y arranca, úsalo y no necesitas recursos de Node.
+ *  2. Fallback dev (Unix): wrapper que ejecuta `node backend/dist/src/index.js`.
  *
- * Uso: npm run sidecar:build [-- --target x86_64-unknown-linux-gnu]
- * En Windows el fallback no aplica: instala Bun o usa un ejecutable SEA de Node.
+ * Modo producción recomendado `--mode=node-copy`: el binario de Node ES el
+ * worker (Rust le pasa el entry JS por argv) y viaja dentro del bundle de la
+ * app junto a `backend/dist` + `node_modules` como recursos de Tauri.
+ * El usuario ve un único instalable/ejecutable; el worker vive dentro.
+ *
+ * Uso: npm run worker:build [-- --mode=node-copy] [--target x86_64-unknown-linux-gnu]
+ * En Windows el fallback wrapper no aplica: usa node-copy o un Node SEA.
  */
 import { execFileSync, spawnSync } from "node:child_process"
 import { chmodSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
