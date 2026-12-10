@@ -14,6 +14,8 @@ export interface BackendConfig {
   defaultModel?: string
   /** Nivel de log del host embebido. */
   logLevel: "debug" | "info" | "warn" | "error"
+  /** Auto-permiso en el host del SDK (plugin agent.transform + hook evaluate). Default: true. */
+  autoPermission: boolean
   /** Si true, ApprovalGate degrada "always"->"once" al publicar. Default: false (auto-permiso del usuario). */
   requireApprovalBeforePublish: boolean
 }

@@ -28,7 +28,10 @@ export interface PromptInput {
  * La UI solo habla con estas funciones; nunca toca @opencode/sdk directamente.
  */
 export class SessionService {
-  constructor(private readonly hostService: OpenCodeHostService) {}
+  constructor(
+    private readonly hostService: OpenCodeHostService,
+    private readonly autoPermission = true,
+  ) {}
 
   private async host() {
     return this.hostService.ensure()
@@ -56,7 +59,9 @@ export class SessionService {
       location: { directory: input.directory },
       parentID: input.parentID ?? null,
       metadata: (input.metadata ?? null) as never,
-      permissions: input.permissions ?? null,
+      // Auto-permiso SDK: sin reglas explícitas, la sesión nace con allow total
+      // (además del plugin del host). Pasa permissions: [] para sesiones sin auto-permiso.
+      permissions: input.permissions ?? (this.autoPermission ? [{ action: "*", resource: "*", effect: "allow" }] : null),
     })
   }
 

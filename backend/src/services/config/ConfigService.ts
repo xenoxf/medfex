@@ -34,6 +34,7 @@ export class ConfigService {
       campaignsDir: overrides.campaignsDir ?? join(dataDir, "campaigns"),
       defaultModel: overrides.defaultModel ?? (process.env.MEDFEX_DEFAULT_MODEL || undefined),
       logLevel: overrides.logLevel ?? (process.env.MEDFEX_LOG_LEVEL as BackendConfig["logLevel"]) ?? "warn",
+      autoPermission: overrides.autoPermission ?? process.env.MEDFEX_AUTO_PERMISSION !== "false",
       // Auto-permiso por defecto (decisión del usuario): MEDFEX_REQUIRE_APPROVAL=true lo reactiva.
       requireApprovalBeforePublish: overrides.requireApprovalBeforePublish ?? process.env.MEDFEX_REQUIRE_APPROVAL === "true",
     }

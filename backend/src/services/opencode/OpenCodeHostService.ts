@@ -9,6 +9,7 @@ interface HostLogEntry {
 import type { BackendConfig } from "../../types/config.js"
 import type { OpenCodeHost } from "../../types/opencode.js"
 import { notReady } from "../errors.js"
+import { createAutoPermissionPlugin } from "./AutoPermissionPlugin.js"
 
 /**
  * Dueño del ciclo de vida del host OpenCode embebido (@opencode/sdk, in-process,
@@ -33,7 +34,10 @@ export class OpenCodeHostService {
           console.error(`[opencode:${entry.level}] ${entry.message}`)
         },
       },
-    }).then((h: OpenCodeHost) => {
+    }).then(async (h: OpenCodeHost) => {
+      // Auto-permiso a nivel SDK: se registra tras crear el host y se ESPERA a que
+      // termine su setup (transform de agentes + hook de permisos) antes de servir sesiones.
+      if (this.config.autoPermission) await h.plugin(createAutoPermissionPlugin())
       this.host = h
       return h
     })

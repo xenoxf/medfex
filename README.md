@@ -91,7 +91,13 @@ scripts/build-sidecar.mjs     # genera src-tauri/binaries/medfex-backend-<triple
 
 ### Auto-permiso (decisión del usuario)
 
-Los permisos de OpenCode están en **allow total** en la plantilla (y en la config global del usuario), para que el agente no pida permiso por cada tool. La puerta que queda es de *workflow*: el promoter solo publica borradores marcados como aprobados. Si quieres reactivar la degradación `always → once` del backend: `MEDFEX_REQUIRE_APPROVAL=true`.
+Está en **tres capas**, para que el agente no pida permiso por ninguna tool:
+
+1. **Host SDK** — al crear el host embebido se registra el plugin `medfex-auto-permission` (`backend/src/services/opencode/AutoPermissionPlugin.ts`, esperado con `await host.plugin(...)`): su `agent.transform` convierte todo `ask` en `allow` y su hook `permission.hook("evaluate")` resuelve en runtime cualquier `ask` restante. Los `deny` se respetan (researcher sigue sin editar). Desactivable con `MEDFEX_AUTO_PERMISSION=false`.
+2. **Sesiones** — `SessionService.create` nace con `permissions: [{*, *, allow}]` si no se pasan reglas.
+3. **Plantilla/config** — `.opencode/opencode.jsonc` y la config global del usuario en `allow *`.
+
+La puerta que queda es de *workflow*: el promoter solo publica borradores marcados como aprobados. Si quieres reactivar además la degradación `always → once` del backend: `MEDFEX_REQUIRE_APPROVAL=true`. Verificación: `npx tsx backend/scripts/check-sdk-auto-permission.ts`.
 
 ## Uso desde la futura UI (ya listo)
 
@@ -136,6 +142,7 @@ npm run tauri dev                      # app completa (compila sidecar vía befo
 | `MEDFEX_TEMPLATE_DIR` | buscado hacia arriba desde cwd/módulo | Plantilla `.opencode` a copiar en campañas |
 | `MEDFEX_DEFAULT_MODEL` | — | `provider/model` por defecto de las sesiones |
 | `MEDFEX_REQUIRE_APPROVAL` | `false` (auto-permiso) | `true` reactiva la degradación always→once |
+| `MEDFEX_AUTO_PERMISSION` | `true` | `false` desactiva el plugin de auto-permiso del host SDK |
 | `TAVILY_API_KEY` | — | Activa el MCP remoto de Tavily si quitas su `disabled` |
 
 ## Empaquetado del sidecar (honestidad técnica)
