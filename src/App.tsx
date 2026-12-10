@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Menu, Plus } from "lucide-react"
 import Sidebar from "./components/Sidebar"
 import { useAppStore } from "./store"
@@ -21,6 +21,7 @@ export default function App() {
   const prefs = useAppStore((s) => s.prefs)
   const { t } = useI18n()
   const [navOpen, setNavOpen] = useState(false)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     applyPreferences(prefs)
     appLog.debug(`preferencias aplicadas lang=${prefs.lang} theme=${prefs.theme} accent=${prefs.accent} density=${prefs.density}`)
@@ -30,10 +31,10 @@ export default function App() {
   }, [view])
   return (
     <div className="app-shell">
-      <Sidebar mobileOpen={navOpen} onClose={() => setNavOpen(false)} />
+      <Sidebar mobileOpen={navOpen} onClose={() => setNavOpen(false)} menuButtonRef={menuButtonRef} />
       <main className="central">
         <div className="mobile-topbar">
-          <button className="btn btn-ghost btn-icon" onClick={() => { appLog.debug("abriendo navegación móvil"); setNavOpen(true) }} aria-label={t.openNavigation} aria-expanded={navOpen}>
+          <button ref={menuButtonRef} className="btn btn-ghost btn-icon" onClick={() => { appLog.debug("abriendo navegación móvil"); setNavOpen(true) }} aria-label={t.openNavigation} aria-expanded={navOpen}>
             <Menu size={18} />
           </button>
           <span className="mobile-topbar-title">Medfex</span>

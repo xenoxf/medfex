@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react"
 import { Bell, Compass, LayoutGrid, Megaphone, PanelLeftClose, PanelLeftOpen, Plug, Plus, Settings, Stethoscope, X } from "lucide-react"
 import { useI18n } from "../i18n"
 import { useAppStore, type View } from "../store"
@@ -44,7 +44,7 @@ function loadPrefs(): SidebarPrefs {
 
 const sidebarLog = createLogger("sidebar")
 
-export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => void }) {
+export default function Sidebar({ mobileOpen, onClose, menuButtonRef }: { mobileOpen: boolean; onClose: () => void; menuButtonRef?: RefObject<HTMLButtonElement | null> }) {
   const view = useAppStore((s) => s.view)
   const setView = useAppStore((s) => s.setView)
   const backendOk = useAppStore((s) => s.backendOk)
@@ -76,7 +76,7 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
   useEffect(() => {
     if (!mobileOpen) return
     closeRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeWithReturnFocus() }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [mobileOpen, onClose])
@@ -114,14 +114,19 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
     setPrefs((p) => ({ ...p, width: Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, p.width + delta)) }))
   }
 
-  const go = (v: View) => { setView(v); onClose() }
+  function closeWithReturnFocus() {
+    onClose()
+    menuButtonRef?.current?.focus()
+  }
+
+  const go = (v: View) => { setView(v); closeWithReturnFocus() }
   const isBoardArea = view.kind === "board" || view.kind === "campaign" || view.kind === "new"
   const is = (kind: View["kind"]) => view.kind === kind
   const effectiveWidth = prefs.collapsed ? 68 : prefs.width
 
   return (
     <>
-      {mobileOpen && <button className="nav-backdrop" aria-label={t.closeNavigation} onClick={onClose} />}
+      {mobileOpen && <button className="nav-backdrop" aria-label={t.closeNavigation} onClick={closeWithReturnFocus} />}
       <aside
         className={`sidebar${prefs.collapsed && !mobileOpen ? " sidebar-is-collapsed" : ""}${mobileOpen ? " sidebar-open" : ""}`}
         style={{ ["--sidebar-w" as string]: `${effectiveWidth}px` }}
@@ -149,7 +154,7 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
           <button
             ref={closeRef}
             className="btn btn-ghost btn-sm btn-icon sidebar-close"
-            onClick={onClose}
+            onClick={closeWithReturnFocus}
             aria-label={t.closeNavigation}
           >
             <X size={16} />

@@ -422,10 +422,11 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-vis
   .sidebar {
     position: fixed; top: 0; left: 0; bottom: 0; z-index: 50;
     width: min(300px, 86vw); max-width: 300px;
-    transform: translateX(-103%); transition: transform 180ms ease;
+    transform: translateX(-103%); visibility: hidden;
+    transition: transform 180ms ease, visibility 0s linear 180ms;
     box-shadow: var(--shadow-pop);
   }
-  .sidebar-open { transform: none; }
+  .sidebar-open { transform: none; visibility: visible; transition: transform 180ms ease; }
   .sidebar-resize, .sidebar-toggle { display: none; }
   .sidebar .sidebar-close { display: inline-flex; }
   .nav-backdrop {
