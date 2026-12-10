@@ -2,11 +2,11 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Medfex",
   "version": "0.1.0",
-  "identifier": "app.medfex.desktop",
+  "identifier": "medfex",
   "build": {
-    "beforeDevCommand": "npm run sidecar:build -- --mode=node-copy && npm run dev",
+    "beforeDevCommand": "pnpm run sidecar:build -- --mode=node-copy && pnpm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run backend:build && npm run sidecar:build && npm run build:frontend",
+    "beforeBuildCommand": "pnpm run backend:build && pnpm run sidecar:build && pnpm run build:frontend",
     "frontendDist": "../dist"
   },
   "app": {
