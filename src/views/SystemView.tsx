@@ -58,9 +58,9 @@ export default function SystemView() {
   return (
     <div className="central-scroll">
       <div className="board-title">Sistema</div>
-      <p className="board-sub">Salud del entorno, parte diario de la autonomía y lo que la app ha aprendido entre campañas.</p>
+      <p className="board-sub">Salud del entorno, notificaciones y biblioteca entre campañas.</p>
 
-      <div style={{ padding: "18px 28px 32px", maxWidth: 980, display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ padding: "18px var(--gutter) 32px", maxWidth: 980, display: "flex", flexDirection: "column", gap: 16 }}>
         
         <section className="card" style={{ padding: 18 }}>
           <div className="toolbar">
@@ -82,7 +82,7 @@ export default function SystemView() {
                     <strong style={{ fontSize: 13.5 }}>{c.label}</strong>
                     <div className="muted" style={{ fontSize: 12.5 }}>{c.detail}{c.fix && <span> · <span style={{ color: "var(--warn)" }}>{c.fix}</span></span>}</div>
                   </div>
-                  <span className={`chip ${c.status === "ok" ? "chip-ok" : c.status === "error" ? "chip-err" : "chip-warn"}`}>{c.status}</span>
+                  <span className="sr-only">Estado: {c.status}</span>
                 </div>
               ))}
             </div>
@@ -100,7 +100,7 @@ export default function SystemView() {
             <button className="btn btn-sm" onClick={() => void medfex.promotion.markAllNotificationsRead().then(() => void loadNotifs())}>Marcar leídas</button>
           </div>
           <div style={{ marginTop: 8, display: "flex", flexDirection: "column" }}>
-            {notifications.length === 0 && <p className="muted" style={{ margin: "8px 0 0" }}>Sin notificaciones. Aquí llegará el parte diario: publicaciones, bloqueos y tareas programadas ejecutadas.</p>}
+            {notifications.length === 0 && <p className="muted" style={{ margin: "8px 0 0" }}>Sin notificaciones.</p>}
             {notifications.slice(0, 20).map((n) => (
               <div key={n.id} className="row-item" style={{ borderBottom: "1px solid var(--border)", borderRadius: 0, opacity: n.read ? 0.65 : 1 }}>
                 <span className={`chip ${n.kind === "blocked" ? "chip-err" : n.kind === "published" ? "chip-ok" : "chip-info"}`}>{n.kind}</span>
@@ -129,7 +129,7 @@ export default function SystemView() {
             </p>
           )}
           <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
-            {copies.length === 0 && <p className="muted" style={{ margin: 0 }}>Sin copy ganadora guardada. Cuando un texto rinda, guárdalo aquí como base (no para copy-pegar).</p>}
+            {copies.length === 0 && <p className="muted" style={{ margin: 0 }}>Sin copy guardada todavía.</p>}
             {copies.map((w) => (
               <div key={w.id} className="card" style={{ padding: "10px 14px", background: "var(--surface-2)", boxShadow: "none" }}>
                 <span className="chip chip-accent">{w.channelID}</span> <strong>{w.title}</strong>
@@ -141,11 +141,11 @@ export default function SystemView() {
           <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
             <span className="micro">Guardar una ganadora</span>
             <div className="toolbar">
-              <input className="input" style={{ flex: 1 }} placeholder="Canal" value={copyForm.channelID} onChange={(e) => setCopyForm({ ...copyForm, channelID: e.target.value })} />
-              <input className="input" style={{ flex: 2 }} placeholder="Título que funcionó" value={copyForm.title} onChange={(e) => setCopyForm({ ...copyForm, title: e.target.value })} />
-              <input className="input" style={{ flex: 1 }} placeholder="Rendimiento (ej. top 3 PH)" value={copyForm.performance} onChange={(e) => setCopyForm({ ...copyForm, performance: e.target.value })} />
+              <input className="input" style={{ flex: 1 }} placeholder="Canal" aria-label="Canal" value={copyForm.channelID} onChange={(e) => setCopyForm({ ...copyForm, channelID: e.target.value })} />
+              <input className="input" style={{ flex: 2 }} placeholder="Título que funcionó" aria-label="Título que funcionó" value={copyForm.title} onChange={(e) => setCopyForm({ ...copyForm, title: e.target.value })} />
+              <input className="input" style={{ flex: 1 }} placeholder="Rendimiento (ej. top 3 PH)" aria-label="Rendimiento" value={copyForm.performance} onChange={(e) => setCopyForm({ ...copyForm, performance: e.target.value })} />
             </div>
-            <textarea className="textarea" rows={3} placeholder="Cuerpo que funcionó…" value={copyForm.body} onChange={(e) => setCopyForm({ ...copyForm, body: e.target.value })} />
+            <textarea className="textarea" rows={3} placeholder="Cuerpo que funcionó…" aria-label="Cuerpo que funcionó" value={copyForm.body} onChange={(e) => setCopyForm({ ...copyForm, body: e.target.value })} />
             <div>
               <button className="btn btn-primary btn-sm" disabled={!copyForm.title.trim() || !copyForm.body.trim() || !copyForm.channelID.trim()}
                 onClick={() => void medfex.promotion.saveCopyWinner(copyForm).then(() => { setCopyForm({ channelID: "", title: "", body: "", performance: "" }); void loadLibrary() })}>

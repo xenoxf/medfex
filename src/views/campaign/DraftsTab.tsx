@@ -7,6 +7,9 @@ import type { Campaign, Draft } from "../../types/promotion"
 const STATUS_CLS: Record<string, string> = {
   draft: "chip-neutral", pending_approval: "chip-warn", approved: "chip-accent", published: "chip-ok", rejected: "chip-err",
 }
+const STATUS_LABEL: Record<string, string> = {
+  draft: "Borrador", pending_approval: "Pendiente", approved: "Aprobada", published: "Publicada", rejected: "Rechazada",
+}
 
 const draftsLog = createLogger("drafts")
 
@@ -38,7 +41,7 @@ export default function DraftsTab({ campaign }: { campaign: Campaign }) {
     <div className="pad" style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 900 }}>
       <div>
         <h2 className="section-title">Borradores por canal</h2>
-        <p className="muted" style={{ margin: 0 }}>En modo autónomo el agente publica solo; aquí puedes revisar, editar, crear variantes A/B o forzar una publicación.</p>
+        <p className="muted" style={{ margin: 0 }}>Revisa y edita los textos del agente, o publícalos al momento.</p>
       </div>
       {error && <div className="card" style={{ padding: "10px 14px", borderColor: "var(--err)", background: "var(--err-soft)", color: "var(--err)" }}>{error}</div>}
 
@@ -48,7 +51,7 @@ export default function DraftsTab({ campaign }: { campaign: Campaign }) {
         <article key={d.id} className="card" style={{ padding: 16 }}>
           <div className="toolbar">
             <span className="chip chip-accent">{d.channelID}</span>
-            <span className={`chip ${STATUS_CLS[d.status] ?? "chip-neutral"}`}>{d.status}</span>
+            <span className={`chip ${STATUS_CLS[d.status] ?? "chip-neutral"}`}>{STATUS_LABEL[d.status] ?? d.status}</span>
             {d.publishedUrl && <a href={d.publishedUrl} target="_blank" rel="noreferrer" className="mono">{d.publishedUrl}</a>}
             <span className="spacer" />
             <button className="btn btn-sm" onClick={() => { setEditing(d.id); setEditBody(d.body) }}>Editar</button>
@@ -60,7 +63,7 @@ export default function DraftsTab({ campaign }: { campaign: Campaign }) {
           <h3 style={{ margin: "10px 0 6px", fontSize: 15 }}>{d.title}</h3>
           {editing === d.id ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <textarea className="textarea" rows={7} value={editBody} onChange={(e) => setEditBody(e.target.value)} />
+              <textarea className="textarea" rows={7} value={editBody} onChange={(e) => setEditBody(e.target.value)} aria-label="Cuerpo del borrador" />
               <div className="toolbar">
                 <button className="btn btn-sm btn-primary" onClick={() => void act(async () => { await medfex.promotion.updateDraft(campaign.id, d.id, { body: editBody }); setEditing(null) })}>
                   <Save size={13} /> Guardar
@@ -84,9 +87,9 @@ export default function DraftsTab({ campaign }: { campaign: Campaign }) {
           )}
           {variantFor === d.id && (
             <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-              <input className="input" placeholder="Etiqueta (ej. B)" value={variant.label} onChange={(e) => setVariant({ ...variant, label: e.target.value })} />
-              <input className="input" placeholder="Título alternativo" value={variant.title} onChange={(e) => setVariant({ ...variant, title: e.target.value })} />
-              <textarea className="textarea" rows={4} placeholder="Cuerpo alternativo" value={variant.body} onChange={(e) => setVariant({ ...variant, body: e.target.value })} />
+              <input className="input" placeholder="Etiqueta (ej. B)" aria-label="Etiqueta de la variante" value={variant.label} onChange={(e) => setVariant({ ...variant, label: e.target.value })} />
+              <input className="input" placeholder="Título alternativo" aria-label="Título alternativo" value={variant.title} onChange={(e) => setVariant({ ...variant, title: e.target.value })} />
+              <textarea className="textarea" rows={4} placeholder="Cuerpo alternativo" aria-label="Cuerpo alternativo" value={variant.body} onChange={(e) => setVariant({ ...variant, body: e.target.value })} />
               <div><button className="btn btn-sm btn-primary" onClick={() => void act(async () => { await medfex.promotion.addDraftVariant(campaign.id, d.id, variant); setVariantFor(null) })}><Plus size={13} /> Añadir variante</button></div>
             </div>
           )}
@@ -96,9 +99,9 @@ export default function DraftsTab({ campaign }: { campaign: Campaign }) {
       <article className="card" style={{ padding: 16 }}>
         <h3 className="section-title" style={{ marginBottom: 10 }}>Nuevo borrador manual</h3>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <input className="input" placeholder="Canal (ej. dev.to)" value={newDraft.channelID} onChange={(e) => setNewDraft({ ...newDraft, channelID: e.target.value })} />
-          <input className="input" placeholder="Título" value={newDraft.title} onChange={(e) => setNewDraft({ ...newDraft, title: e.target.value })} />
-          <textarea className="textarea" rows={4} placeholder="Cuerpo del post…" value={newDraft.body} onChange={(e) => setNewDraft({ ...newDraft, body: e.target.value })} />
+          <input className="input" placeholder="Canal (ej. dev.to)" aria-label="Canal del borrador" value={newDraft.channelID} onChange={(e) => setNewDraft({ ...newDraft, channelID: e.target.value })} />
+          <input className="input" placeholder="Título" aria-label="Título del borrador" value={newDraft.title} onChange={(e) => setNewDraft({ ...newDraft, title: e.target.value })} />
+          <textarea className="textarea" rows={4} placeholder="Cuerpo del post…" aria-label="Cuerpo del borrador" value={newDraft.body} onChange={(e) => setNewDraft({ ...newDraft, body: e.target.value })} />
           <div>
             <button className="btn btn-primary" disabled={!newDraft.title.trim() || !newDraft.body.trim()} onClick={() => void act(async () => { await medfex.promotion.createDraft(campaign.id, newDraft); setNewDraft({ ...newDraft, title: "", body: "" }) })}>
               <Plus size={14} /> Crear borrador

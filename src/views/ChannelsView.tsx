@@ -5,7 +5,9 @@ import { createLogger, errorMessage } from "../services/logger"
 import type { PromotionChannel } from "../types/promotion"
 
 const KINDS = ["all", "launch", "community", "directory", "social", "marketplace"] as const
+const KIND_LABEL: Record<string, string> = { all: "Todos", launch: "Lanzamiento", community: "Comunidad", directory: "Directorio", social: "Social", marketplace: "Marketplace" }
 const RISK_CLS: Record<string, string> = { low: "chip-ok", medium: "chip-warn", high: "chip-err" }
+const RISK_LABEL: Record<string, string> = { low: "Riesgo bajo", medium: "Riesgo medio", high: "Riesgo alto" }
 const AUTO_LABEL: Record<string, string> = { api: "API/MCP", browser: "Navegador", computer_use: "Computer Use", manual: "Manual" }
 
 const channelsLog = createLogger("channels")
@@ -65,17 +67,16 @@ export default function ChannelsView() {
   return (
     <div className="central-scroll">
       <div className="board-title">Canales de promoción</div>
-      <p className="board-sub">Launch pads, comunidades y directorios donde el agente puede publicar tu producto — con su riesgo anti-spam y vía de publicación.</p>
 
       <div className="board-head" style={{ flexWrap: "wrap" }}>
         <div style={{ position: "relative", flex: "1 1 280px", maxWidth: 460 }}>
           <Search size={15} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--text-3)" }} />
-          <input className="input" style={{ paddingLeft: 32 }} placeholder="Buscar por nombre, audiencia o keyword…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="input" style={{ paddingLeft: 32 }} placeholder="Buscar por nombre, audiencia o keyword…" aria-label="Buscar canales" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
-        <div className="toolbar">
+        <div className="toolbar" role="group" aria-label="Filtrar por tipo de canal">
           {KINDS.map((k) => (
-            <button key={k} className={`chip ${kind === k ? "chip-accent" : "chip-neutral"}`} style={{ height: 28, border: 0, cursor: "pointer" }} onClick={() => setKind(k)}>
-              {k === "all" ? "Todos" : k}
+            <button key={k} className={`btn btn-sm${kind === k ? " btn-primary" : ""}`} aria-pressed={kind === k} onClick={() => setKind(k)}>
+              {KIND_LABEL[k]}
             </button>
           ))}
         </div>
@@ -85,7 +86,7 @@ export default function ChannelsView() {
         </button>
       </div>
 
-      <div style={{ padding: "16px 28px 32px" }}>
+      <div style={{ padding: "16px var(--gutter) 32px" }}>
         {error && <div className="empty-note" style={{ marginBottom: 16 }}>{error}</div>}
         {loading ? (
           <div className="muted"><Loader2 size={15} className="spin" /> Cargando catálogo…</div>
@@ -102,20 +103,16 @@ export default function ChannelsView() {
                     {recommendedIds.has(c.id) && <span className="chip chip-accent"><Sparkles size={11} /> Recomendado</span>}
                     <span className="spacer" />
                     {h && <span className={`status-dot${h.ok ? " ok" : " bad"}`} title={h.ok ? "URL/reglas OK" : "Sin respuesta"} />}
-                    <span className={`chip ${RISK_CLS[c.riskLevel]}`}>{c.riskLevel}</span>
+                    <span className={`chip ${RISK_CLS[c.riskLevel]}`}>{RISK_LABEL[c.riskLevel] ?? c.riskLevel}</span>
                   </div>
-                  <div className="toolbar" style={{ gap: 6 }}>
-                    <span className="chip chip-neutral">{c.kind}</span>
-                    <span className="chip chip-info">{AUTO_LABEL[c.automation] ?? c.automation}</span>
-                    <span className="chip chip-neutral">{c.needsAccount ? "Requiere cuenta" : "Sin cuenta previa"}</span>
+                  <div className="muted" style={{ fontSize: 12.5 }}>
+                    {KIND_LABEL[c.kind] ?? c.kind} · {AUTO_LABEL[c.automation] ?? c.automation} · {c.needsAccount ? "Requiere cuenta" : "Sin cuenta previa"}{" "}
                     <a href={c.url} target="_blank" rel="noreferrer" className="mono" style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
                       {c.url.replace(/^https?:\/\//, "")} <ExternalLink size={11} />
                     </a>
                   </div>
                   <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{c.notes}</p>
-                  <div className="toolbar" style={{ gap: 5 }}>
-                    {c.bestFor.map((b) => <span key={b} className="chip chip-neutral">{b}</span>)}
-                  </div>
+                  <div className="muted" style={{ fontSize: 12.5 }}>{c.bestFor.join(" · ")}</div>
                   {c.rulesUrl && (
                     <a href={c.rulesUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12.5 }}>Reglas del sitio <ExternalLink size={11} style={{ verticalAlign: -1 }} /></a>
                   )}

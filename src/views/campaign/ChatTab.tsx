@@ -159,9 +159,9 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
       {permissions.length > 0 && (
-        <div style={{ padding: "10px 28px 0" }}>
+        <div style={{ padding: "10px var(--gutter) 0" }}>
           {permissions.map((p) => (
-            <div key={p.id} className="card" style={{ padding: "10px 14px", marginBottom: 8, borderColor: "var(--warn)", background: "var(--warn-soft)", display: "flex", gap: 10, alignItems: "center" }}>
+            <div key={p.id} className="card" style={{ padding: "10px 14px", marginBottom: 8, borderColor: "var(--warn)", background: "var(--warn-soft)", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <div style={{ flex: 1 }}>
                 <strong>El agente pide permiso:</strong> <span className="mono">{p.action}</span> · {(p.resources ?? []).join(", ")}
                 {p.message && <div className="muted">{p.message}</div>}
@@ -198,27 +198,27 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
             <div className="activity-group"><Loader2 size={13} className="spin" /> El agente está trabajando…</div>
           )}
           {messages.length === 0 && !streaming && (
-            <div className="empty-note">El promoter está arrancando su primera tanda (investigación, assets, cuentas y publicación). Lo que haga aparecerá aquí en vivo.</div>
+            <div className="empty-note">El agente está arrancando. Su actividad aparecerá aquí.</div>
           )}
         </div>
       </div>
 
-      {error && <div style={{ padding: "0 28px" }}><div className="card" style={{ padding: "10px 14px", borderColor: "var(--err)", background: "var(--err-soft)", color: "var(--err)" }}>{error}</div></div>}
+      {error && <div style={{ padding: "0 var(--gutter)" }}><div className="card" style={{ padding: "10px 14px", borderColor: "var(--err)", background: "var(--err-soft)", color: "var(--err)" }}>{error}</div></div>}
 
       <div className="composer-wrap">
         <div className="composer">
           <textarea
             rows={2}
             placeholder="Escribe al promoter… (Enter para enviar, Shift+Enter para salto)"
+            aria-label="Mensaje para el promoter"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send() } }}
           />
           <div className="composer-row">
-            <button className={`btn btn-icon${listening ? " mic-on" : ""}`} onClick={toggleMic} disabled={!sttSupported} title={sttSupported ? "Dictar por voz" : "STT no disponible en este webview"}>
+            <button className={`btn btn-icon${listening ? " mic-on" : ""}`} onClick={toggleMic} disabled={!sttSupported} aria-label={listening ? "Parar dictado por voz" : "Dictar por voz"} title={sttSupported ? "Dictar por voz" : "STT no disponible en este webview"}>
               {listening ? <MicOff size={15} /> : <Mic size={15} />}
             </button>
-            <span className="muted" style={{ fontSize: 12 }}>{listening ? "Escuchando…" : "El agente actúa en autonomía; esto es para dirigirlo."}</span>
             <span className="spacer" />
             {busy && (
               <button className="btn btn-sm" onClick={() => void stop()}><Square size={13} /> Parar</button>

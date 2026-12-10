@@ -67,12 +67,11 @@ export default function OverviewTab({ campaign }: { campaign: Campaign }) {
           <hr className="divider" style={{ margin: "12px 0" }} />
           <div className="micro" style={{ marginBottom: 6 }}>Canales</div>
           <div className="toolbar">{campaign.channelIDs.map((c) => <span key={c} className="chip chip-neutral">{c}</span>)}</div>
-          <div className="muted mono" style={{ marginTop: 10, wordBreak: "break-all" }}>{campaign.workspaceDir}</div>
         </section>
 
         <section className="card" style={{ padding: 16 }}>
           <div className="micro" style={{ marginBottom: 8 }}>Landing en plataforma completa</div>
-          <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>Se genera en <span className="mono">landing/</span> y se despliega en Netlify, Vercel o Wix (Computer Use → MCP → sesión con botón Conectar).</p>
+          <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>Despliega la landing generada en tu plataforma.</p>
           <div className="toolbar">
             {(["netlify", "vercel", "wix"] as HostingPlatformId[]).map((p) => (
               <button key={p} className="btn btn-sm" disabled={deploying !== null} onClick={() => void deploy(p)}>
@@ -105,7 +104,7 @@ export default function OverviewTab({ campaign }: { campaign: Campaign }) {
                 {budget.overBudget && <span className="chip chip-err">Sobre el tope</span>}
               </div>
               <div className="toolbar" style={{ marginTop: 10 }}>
-                <input className="input" style={{ width: 110 }} placeholder="Tope $" inputMode="decimal" value={capInput} onChange={(e) => setCapInput(e.target.value)} />
+                <input className="input" style={{ width: 110 }} placeholder="Tope $" aria-label="Tope de presupuesto en dólares" inputMode="decimal" value={capInput} onChange={(e) => setCapInput(e.target.value)} />
                 <button className="btn btn-sm" onClick={() => { const v = Number(capInput); if (Number.isFinite(v) && v >= 0) void medfex.promotion.setBudgetCap(campaign.id, v).then(setBudget) }}>Fijar tope</button>
               </div>
             </>
@@ -116,7 +115,7 @@ export default function OverviewTab({ campaign }: { campaign: Campaign }) {
       <section className="card" style={{ padding: 16 }}>
         <div className="micro" style={{ marginBottom: 8 }}>Cuentas del producto creadas por el agente</div>
         {accounts.length === 0 ? (
-          <p className="muted" style={{ margin: 0 }}>Ninguna todavía. Cuando el agente cree una, aparecerá aquí (la contraseña nunca se muestra: vive cifrada en la bóveda local).</p>
+          <p className="muted" style={{ margin: 0 }}>El agente aún no ha creado cuentas para esta campaña.</p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column" }}>
             {accounts.map((a, i) => (

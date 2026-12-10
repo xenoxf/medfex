@@ -5,6 +5,8 @@ import { createLogger, errorMessage } from "../services/logger"
 import type { ConnectorPlatform, HostingPlatformId } from "../types/promotion"
 
 const connectorsLog = createLogger("connectors")
+const PATH_LABEL: Record<string, string> = { computer_use: "Computer Use", mcp: "MCP", user_session: "Sesión iniciada" }
+const AUTH_LABEL: Record<string, string> = { oauth: "OAuth" }
 
 export default function ConnectorsView() {
   const [platforms, setPlatforms] = useState<ConnectorPlatform[]>([])
@@ -56,9 +58,9 @@ export default function ConnectorsView() {
   return (
     <div className="central-scroll">
       <div className="board-title">Conectores</div>
-      <p className="board-sub">Plataformas completas con MCP oficial. Conecta una vez con tu cuenta (estilo ChatGPT) y el agente opera ahí dentro; si tu modelo domina Computer Use, esa vía va primero igualmente.</p>
+      <p className="board-sub">Netlify, Vercel y Wix, conectados con tu cuenta.</p>
 
-      <div style={{ padding: "18px 28px 32px", maxWidth: 980, display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ padding: "18px var(--gutter) 32px", maxWidth: 980, display: "flex", flexDirection: "column", gap: 16 }}>
         {error && <div className="empty-note">{error}</div>}
         {notice && <div className="card" style={{ padding: "12px 16px", background: "var(--accent-soft)", borderColor: "var(--border-strong)", fontSize: 13 }}>{notice}</div>}
 
@@ -66,7 +68,6 @@ export default function ConnectorsView() {
           <div className="toolbar">
             <MonitorSmartphone size={16} style={{ color: "var(--accent)" }} />
             <strong>Orden de vías</strong>
-            <span className="muted">Si Computer Use le va bien a tu modelo, va primero; si no, manda el MCP conectado.</span>
             <span className="spacer" />
             <label className="toolbar" style={{ gap: 7, fontSize: 13, cursor: "pointer" }}>
               <input type="checkbox" checked={reliable} onChange={(e) => void toggleReliable(e.target.checked)} style={{ accentColor: "var(--accent)", width: 15, height: 15 }} />
@@ -79,7 +80,7 @@ export default function ConnectorsView() {
               {(paths[p.id] ?? []).map((path, i) => (
                 <span key={path} className="toolbar" style={{ gap: 6 }}>
                   {i > 0 && <ArrowRight size={12} style={{ color: "var(--text-3)" }} />}
-                  <span className={`chip ${i === 0 ? "chip-accent" : "chip-neutral"}`}>{path}</span>
+                  <span className={`chip ${i === 0 ? "chip-accent" : "chip-neutral"}`}>{PATH_LABEL[path] ?? path}</span>
                 </span>
               ))}
             </div>
@@ -91,7 +92,7 @@ export default function ConnectorsView() {
             <article key={p.id} className="card" style={{ padding: 18, display: "flex", flexDirection: "column", gap: 10 }}>
               <div className="toolbar">
                 <strong style={{ fontSize: 16 }}>{p.name}</strong>
-                <span className="chip chip-info">{p.authType}</span>
+                <span className="chip chip-info">{AUTH_LABEL[p.authType] ?? p.authType}</span>
                 <span className="spacer" />
                 <Plug size={15} style={{ color: "var(--text-3)" }} />
               </div>

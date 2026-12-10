@@ -30,7 +30,7 @@ export function AssetsTab({ campaign }: { campaign: Campaign }) {
     <div className="pad" style={{ maxWidth: 900, display: "flex", flexDirection: "column", gap: 14 }}>
       <div>
         <h2 className="section-title">Assets por canal</h2>
-        <p className="muted" style={{ margin: 0 }}>El agente crea lo que falta (imagen/video si su modelo lo permite, o capturas reales). Disponibles: {plan.available.length || "ninguno"} · Faltan: {plan.missing}</p>
+        <p className="muted" style={{ margin: 0 }}>Disponibles: {plan.available.length || "ninguno"} · Faltan: {plan.missing}</p>
       </div>
       {plan.available.length > 0 && (
         <div className="toolbar">{plan.available.map((f) => <span key={f} className="chip chip-neutral mono">{f}</span>)}</div>
@@ -54,6 +54,8 @@ export function AssetsTab({ campaign }: { campaign: Campaign }) {
 }
 
 const REPLY_CLS: Record<string, string> = { new: "chip-info", suggested: "chip-accent", sent: "chip-ok", ignored: "chip-neutral" }
+const REPLY_LABEL: Record<string, string> = { new: "Nuevo", suggested: "Sugerida", sent: "Enviada", ignored: "Ignorada" }
+const JOB_LABEL: Record<string, string> = { pending: "Pendiente", done: "Hecha", failed: "Falló", cancelled: "Cancelada" }
 
 export function InboxTab({ campaign }: { campaign: Campaign }) {
   const [replies, setReplies] = useState<CampaignReply[]>([])
@@ -80,16 +82,16 @@ export function InboxTab({ campaign }: { campaign: Campaign }) {
     <div className="pad" style={{ maxWidth: 900, display: "flex", flexDirection: "column", gap: 14 }}>
       <div>
         <h2 className="section-title">Bandeja de respuestas</h2>
-        <p className="muted" style={{ margin: 0 }}>Comentarios de todos los canales en un solo sitio, con respuesta sugerida lista para enviar.</p>
+        <p className="muted" style={{ margin: 0 }}>Comentarios de todos los canales, con respuesta sugerida.</p>
       </div>
 
-      {replies.length === 0 && <div className="empty-note">Sin comentarios registrados todavía. El agente añadirá aquí lo que vea tras publicar.</div>}
+      {replies.length === 0 && <div className="empty-note">Sin comentarios todavía.</div>}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {replies.map((r) => (
           <article key={r.id} className="card" style={{ padding: 14 }}>
             <div className="toolbar">
               <span className="chip chip-accent">{r.channelID}</span>
-              <span className={`chip ${REPLY_CLS[r.status] ?? "chip-neutral"}`}>{r.status}</span>
+              <span className={`chip ${REPLY_CLS[r.status] ?? "chip-neutral"}`}>{REPLY_LABEL[r.status] ?? r.status}</span>
               {r.author && <strong style={{ fontSize: 13 }}>{r.author}</strong>}
               {r.url && <a href={r.url} target="_blank" rel="noreferrer" className="mono">ver</a>}
               <span className="spacer" />
@@ -112,10 +114,10 @@ export function InboxTab({ campaign }: { campaign: Campaign }) {
         <h3 className="section-title" style={{ marginBottom: 10 }}>Registrar un comentario a mano</h3>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="toolbar">
-            <input className="input" style={{ flex: 1 }} placeholder="Canal (ej. product-hunt)" value={form.channelID} onChange={(e) => setForm({ ...form, channelID: e.target.value })} />
-            <input className="input" style={{ flex: 1 }} placeholder="Autor (opcional)" value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} />
+            <input className="input" style={{ flex: 1 }} placeholder="Canal (ej. product-hunt)" aria-label="Canal del comentario" value={form.channelID} onChange={(e) => setForm({ ...form, channelID: e.target.value })} />
+            <input className="input" style={{ flex: 1 }} placeholder="Autor (opcional)" aria-label="Autor del comentario" value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} />
           </div>
-          <textarea className="textarea" rows={3} placeholder="Texto del comentario…" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />
+          <textarea className="textarea" rows={3} placeholder="Texto del comentario…" aria-label="Texto del comentario" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />
           <div>
             <button className="btn btn-primary" disabled={!form.text.trim() || !form.channelID.trim()} onClick={() => void medfex.promotion.addReply(campaign.id, form).then(() => { setForm({ ...form, text: "", author: "" }); void load() })}>
               <Inbox size={14} /> Añadir a la bandeja
@@ -146,13 +148,13 @@ export function CalendarTab({ campaign }: { campaign: Campaign }) {
     <div className="pad" style={{ maxWidth: 900, display: "flex", flexDirection: "column", gap: 14 }}>
       <div>
         <h2 className="section-title">Calendario de la campaña</h2>
-        <p className="muted" style={{ margin: 0 }}>Reservas de cola, revisión semanal y reposts programados. Al vencer su fecha, el agente actúa solo.</p>
+        <p className="muted" style={{ margin: 0 }}>Colas, revisión semanal y reposts programados.</p>
       </div>
 
       <div className="toolbar card" style={{ padding: 14 }}>
         <CalendarClock size={16} style={{ color: "var(--accent)" }} />
-        <input className="input" style={{ width: 200 }} placeholder="Canal con cola (ej. tinylaunch)" value={queue.channelID} onChange={(e) => setQueue({ ...queue, channelID: e.target.value })} />
-        <input className="input" style={{ width: 90 }} placeholder="En días" inputMode="numeric" value={queue.inDays} onChange={(e) => setQueue({ ...queue, inDays: e.target.value })} />
+        <input className="input" style={{ width: 200, maxWidth: "100%" }} placeholder="Canal con cola (ej. tinylaunch)" aria-label="Canal con cola" value={queue.channelID} onChange={(e) => setQueue({ ...queue, channelID: e.target.value })} />
+        <input className="input" style={{ width: 90 }} placeholder="En días" aria-label="Días hasta la cola" inputMode="numeric" value={queue.inDays} onChange={(e) => setQueue({ ...queue, inDays: e.target.value })} />
         <button className="btn btn-sm btn-primary" disabled={!queue.channelID.trim()} onClick={() => void medfex.promotion.bookQueue(campaign.id, queue.channelID.trim(), Number(queue.inDays) || 0).then(() => void load())}>
           Reservar cola
         </button>
@@ -162,7 +164,7 @@ export function CalendarTab({ campaign }: { campaign: Campaign }) {
         </button>
       </div>
 
-      {jobs.length === 0 && <div className="empty-note">Sin tareas programadas. Reserva las colas gratuitas hoy: llegan en semanas sin que nadie tenga que acordarse.</div>}
+      {jobs.length === 0 && <div className="empty-note">Sin tareas programadas.</div>}
       <div style={{ display: "flex", flexDirection: "column" }}>
         {jobs.map((j) => (
           <div key={j.id} className="row-item" style={{ borderBottom: "1px solid var(--border)", borderRadius: 0 }}>
@@ -170,9 +172,9 @@ export function CalendarTab({ campaign }: { campaign: Campaign }) {
             <span className="chip chip-neutral">{j.kind}</span>
             {j.channelID && <span className="chip chip-accent">{j.channelID}</span>}
             <span style={{ flex: 1 }}>{fmt(j.runAt)}{j.recurDays ? <span className="muted"> · cada {j.recurDays} días</span> : null}{j.text ? <span className="muted"> · {j.text}</span> : null}</span>
-            <span className={`chip ${j.status === "done" ? "chip-ok" : j.status === "failed" ? "chip-err" : j.status === "cancelled" ? "chip-neutral" : "chip-info"}`}>{j.status}</span>
+            <span className={`chip ${j.status === "done" ? "chip-ok" : j.status === "failed" ? "chip-err" : j.status === "cancelled" ? "chip-neutral" : "chip-info"}`}>{JOB_LABEL[j.status] ?? j.status}</span>
             {j.status === "pending" && (
-              <button className="btn btn-ghost btn-sm btn-icon" title="Cancelar" onClick={() => void medfex.promotion.cancelSchedule(j.id).then(() => void load())}>
+              <button className="btn btn-ghost btn-sm btn-icon" title="Cancelar" aria-label="Cancelar tarea" onClick={() => void medfex.promotion.cancelSchedule(j.id).then(() => void load())}>
                 <Trash2 size={14} />
               </button>
             )}

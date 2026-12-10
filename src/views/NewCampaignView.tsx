@@ -160,7 +160,7 @@ export default function NewCampaignView() {
 
   return (
     <div className="central-scroll">
-      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "20px 28px 36px" }}>
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "20px var(--gutter) 36px" }}>
         <div className="toolbar" style={{ marginBottom: 6 }}>
           <button className="btn btn-ghost btn-sm" onClick={() => setView({ kind: "board" })}>
             <ArrowLeft size={14} /> Campañas
@@ -168,7 +168,7 @@ export default function NewCampaignView() {
         </div>
         <h1 style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em", margin: "2px 0 4px" }}>Nueva campaña</h1>
         <p className="muted" style={{ marginTop: 0, maxWidth: 640 }}>
-          Di lo que quieres promocionar y dale material al agente en módulos. Sin campos obligatorios: si lo pones todo en un módulo, la app lo entiende igual.
+          Describe tu app y añade el material que tengas; el agente lo interpreta.
         </p>
 
         <section className="card" style={{ padding: 14, marginTop: 16 }}>
@@ -195,7 +195,7 @@ export default function NewCampaignView() {
             <span className="spacer" />
             <label className="toolbar" style={{ gap: 7, fontSize: 13, cursor: "pointer" }}>
               <input type="checkbox" checked={autonomous} onChange={(e) => setAutonomous(e.target.checked)} style={{ accentColor: "var(--accent)", width: 16, height: 16 }} />
-              Campaña autónoma <span className="muted">(recomendado: sin aprobación por borrador)</span>
+              Campaña autónoma
             </label>
           </div>
         </section>
@@ -226,15 +226,18 @@ export default function NewCampaignView() {
                     onChange={(e) => updateModule(mod.id, { title: e.target.value })}
                     aria-label="Título del módulo"
                   />
-                  <button className="btn btn-ghost btn-sm btn-icon" onClick={() => removeModule(mod.id)} title="Quitar módulo" disabled={modules.length === 1}>
-                    <X size={14} />
-                  </button>
+                  {modules.length > 1 && (
+                    <button className="btn btn-ghost btn-sm btn-icon" onClick={() => removeModule(mod.id)} title="Quitar módulo" aria-label={`Quitar módulo ${mod.title}`}>
+                      <X size={14} />
+                    </button>
+                  )}
                 </header>
                 <div className="module-body">
                   <textarea
                     className="textarea"
                     rows={4}
                     placeholder={hintFor(mod.title)}
+                    aria-label={`Contenido de ${mod.title}`}
                     value={mod.text}
                     onChange={(e) => updateModule(mod.id, { text: e.target.value })}
                   />
@@ -246,7 +249,7 @@ export default function NewCampaignView() {
                             ? <img src={f.previewUrl} alt="" style={{ width: 26, height: 26, objectFit: "cover", borderRadius: 5 }} />
                             : <FileText size={13} style={{ color: "var(--text-2)" }} />}
                           <span style={{ maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</span>
-                          <button onClick={() => updateModule(mod.id, { files: mod.files.filter((_, j) => j !== i) })} title="Quitar">
+                          <button onClick={() => updateModule(mod.id, { files: mod.files.filter((_, j) => j !== i) })} title="Quitar" aria-label={`Quitar ${f.name}`}>
                             <X size={12} />
                           </button>
                         </span>
@@ -266,8 +269,9 @@ export default function NewCampaignView() {
         </div>
 
         <div style={{ marginTop: 18 }}>
-          <label className="field-label">Canales concretos (opcional)</label>
+          <label className="field-label" htmlFor="channels">Canales concretos (opcional)</label>
           <input
+            id="channels"
             className="input"
             placeholder="Vacío = el agente elige. Ej.: product-hunt, devhunt, hacker-news"
             value={channelsText}
