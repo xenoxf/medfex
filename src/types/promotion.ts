@@ -14,9 +14,12 @@ export interface AppResource {
 
 export interface PromotionInput {
   prompt: string
+  /** Default true en el backend: la instrucción inicial autoriza la campaña completa. */
+  autonomous?: boolean
   appName?: string
   appUrl?: string
   githubRepo?: string
+  contactEmail?: string
   tagline?: string
   audienceHint?: string
   locale?: string
