@@ -11,6 +11,7 @@ import { WorkspaceService } from "./services/promotion/WorkspaceService.js"
 import { CampaignStore } from "./services/promotion/CampaignStore.js"
 import { ChannelCatalogService } from "./services/promotion/ChannelCatalogService.js"
 import { DraftService } from "./services/promotion/DraftService.js"
+import { AccountService } from "./services/promotion/AccountService.js"
 import { AuditService } from "./services/promotion/AuditService.js"
 import { ApprovalGateService } from "./services/promotion/ApprovalGateService.js"
 import { PromotionService } from "./services/promotion/PromotionService.js"
@@ -49,6 +50,7 @@ export class AppContainer {
   readonly workspaces: WorkspaceService
   readonly campaignsStore: CampaignStore
   readonly drafts: DraftService
+  readonly accounts: AccountService
   readonly audit: AuditService
   readonly approvals: ApprovalGateService
   readonly promotion: PromotionService
@@ -80,6 +82,7 @@ export class AppContainer {
     this.workspaces = new WorkspaceService(this.config.campaignsDir)
     this.campaignsStore = new CampaignStore(this.config.campaignsDir)
     this.drafts = new DraftService(this.campaignsStore)
+    this.accounts = new AccountService(this.campaignsStore)
     this.audit = new AuditService(this.config.dataDir)
     this.approvals = new ApprovalGateService(this.permissions, this.audit, this.config.requireApprovalBeforePublish)
     this.promotion = new PromotionService({

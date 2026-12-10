@@ -92,6 +92,7 @@ export class WorkspaceService {
       input.appName ? `- Nombre: ${input.appName}` : "",
       input.appUrl ? `- Web: ${input.appUrl}` : "",
       input.githubRepo ? `- GitHub: ${input.githubRepo}` : "",
+      input.contactEmail ? `- Email de contacto del producto: ${input.contactEmail}` : "",
       input.tagline ? `- Tagline: ${input.tagline}` : "",
       input.audienceHint ? `- Público/tono: ${input.audienceHint}` : "",
       input.locale ? `- Idioma: ${input.locale}` : "",
@@ -100,11 +101,18 @@ export class WorkspaceService {
       "## Recursos aportados",
       ...(resourceLines.length ? resourceLines : ["- (ninguno; investiga la web/repo con las herramientas disponibles)"]),
       "",
+      "## Autorización (campaña autónoma)",
+      input.autonomous !== false
+        ? "La instrucción inicial de la persona autoriza la campaña COMPLETA sin aprobación por borrador: investiga, crea assets (imágenes/video si tus herramientas lo permiten) y las cuentas del producto que hagan falta, publica y verifica. Registra cada cuenta creada en `.accounts.json` (channelID, username, email, profileUrl, password) o vía la API de la campaña."
+        : "Esta campaña NO es autónoma: redacta borradores y espera la aprobación de la persona antes de publicar.",
+      "",
       "## Cómo trabajar (obligatorio)",
       "1. Carga la skill `app-promoter` y sigue su workflow completo.",
-      "2. Escribe los borradores en `drafts/<channel-id>.md` (título + cuerpo + CTAs) — NUNCA publiques sin aprobación.",
-      "3. Registra cada borrador en el backend (DraftService vía API) o avisa a la persona con el resumen final.",
-      "4. Al terminar, deja un resumen en `RESUMEN.md`: canales investigados, borradores listos y qué falta aprobar.",
+      "2. Escribe los borradores en `drafts/<channel-id>.md` (título + cuerpo + CTAs + assets usados).",
+      input.autonomous !== false
+        ? "3. Publica directamente (navegador/MCPs primero, Computer Use si no llega) y verifica cada alta."
+        : "3. Publica solo los borradores que la persona apruebe.",
+      "4. Al terminar, deja un resumen en `RESUMEN.md`: ficha, canales, cuentas creadas, URLs publicadas y bloqueos técnicos.",
       "",
     ].filter((l) => l !== "").join("\n") + "\n"
     writeFileSync(briefPath, brief, "utf8")

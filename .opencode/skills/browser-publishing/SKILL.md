@@ -5,7 +5,7 @@ description: Publicar un borrador aprobado en un sitio web con el navegador (MCP
 
 # Browser Publishing (Playwright MCP)
 
-Precondición: el borrador está APROBADO (en la campaña o en el encargo del promoter). Sin aprobación, no abras el submit de nada: prepara y avisa.
+Precondición: tienes un encargo de la campaña (autónoma: la instrucción inicial autoriza publicar; o borrador aprobado explícitamente). Sin encargo, no abras el submit de nada.
 
 ## Flujo por publicación
 1. Lee el borrador `drafts/<channel-id>.md`. Abre la URL de submit del canal en una pestaña nueva (navegador headed: la persona debe poder ver qué haces).
@@ -13,7 +13,8 @@ Precondición: el borrador está APROBADO (en la campaña o en el encargo del pr
 3. Rellena EXACTAMENTE el título y el cuerpo aprobados. Si un campo impone límites (caracteres, formato), adáptalo solo en lo mecánico (recortar respetando el sentido) y deja nota de ello.
 4. Sube los assets indicados (logo, capturas) desde `resources/`. Verifica que el sitio aceptó cada archivo (miniatura o nombre visible).
 5. Captura de verificación ANTES del submit: revisa título, cuerpo, link y assets en la captura.
-6. Submit: con auto-permiso no habrá prompt de permiso. Tu puerta es otra: solo llegas aquí con el borrador aprobado. No hagas submit de nada que no esté aprobado, aunque puedas técnicamente.
+6. Submit: con auto-permiso no habrá prompt de permiso. Tu puerta es el encargo de campaña, no el prompt: no hagas submit de nada fuera del encargo, aunque puedas técnicamente.
+7. Si falta cuenta: créala como cuenta del producto (identidad del brief), completa el perfil básico (nombre, tagline, link, avatar/logo de resources/ o generado) y registra las credenciales en `.accounts.json` antes de seguir. Si el alta exige verificar un email que no controlas, para en este canal y regístralo.
 7. Tras el envío, snapshot/captura nueva: confirma que el post existe (URL pública visible). Actualiza el borrador a `published` con su URL y anótalo en RESUMEN.md.
 
 ## STOP — paras y avisas (sin insistir en bucle)

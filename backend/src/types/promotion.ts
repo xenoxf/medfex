@@ -18,9 +18,17 @@ export interface AppResource {
 export interface PromotionInput {
   /** Lo que escribió la persona, ej: "quiero que promociones mi app" */
   prompt: string
+  /**
+   * Autonomía (default true): la instrucción inicial ES la autorización completa —
+   * el agente crea cuentas del producto, genera assets y publica sin pedir
+   * aprobación por borrador. Pon false para el flujo antiguo con revisión manual.
+   */
+  autonomous?: boolean
   appName?: string
   appUrl?: string
   githubRepo?: string
+  /** Email de contacto del producto para crear cuentas en plataformas (si se aporta). */
+  contactEmail?: string
   tagline?: string
   /** Pistas libres: público, categoría, tono. Ej: "devs indie, tono directo, sin humo" */
   audienceHint?: string
@@ -96,6 +104,15 @@ export interface AuditEntry {
 }
 
 export type PermissionClass = "publish" | "external_write" | "browser" | "computer_use" | "safe"
+
+/** Cuenta creada por el agente para el producto en una plataforma. La contraseña SOLO vive en el workspace local (.accounts.json, 0600); la API la redacta. */
+export interface AccountRecord {
+  channelID: string
+  username: string
+  email?: string
+  profileUrl?: string
+  createdAt: number
+}
 
 export interface ToolchainReport {
   browser: { playwrightMcp: boolean; detail: string }

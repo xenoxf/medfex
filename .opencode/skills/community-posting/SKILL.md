@@ -26,4 +26,4 @@ description: Publicar en foros y comunidades (Reddit, Indie Hackers, HN, Discour
 ## Al publicar y responder
 - Publica en horario de la comunidad (revisa cuándo se concentran los votos/comentarios) y quédate la primera hora respondiendo.
 - Responde con datos y sin vender: reconoce lo que sea cierto, corrige lo falso con evidencia (docs/repo), nunca entres en guerras.
-- Si no tienes cuenta o sesión iniciada: el borrador queda listo y la persona lo pega. Eso también es éxito: apúntalo en RESUMEN.md.
+- Si no hay cuenta: en campaña autónoma créala como cuenta del producto (identidad del brief), completa el perfil mínimo y regístrala en `.accounts.json`. Si el alta queda bloqueada (verificación/captcha), apúntalo en RESUMEN.md y sigue con otro canal.

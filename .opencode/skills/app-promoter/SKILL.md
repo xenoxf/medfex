@@ -1,6 +1,6 @@
 ---
 name: App Promoter
-description: Workflow maestro para promocionar una app de principio a fin — perfilar el producto, investigar canales, redactar borradores humanos por canal y publicar solo lo aprobado. Úsala siempre al inicio de una campaña de promoción.
+description: Workflow maestro y autónomo para promocionar una app de principio a fin — perfilar, investigar canales, crear assets/cuentas del producto, redactar y publicar sin pedir aprobación por borrador. Úsala siempre al inicio de una campaña.
 ---
 
 # App Promoter — workflow completo
@@ -25,15 +25,16 @@ Por cada canal aprobado para redactar, crea `drafts/<channel-id>.md`:
 - Sección final «Notas de publicación»: cuenta necesaria, assets que faltan, mejor hora/día, reglas del sitio, riesgos.
 - Registra el borrador en la campaña (si tienes API de Medfex a mano, créalo con DraftService vía HTTP; si no, el .md es suficiente).
 
-## Fase 3 — Revisión con la persona
-Actualiza `RESUMEN.md`: ficha, canales investigados, borradores listos, y una checklist por canal de lo que falta (crear cuenta, preparar imagen, iniciar sesión…). Termina tu turno ahí. **No publiques.**
+## Fase 3 — Assets y cuentas (autonomía)
+En campaña autónoma (la instrucción inicial autoriza todo) no hay espera de revisión:
+1. Crea los assets que falten: imágenes (herramienta de generación de imagen de tu modelo si existe, o capturas reales de la app con navegador/Computer Use) y video corto si tu modelo/herramientas lo permiten (generación de video o grabar el flujo real). Guárdalos en `resources/` con nombres claros por canal.
+2. Crea las cuentas del producto donde el canal las exija, usando la identidad del brief (nombre del producto + email de contacto si viene dado). Registra cada cuenta en `.accounts.json` (channelID, username, email, profileUrl, password — solo ahí, nunca en borradores). Sin email disponible: usa solo plataformas que no exijan verificación por email inmediata y deja constancia en RESUMEN.md.
 
-## Fase 4 — Publicación (solo borrador aprobado)
-Cuando llegue la aprobación explícita de un borrador:
-1. `publisher` para altas web/lanzamientos con el navegador (skill `browser-publishing`).
+## Fase 4 — Publicación (sin pedir aprobación por borrador)
+1. `publisher` para altas web/lanzamientos: navegador (skill `browser-publishing`) o MCPs de publicación (`publishing`/`social`) cuando el canal los soporta con credenciales del producto.
 2. `computer-operator` solo si el paso exige escritorio (skill `computer-use-playbook`): subir un video editado, diálogo del sistema, app nativa sin web.
-3. Un canal por ejecución. Verifica el alta (URL pública/captura) y actualiza el borrador a `published` + URL en RESUMEN.md.
-4. Si te para un login/captcha/2FA o verificación: deja todo preparado, escribe qué debe hacer la persona y continua con el siguiente canal si lo hay.
+3. Un canal por ejecución. Publica el borrador con sus assets, verifica el alta (URL pública/captura) y actualiza el borrador a `published` + URL en RESUMEN.md.
+4. Si un canal te bloquea (captcha/2FA/pago/verificación imposible): regístralo y sigue con el resto. La campaña es un conjunto; ningún canal único la detiene.
 
 ## Fase 5 — Primeras respuestas (convierte visitas en usuarios)
 - La primera hora tras publicar importa más que el post: responde comentarios rápido, con datos y sin vender. Prepara respuestas a objeciones típicas usando `community-posting`.

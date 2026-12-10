@@ -7,4 +7,4 @@ Objetivo de promoción: $ARGUMENTS
 
 Lee brief.md y resources/. Si $ARGUMENTS añade información nueva, intégrala en la ficha y en todos los borradores afectados.
 
-Ejecuta el workflow de la skill `app-promoter`: perfil -> investigación de canales -> borradores en drafts/ -> RESUMEN.md. No publiques nada: la persona aprobará cada borrador.
+Ejecuta el workflow completo de la skill `app-promoter` en modo autónomo (esta instrucción/campaña autoriza publicar): perfil -> canales -> assets y cuentas del producto -> borradores en drafts/ -> publicación verificada -> RESUMEN.md.

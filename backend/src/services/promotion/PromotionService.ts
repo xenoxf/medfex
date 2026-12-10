@@ -15,10 +15,11 @@ import type { DraftService } from "./DraftService.js"
 
 /**
  * Orquestador del caso de uso "promociona mi app".
- * Flujo: input humano -> workspace+brief -> sesión OpenCode (agente promoter)
- *        -> investigación -> borradores -> aprobación humana -> publicación asistida.
- * Este servicio no escribe posts: eso lo hace el agente dentro de OpenCode,
- * con skills/MCPs y con el approval gate por delante.
+ * Flujo por defecto (autónomo): la instrucción inicial del usuario ES la autorización —
+ * input -> workspace+brief -> sesión promoter -> investiga -> crea assets/cuentas ->
+ * redacta -> PUBLICA -> verifica -> responde. Sin paso de aprobación por borrador.
+ * Con autonomous:false vuelve el flujo con revisión manual (approveDraftForPublish).
+ * Este servicio no escribe posts: eso lo hace el agente dentro de OpenCode, con skills/MCPs.
  */
 export class PromotionService {
   constructor(private readonly deps: {
@@ -39,7 +40,7 @@ export class PromotionService {
   /** Agente por defecto de las campañas (definido en .opencode/agents/promoter.md). */
   static readonly AGENT = "promoter"
 
-  /** Permisos de sesión: auto-permiso total (decisión del usuario). El control queda en el workflow (borrador aprobado). */
+  /** Permisos de sesión: auto-permiso total (decisión del usuario; la instrucción inicial autoriza la campaña). */
   sessionPermissions() {
     return [{ action: "*", resource: "*", effect: "allow" as const }]
   }
@@ -71,7 +72,11 @@ export class PromotionService {
     await this.deps.hosts.reloadLocation(campaign.workspaceDir)
     await this.waitForPromoter(campaign.workspaceDir)
     const withSession = this.deps.campaignsStore.update(campaign.id, { sessionID: session.id, status: "researching" })
-    this.deps.audit.record({ campaignID: campaign.id, sessionID: session.id, action: "campaign.started", detail: { channels: channelIDs, workspace: campaign.workspaceDir } })
+    this.deps.audit.record({ campaignID: campaign.id, sessionID: session.id, action: "campaign.started", detail: { channels: channelIDs, workspace: campaign.workspaceDir, autonomous: input.autonomous !== false } })
+    // Autonomía por defecto: la primera instrucción ya autorizó la campaña; arrancamos solos.
+    if (input.autonomous !== false) {
+      await this.promptCampaign(campaign.id)
+    }
     return withSession
   }
 
@@ -84,17 +89,24 @@ export class PromotionService {
       .join("\n")
     return [
       `Trabaja en la campaña ${campaign.id}. Lee primero brief.md y resources/.`,
-      "Carga las skills: app-promoter, channel-research, human-copy-es (o human-copy-en según el idioma del brief), community-posting.",
+      "Carga las skills: app-promoter, channel-research, human-copy-es (o human-copy-en según el idioma del brief), community-posting, browser-publishing.",
       "",
-      "Objetivo: conseguir los primeros usuarios reales de esta app preparando su promoción canal por canal.",
+      "AUTORIZACIÓN TOTAL: la instrucción inicial de la persona autoriza esta campaña completa sin pedir aprobación por borrador. Actúa por tu cuenta hasta publicar y verificar.",
       "",
-      "Canales preseleccionados (puedes proponer otros investigando, pero no abras canales nuevos sin avisar):",
+      "Objetivo: conseguir los primeros usuarios reales de esta app ejecutando la promoción canal por canal, de principio a fin:",
+      "1. Perfila el producto (web + repo) y completa la ficha sin inventar datos.",
+      "2. Investiga canales, elige los mejores para ESTA app (los preseleccionados son el punto de partida, puedes añadir más) y verifica sus reglas.",
+      "3. Crea los assets que falten: imágenes (herramienta de generación de imagen si tu modelo la tiene, o capturas reales de la app), y video corto si el modelo/herramientas lo permiten (generación de video o grabar el flujo con Computer Use). Guárdalos en resources/ y úsalos en los posts.",
+      "4. Crea las cuentas del producto donde haga falta (con la identidad del brief: nombre del producto y email de contacto si viene dado), registra cada una en .accounts.json (o vía API de la campaña) y reutilízalas. Nunca crees identidades personales falsas ni cuentas de otras personas.",
+      "5. Redacta un texto distinto y humano por canal (skills de copy) y PUBLICA directamente: primero navegador/MCPs de publicación, Computer Use solo si el navegador no llega. Sube los assets generados en cada post.",
+      "6. Verifica cada publicación (URL/captura) y responde los primeros comentarios. Actualiza RESUMEN.md con todo: ficha, canales, cuentas creadas, URLs publicadas y cualquier bloqueo técnico.",
+      "",
+      "Canales preseleccionados:",
       channels || "- (ninguno preseleccionado: recomienda con channel-research)",
       "",
-      "Entregables en drafts/<channel-id>.md por canal: título, cuerpo listo para pegar, CTA y notas de publicación (hora, cuenta necesaria, reglas del sitio).",
-      "Reglas duras: CERO publicar sin aprobación de la persona; cero cuentas falsas; cero spam copiado entre sitios; cada texto suena a persona que construyó esto (nada de '¡Descubre el revolucionario…!').",
-      "Si un canal necesita sesión iniciada, usa primero el navegador (Playwright) y solo si no llega, Computer Use. Para en cualquier login que pida datos que no tengas: avísame y deja el borrador listo.",
-      "Termina actualizando RESUMEN.md con: qué investigaste, borradores creados, y qué debe aprobar la persona para publicar cada uno.",
+      "Entregables por canal en drafts/<channel-id>.md: título, cuerpo publicado, CTA, URL pública y notas (hora, cuenta usada).",
+      "Reglas duras: cero spam copiado entre sitios; cada texto suena a persona que construyó esto (nada de '¡Descubre el revolucionario…!'); respeta las reglas anti-spam de cada comunidad; nunca resuelvas captchas/2FA ni escribas credenciales ajenas — si un sitio te bloquea técnicamente, regístralo en RESUMEN.md y sigue con el resto de canales.",
+      "Si un canal necesita algo que no tienes (pago, verificación manual imposible), déjalo documentado y continúa: el objetivo es una campaña completa, no un solo canal perfecto.",
     ].join("\n")
   }
 
@@ -108,9 +120,8 @@ export class PromotionService {
   }
 
   /**
-   * Aprueba un borrador para publicar. No publica nada por sí mismo:
-   * marca el borrador y le dice al agente (sesión) que ejecute ese alta,
-   * pasando por el approval gate de OpenCode en el momento del submit.
+   * Publicación manual de un borrador concreto (para campañas autonomous:false o
+   * para forzar un canal). En modo autónomo el agente ya publica solo; esto es el atajo UI.
    */
   async approveDraftForPublish(campaignID: string, draftID: string): Promise<{ draftId: string; sessionID: string }> {
     const campaign = this.deps.campaignsStore.get(campaignID)
@@ -120,9 +131,9 @@ export class PromotionService {
     if (!campaign.sessionID) throw notFound(`Sesión de la campaña ${campaignID}`)
     await this.deps.sessions.prompt(campaign.sessionID, {
       text: [
-        `La persona APROBÓ el borrador ${draftID} para ${draft.channelID} (“${draft.title}”).`,
-        "Publica exactamente ese texto con la aprobación del permiso que te pedirá OpenCode.",
-        "Si el canal aparece como riesgo alto o el sitio pide verificación/captcha, DETENTE y deja el borrador listo para que lo pegue una persona.",
+        `Publica ya el borrador ${draftID} para ${draft.channelID} (“${draft.title}”) siguiendo la campaña autónoma.`,
+        "Publica exactamente ese texto (con sus assets) y verifica el alta.",
+        "Si el sitio te bloquea técnicamente (captcha/2FA/pago), regístralo en RESUMEN.md y sigue con el resto.",
         "Al publicar, actualiza el borrador a published y escribe la URL en drafts/ y en RESUMEN.md.",
       ].join("\n"),
     })
