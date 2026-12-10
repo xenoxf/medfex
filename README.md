@@ -152,8 +152,12 @@ npm run tauri dev                      # app completa (compila sidecar vía befo
 
 `scripts/build-sidecar.mjs` genera `src-tauri/binaries/medfex-backend-<triple>`:
 
-1. Intenta **Bun `--compile`** (binario único). Hoy falla por dependencias opcionales internas del SDK (`@anthropic-ai/claude-agent-sdk` no instalada, requires dinámicos): si en tu entorno compila, perfecto.
-2. Si no, genera un **wrapper para Node** que resuelve `backend/dist/src/index.js` en dev y en el bundle (Tauri incluye `backend/dist` + `node_modules` como recursos). Requiere Node ≥ 20 en el `PATH` del usuario.
+Métodos (por defecto en este orden):
+1. `--mode=node-copy`: copia el binario de Node como sidecar; Tauri le pasa el entry por argv/env. **El usuario final no necesita Node en `PATH`** (requiere `backend/dist` + `node_modules` como recursos, ya incluidos).
+2. **Bun `--compile`** (binario único) si el SDK lo permite en tu entorno.
+3. **Wrapper para Node** que resuelve `backend/dist/src/index.js` en dev y en el bundle (requiere Node ≥ 20 en `PATH`).
+
+Uso recomendado para empaquetar: `node scripts/build-sidecar.mjs --mode=node-copy`.
 
 Verificado en el entorno de desarrollo: el binario Tauri compila con Cargo y, lanzado bajo Xvfb, arranca el sidecar y responde en `/health` creando su data dir (token, `opencode.db`, campañas).
 
@@ -162,6 +166,31 @@ Verificado en el entorno de desarrollo: el binario Tauri compila con Cargo y, la
 - API del backend solo en loopback y con Bearer; el token lo guarda Rust (0600) y nunca llega a la webview.
 - Sin cuentas falsas, sin resolver captchas/2FA, sin publicar borradores no aprobados (reglas en agentes/skills y en el orquestador).
 - Auditoría de campañas, aprobaciones y decisiones de permisos en `<dataDir>/audit.jsonl`.
+
+## Los 20 puntos (implementados)
+
+| # | Punto | Dónde |
+|---|---|---|
+| 1 | Reserva de colas de launch | `ScheduleService.bookQueue` + scheduler ejecuta al vencer |
+| 2 | Calendario de campaña | `ScheduleService` (jobs persistentes, loop en el sidecar) |
+| 3 | Landing en plataforma completa | `LandingService` + `ConnectorService` (Netlify/Vercel/Wix MCP OAuth, botón “Conectar”, orden computer_use→mcp→user_session) |
+| 4 | Pipeline de assets por canal | `AssetPipelineService` (plan generate/capture/record) |
+| 5 | Bandeja única de respuestas | `ReplyInboxService` (+ respuesta sugerida) |
+| 6 | Multicampaña (reuso) | `LibraryService.overview` (cuentas/assets/canales) |
+| 7 | Modo siempre activo | revisión semanal recurrente (`weeklyReview`, cada 7 días) |
+| 8 | Ranking con datos reales | `ChannelMetricsService.boostFor` en `recommendChannels` |
+| 9 | Biblioteca de copy ganadora | `CopyLibraryService` |
+| 10 | Anti-duplicados | `PublicationRegistryService` (mismo título / <7 días) |
+| 11 | Frescura del catálogo | `CatalogFreshnessService` (chequeo vivo 30 días) |
+| 12 | Presupuesto por campaña | `CampaignBudgetService` (coste/tokens reales + tope) |
+| 13 | Variantes A/B | `DraftService.addVariant` |
+| 14 | Sidecar sin Node en PATH | `build-sidecar.mjs --mode=node-copy` (binario Node como sidecar; Rust pasa entry por argv/env) |
+| 15 | Bóveda de credenciales | `VaultService` AES-256-GCM (`vault.key` 0600); `.accounts.json` guarda solo cifrado |
+| 16 | Doctor completo | `DoctorService` → `GET /api/promotion/doctor` |
+| 17 | Auto-update y firma | plugin updater de Tauri configurado (inactivo hasta endpoints/pubkey y firma) |
+| 18 | Observabilidad | buffer de eventos (`/api/events/recent`) + `/api/host/status` |
+| 19 | CI escritorio | `.github/workflows/ci.yml` (TS + smoke + cargo check) |
+| 20 | Notificaciones | `NotificationService` (parte diario persistente) |
 
 ## Pendiente (fuera de esta entrega)
 

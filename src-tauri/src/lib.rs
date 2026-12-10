@@ -178,6 +178,7 @@ fn wait_ready(port: u16) -> bool {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![api_request, backend_status])
         .setup(|app| {
             let port = backend_port();
@@ -186,10 +187,14 @@ pub fn run() {
             let token = load_or_create_token(&data_dir.join("backend-token"));
             let template_dir = app.path().resource_dir()?.join(".opencode");
 
+            // Entry del backend: lo usa el wrapper (env) y el modo node-copy (argv = binario Node).
+            let backend_entry = app.path().resource_dir()?.join("backend").join("dist").join("src").join("index.js");
             let sidecar = app
                 .shell()
                 .sidecar("medfex-backend")
                 .map_err(|e| format!("no se encontró el sidecar medfex-backend: {e}"))?
+                .args([backend_entry.to_string_lossy().to_string()])
+                .env("MEDFEX_BACKEND_ENTRY", backend_entry.to_string_lossy().to_string())
                 .env("MEDFEX_BACKEND_TOKEN", &token)
                 .env("MEDFEX_DATA_DIR", data_dir.to_string_lossy().to_string())
                 .env("MEDFEX_TEMPLATE_DIR", template_dir.to_string_lossy().to_string())

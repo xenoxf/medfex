@@ -13,6 +13,9 @@ type Listener = (event: AppEvent) => void | Promise<void>
  */
 export class EventService {
   private listeners = new Set<Listener>()
+  /** Buffer circular para que la UI pueda recuperar lo reciente tras recargar (sin replay del SDK). */
+  private buffer: AppEvent[] = []
+  private static readonly BUFFER_MAX = 500
   private running = false
   private abort: AbortController | null = null
   private lastEventAt = 0
@@ -53,6 +56,8 @@ export class EventService {
           this.lastEventAt = Date.now()
           backoffMs = 250
           const appEvent: AppEvent = { type: String((event as { type?: unknown }).type ?? "unknown"), receivedAt: Date.now(), event }
+          this.buffer.push(appEvent)
+          if (this.buffer.length > EventService.BUFFER_MAX) this.buffer.splice(0, this.buffer.length - EventService.BUFFER_MAX)
           for (const listener of this.listeners) {
             try {
               await listener(appEvent)
@@ -68,6 +73,12 @@ export class EventService {
         backoffMs = Math.min(backoffMs * 2, 10_000)
       }
     }
+  }
+
+  /** Últimos eventos recibidos (más recientes al final), opcionalmente desde un timestamp. */
+  recent(limit = 100, since?: number): AppEvent[] {
+    const all = since ? this.buffer.filter((e) => e.receivedAt >= since) : this.buffer
+    return all.slice(-Math.min(limit, EventService.BUFFER_MAX))
   }
 
   stats() {

@@ -3,9 +3,13 @@ import { join } from "node:path"
 import type { AccountRecord } from "../../types/promotion.js"
 import { badRequest } from "../errors.js"
 import type { CampaignStore } from "./CampaignStore.js"
+import type { VaultService } from "./VaultService.js"
 
 interface StoredAccount extends AccountRecord {
+  /** legado en claro (solo lectura/migración) */
   password?: string
+  /** cifrado con VaultService (formato preferido) */
+  passwordEncrypted?: string
 }
 
 /**
@@ -15,7 +19,10 @@ interface StoredAccount extends AccountRecord {
  * La API pública SIEMPRE redacta la contraseña (devuelve passwordSet: boolean).
  */
 export class AccountService {
-  constructor(private readonly campaigns: CampaignStore) {}
+  constructor(
+    private readonly campaigns: CampaignStore,
+    private readonly vault?: VaultService,
+  ) {}
 
   private path(campaignID: string): string {
     return join(this.campaigns.get(campaignID).workspaceDir, ".accounts.json")
@@ -40,7 +47,9 @@ export class AccountService {
       username: input.username,
       email: input.email,
       profileUrl: input.profileUrl,
-      password: input.password,
+      // Con vault: solo se persiste cifrado. Sin vault (tests/dev): se mantiene el campo legado.
+      passwordEncrypted: input.password && this.vault ? this.vault.encrypt(input.password) : undefined,
+      password: input.password && this.vault ? undefined : input.password,
       createdAt: all.find((a) => a.channelID === input.channelID && a.username === input.username)?.createdAt ?? Date.now(),
     }
     const next = [...all.filter((a) => !(a.channelID === entry.channelID && a.username === entry.username)), entry]
@@ -53,7 +62,7 @@ export class AccountService {
   }
 
   private redact(a: StoredAccount): AccountRecord & { passwordSet: boolean } {
-    const { password, ...rest } = a
-    return { ...rest, passwordSet: Boolean(password) }
+    const { password: _password, passwordEncrypted: _enc, ...rest } = a
+    return { ...rest, passwordSet: Boolean(a.password || a.passwordEncrypted) }
   }
 }

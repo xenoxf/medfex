@@ -24,6 +24,8 @@ import { ScheduleService } from "./services/promotion/ScheduleService.js"
 import { AssetPipelineService } from "./services/promotion/AssetPipelineService.js"
 import { ReplyInboxService } from "./services/promotion/ReplyInboxService.js"
 import { CampaignBudgetService, CatalogFreshnessService, ChannelMetricsService, CopyLibraryService, LibraryService, PublicationRegistryService } from "./services/promotion/GrowthServices.js"
+import { VaultService } from "./services/promotion/VaultService.js"
+import { DoctorService } from "./services/promotion/DoctorService.js"
 import type { BackendConfig } from "./types/config.js"
 
 /**
@@ -73,6 +75,8 @@ export class AppContainer {
   readonly catalogHealth: CatalogFreshnessService
   readonly budgets: CampaignBudgetService
   readonly library: LibraryService
+  readonly vault: VaultService
+  readonly doctor: DoctorService
 
   constructor(configOverrides: Partial<BackendConfig> = {}) {
     this.configService = new ConfigService(configOverrides)
@@ -101,7 +105,8 @@ export class AppContainer {
     this.workspaces = new WorkspaceService(this.config.campaignsDir)
     this.campaignsStore = new CampaignStore(this.config.campaignsDir)
     this.drafts = new DraftService(this.campaignsStore)
-    this.accounts = new AccountService(this.campaignsStore)
+    this.vault = new VaultService(this.config.dataDir)
+    this.accounts = new AccountService(this.campaignsStore, this.vault)
     this.audit = new AuditService(this.config.dataDir)
     this.approvals = new ApprovalGateService(this.permissions, this.audit, this.config.requireApprovalBeforePublish)
     this.metrics = new ChannelMetricsService(this.config.dataDir)
@@ -131,6 +136,7 @@ export class AppContainer {
     this.landing = new LandingService({ campaigns: this.campaignsStore, sessions: this.sessions, mcp: this.mcp, connectors: this.connectors })
     this.notifications = new NotificationService(this.config.dataDir)
     this.schedules = new ScheduleService({ dataDir: this.config.dataDir, campaigns: this.campaignsStore, sessions: this.sessions, notifications: this.notifications, audit: this.audit })
+    this.doctor = new DoctorService({ config: this.config, hosts: this.hosts, mcp: this.mcp, browser: this.browser, computerUse: this.computerUse, workspaces: this.workspaces, schedules: this.schedules })
   }
 
   /** Calienta el host embebido y arranca el fan-out de eventos, sin bloquear al servidor HTTP. */

@@ -25,6 +25,9 @@ export const sessionService = {
   replyPermission: (sessionID: string, requestID: string, decision: "once" | "always" | "reject") =>
     api.post(`/api/sessions/${sessionID}/permissions/${requestID}/reply`, { decision }),
 
+  /** Recupera los eventos recientes del buffer del backend (tras recargar la UI). */
+  recentEvents: (limit = 100, since?: number) => api.get<AppEventEnvelope[]>(`/api/events/recent?limit=${limit}${since ? `&since=${since}` : ""}`),
+
   /** Eventos del agente en vivo (texto, tools, permisos…) vía puente Tauri. Devuelve la función para desuscribir. */
   async onEvent(handler: (event: AppEventEnvelope) => void): Promise<UnlistenFn> {
     return listen<AppEventEnvelope>("opencode://event", (e) => handler(e.payload))

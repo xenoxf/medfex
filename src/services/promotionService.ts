@@ -88,6 +88,9 @@ export const promotionService = {
   addDraftVariant: (campaignID: string, draftID: string, variant: { label: string; title: string; body: string }) =>
     api.post<Draft>(`/api/promotion/campaigns/${campaignID}/drafts/${draftID}/variants`, variant),
 
+  /** Doctor completo: Node/Bun, Playwright, Computer Use, modelos, MCPs, plantilla, calendario. */
+  doctor: () => api.get<{ ok: boolean; checks: Array<{ id: string; label: string; status: string; detail: string; fix?: string }>; generatedAt: number }>("/api/promotion/doctor"),
+
   /** Estado de navegador/Computer Use/MCPs para enseñar avisos accionables en la UI. */
   toolchain: (campaignID?: string) => api.get<ToolchainReport>(`/api/promotion/toolchain${campaignID ? `?campaignID=${campaignID}` : ""}`),
 }

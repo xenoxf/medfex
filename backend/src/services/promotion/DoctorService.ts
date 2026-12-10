@@ -1,0 +1,115 @@
+import { execFile } from "node:child_process"
+import { existsSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
+import { promisify } from "node:util"
+import type { BackendConfig } from "../../types/config.js"
+import type { OpenCodeHostService } from "../opencode/OpenCodeHostService.js"
+import type { McpService } from "../opencode/McpService.js"
+import type { BrowserService } from "../browser/BrowserService.js"
+import type { ComputerUseService } from "../computer-use/ComputerUseService.js"
+import type { WorkspaceService } from "./WorkspaceService.js"
+import type { ScheduleService } from "./ScheduleService.js"
+
+const exec = promisify(execFile)
+
+export interface DoctorCheck {
+  id: string
+  label: string
+  status: "ok" | "warn" | "error"
+  detail: string
+  fix?: string
+}
+
+export interface DoctorReport {
+  ok: boolean
+  checks: DoctorCheck[]
+  generatedAt: number
+}
+
+/** Chequeo completo en un clic: todo lo que la campaña necesita para ejecutarse sin sobresaltos. */
+export class DoctorService {
+  constructor(private readonly deps: {
+    config: BackendConfig
+    hosts: OpenCodeHostService
+    mcp: McpService
+    browser: BrowserService
+    computerUse: ComputerUseService
+    workspaces: WorkspaceService
+    schedules: ScheduleService
+  }) {}
+
+  async run(): Promise<DoctorReport> {
+    const checks: DoctorCheck[] = []
+    const push = (c: DoctorCheck) => checks.push(c)
+
+    push({ id: "node", label: "Node.js", status: "ok", detail: process.version })
+
+    const bunPath = await this.which("bun")
+    push(bunPath
+      ? { id: "bun", label: "Bun (sidecar único)", status: "ok", detail: bunPath }
+      : { id: "bun", label: "Bun (sidecar único)", status: "warn", detail: "No encontrado; el sidecar usa wrapper Node", fix: "Instala Bun: https://bun.sh (permite binario único sin Node en PATH)" })
+
+    const browsersDir = join(homedir(), ".cache", "ms-playwright")
+    const browsersInstalled = existsSync(browsersDir)
+    const browser = await this.deps.browser.check()
+    push({
+      id: "playwright",
+      label: "Playwright (MCP navegador)",
+      status: browser.playwrightMcp ? (browsersInstalled || process.platform === "darwin" || process.platform === "win32" ? "ok" : "warn") : "error",
+      detail: browsersInstalled ? "Browsers instalados en caché" : browser.detail,
+      fix: browsersInstalled ? undefined : "Ejecuta: npx playwright install chromium",
+    })
+
+    const cu = await this.deps.computerUse.check()
+    push({
+      id: "computer-use",
+      label: "Computer Use (open-computer-use)",
+      status: cu.installed ? (cu.doctorOk ? "ok" : "warn") : "warn",
+      detail: cu.detail,
+      fix: cu.installed ? undefined : "npm i -g @opensymph/open-computer-use && ocu doctor (y quita disabled en opencode.jsonc)",
+    })
+
+    try {
+      const info = await this.deps.hosts.serverInfo()
+      push({ id: "opencode", label: "Host OpenCode (SDK)", status: "ok", detail: `v${(info as { version?: string }).version ?? "?"} · auto-permiso ${this.deps.config.autoPermission ? "ON" : "OFF"}` })
+    } catch (err) {
+      push({ id: "opencode", label: "Host OpenCode (SDK)", status: "error", detail: err instanceof Error ? err.message : "host no responde" })
+    }
+
+    try {
+      const models = await this.deps.hosts.hostNow().model.list()
+      const count = (models.data ?? []).length
+      push({ id: "models", label: "Modelos conectados", status: count > 0 ? "ok" : "warn", detail: `${count} modelos disponibles`, fix: count ? undefined : "Conecta un provider en OpenCode (opencode auth)" })
+    } catch {
+      push({ id: "models", label: "Modelos conectados", status: "warn", detail: "No se pudieron listar modelos" })
+    }
+
+    try {
+      const mcp = await this.deps.mcp.list()
+      const names = (mcp.data ?? []).map((m: { name?: string }) => m.name).join(", ") || "(ninguno conectado)"
+      push({ id: "mcp", label: "MCPs en el Location por defecto", status: "ok", detail: names })
+    } catch {
+      push({ id: "mcp", label: "MCPs", status: "warn", detail: "Sin catálogo MCP todavía (se carga por campaña)" })
+    }
+
+    const template = this.deps.workspaces.findTemplateDir()
+    push(template
+      ? { id: "template", label: "Plantilla .opencode", status: "ok", detail: template }
+      : { id: "template", label: "Plantilla .opencode", status: "error", detail: "No encontrada (promoter/skills no existirían en campañas)", fix: "Define MEDFEX_TEMPLATE_DIR a la carpeta .opencode del proyecto" })
+
+    const pending = this.deps.schedules.list().filter((j) => j.status === "pending").length
+    push({ id: "schedules", label: "Calendario de campañas", status: "ok", detail: `${pending} jobs pendientes` })
+
+    return { ok: checks.every((c) => c.status !== "error"), checks, generatedAt: Date.now() }
+  }
+
+  private async which(name: string): Promise<string | null> {
+    try {
+      const { stdout } = await exec(process.platform === "win32" ? "where" : "which", [name], { timeout: 5_000 })
+      return stdout.trim().split("\n")[0] ?? null
+    } catch {
+      return null
+    }
+  }
+}

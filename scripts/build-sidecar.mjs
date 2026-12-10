@@ -10,7 +10,7 @@
  * En Windows el fallback no aplica: instala Bun o usa un ejecutable SEA de Node.
  */
 import { execFileSync, spawnSync } from "node:child_process"
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { chmodSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import process from "node:process"
@@ -42,6 +42,16 @@ const outDir = join(root, "src-tauri", "binaries")
 mkdirSync(outDir, { recursive: true })
 const out = join(outDir, `medfex-backend-${triple}${process.platform === "win32" ? ".exe" : ""}`)
 console.log(`[sidecar] objetivo: ${out}`)
+
+// Modo node-copy: el propio binario de Node ES el sidecar (Tauri le pasa el entry por argv/env).
+// Así el usuario final no necesita Node en PATH; requiere backend/dist + node_modules como recursos.
+const mode = process.argv.find((a) => a.startsWith("--mode="))?.split("=")[1]
+if (mode === "node-copy") {
+  copyFileSync(process.execPath, out)
+  try { chmodSync(out, 0o755) } catch { /* windows */ }
+  console.log("[sidecar] listo (node-copy: binario Node como sidecar).")
+  process.exit(0)
+}
 
 let bunOk = false
 const bun = spawnSync(process.platform === "win32" ? "bun.exe" : "bun", ["--version"], { encoding: "utf8" })

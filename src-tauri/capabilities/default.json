@@ -6,6 +6,7 @@
   "permissions": [
     "core:default",
     "core:event:allow-listen",
+    "updater:default",
     {
       "identifier": "shell:allow-execute",
       "allow": [{ "name": "binaries/medfex-backend", "sidecar": true }]

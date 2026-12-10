@@ -14,6 +14,7 @@ export function opencodeRoutes(c: AppContainer): Route[] {
   return [
     { method: "GET", pattern: "/api/server/info", handler: () => hosts.serverInfo() },
     { method: "GET", pattern: "/api/host/status", handler: async () => ({ ready: hosts.ready, events: c.events.stats() }) },
+    { method: "GET", pattern: "/api/events/recent", handler: ({ query }) => c.events.recent(Number(query.get("limit") ?? 100), query.get("since") ? Number(query.get("since")) : undefined) },
 
     // --- Sesiones ---
     { method: "GET", pattern: "/api/sessions", handler: ({ query }) => sessions.list({ limit: num(query.get("limit")), search: query.get("search") ?? undefined, archived: query.get("archived") ? query.get("archived") === "true" : undefined, directory: dir(query), parentID: query.get("parentID") }) },

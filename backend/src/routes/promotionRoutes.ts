@@ -9,7 +9,7 @@ import type { AppContainer } from "../container.js"
  *   listDrafts / toolchain / audit      -> GETs de abajo
  */
 export function promotionRoutes(c: AppContainer): Route[] {
-  const { promotion, channels, campaignsStore, drafts, accounts, audit, approvals, connectors, landing, notifications, schedules, assets, replies, metrics, copyLibrary, publications, catalogHealth, budgets, library } = c
+  const { promotion, channels, campaignsStore, drafts, accounts, audit, approvals, connectors, landing, notifications, schedules, assets, replies, metrics, copyLibrary, publications, catalogHealth, budgets, library, doctor } = c
   return [
     { method: "GET", pattern: "/api/promotion/channels", handler: ({ query }) => channels.list((query.get("kind") as never) ?? undefined) },
     { method: "GET", pattern: "/api/promotion/channels/recommended", handler: ({ query }) => promotion.recommendChannels({ prompt: query.get("prompt") ?? "", audienceHint: query.get("audience") ?? undefined, tagline: query.get("tagline") ?? undefined, appName: query.get("app") ?? undefined }, Number(query.get("limit") ?? 6)) },
@@ -68,5 +68,6 @@ export function promotionRoutes(c: AppContainer): Route[] {
     { method: "GET", pattern: "/api/promotion/campaigns/:campaignID/budget", handler: ({ params }) => budgets.usage(params.campaignID!) },
     { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/budget/cap", handler: async ({ params, body }) => { budgets.setCap(params.campaignID!, body.capUsd); return budgets.usage(params.campaignID!) } },
     { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/drafts/:draftID/variants", handler: ({ params, body }) => drafts.addVariant(params.campaignID!, params.draftID!, body) },
+    { method: "GET", pattern: "/api/promotion/doctor", handler: () => doctor.run() },
   ]
 }
