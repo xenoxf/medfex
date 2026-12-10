@@ -1,0 +1,150 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { randomUUID } from "node:crypto"
+import type { HostingPlatformId, LandingSite } from "../../types/promotion.js"
+import { badRequest } from "../errors.js"
+import type { CampaignStore } from "../promotion/CampaignStore.js"
+import type { SessionService } from "../opencode/SessionService.js"
+import type { McpService } from "../opencode/McpService.js"
+import type { ConnectorService } from "./ConnectorService.js"
+
+function esc(text: string): string {
+  return text.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[c]!)
+}
+
+/**
+ * Genera la landing de la app (HTML estático autocontenido, sin build) dentro del
+ * workspace y la despliega en una plataforma completa (Netlify/Vercel/Wix) siguiendo
+ * el orden de acceso de ConnectorService: Computer Use si el modelo resiste,
+ * MCP oficial si está conectado, o sesión iniciada por el usuario (botón Conectar).
+ * El despliegue lo ejecuta el agente en la sesión de la campaña; este servicio
+ * deja el sitio generado, el encargo preciso y el registro.
+ */
+export class LandingService {
+  constructor(private readonly deps: {
+    campaigns: CampaignStore
+    sessions: SessionService
+    mcp: McpService
+    connectors: ConnectorService
+  }) {}
+
+  generate(campaignID: string): LandingSite {
+    const campaign = this.deps.campaigns.get(campaignID)
+    const dir = join(campaign.workspaceDir, "landing")
+    mkdirSync(dir, { recursive: true })
+    if (!existsSync(join(dir, "index.html"))) {
+      writeFileSync(join(dir, "index.html"), this.template(campaign), "utf8")
+    }
+    const manifestPath = join(dir, "landing.json")
+    const site: LandingSite = existsSync(manifestPath)
+      ? (JSON.parse(readFileSync(manifestPath, "utf8")) as LandingSite)
+      : {
+          id: randomUUID().slice(0, 8),
+          campaignID,
+          platform: "netlify",
+          status: "generated",
+          localDir: dir,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        }
+    if (site.status !== "live") site.status = "generated"
+    writeFileSync(manifestPath, JSON.stringify(site, null, 2), "utf8")
+    return site
+  }
+
+  list(campaignID: string): LandingSite[] {
+    const campaign = this.deps.campaigns.get(campaignID)
+    const manifestPath = join(campaign.workspaceDir, "landing", "landing.json")
+    if (!existsSync(manifestPath)) return []
+    try {
+      return [JSON.parse(readFileSync(manifestPath, "utf8")) as LandingSite]
+    } catch {
+      return []
+    }
+  }
+
+  /**
+   * Despliega la landing en la plataforma elegida. Devuelve la vía usada y el
+   * intent de conexión si la vía final es user_session (la UI muestra el botón).
+   */
+  async deploy(campaignID: string, platform: HostingPlatformId, options: { computerUseReliable?: boolean } = {}) {
+    const campaign = this.deps.campaigns.get(campaignID)
+    const connector = this.deps.connectors.get(platform)
+    if (!connector) throw badRequest(`Plataforma no soportada: ${platform}`)
+    if (!campaign.sessionID) throw badRequest("La campaña no tiene sesión; créala primero")
+    const site = this.generate(campaignID)
+    site.platform = platform
+
+    let mcpConnected = false
+    try {
+      const mcpOut = await this.deps.mcp.list(campaign.workspaceDir)
+      mcpConnected = (mcpOut.data ?? []).some((m: { name?: string }) => m.name === connector.mcpServerName)
+    } catch { /* host frío: se asume no conectado */ }
+
+    const paths = this.deps.connectors.accessPaths(platform, { computerUseReliable: options.computerUseReliable, mcpConnected })
+    const accessPath = paths[0]!
+    site.accessPath = accessPath
+    site.status = "deploy_requested"
+    site.updatedAt = Date.now()
+    this.save(site)
+
+    const task = this.deployTask(site, connector.name, accessPath)
+    await this.deps.sessions.prompt(campaign.sessionID, { text: task })
+    return { site, accessPath, connectIntent: accessPath === "user_session" ? this.deps.connectors.connectIntent(platform) : undefined }
+  }
+
+  private save(site: LandingSite): void {
+    writeFileSync(join(site.localDir, "landing.json"), JSON.stringify({ ...site, updatedAt: Date.now() }, null, 2), "utf8")
+  }
+
+  private deployTask(site: LandingSite, platformName: string, path: string): string {
+    const common = [
+      `Despliega la landing de la campaña en ${platformName}. La landing ya está generada en landing/index.html (revisa y ajusta el copy con la ficha de brief.md si falta algo; no inventes datos).`,
+      path === "computer_use" && "Vía: COMPUTER USE / navegador (Playwright primero; escritorio solo si el navegador no llega). Crea la cuenta del producto si hace falta (identidad del brief) y regístrala. Sigue la skill browser-publishing.",
+      path === "mcp" && `Vía: MCP oficial "${site.platform}" ya conectado en este workspace. Usa sus tools para crear el proyecto/sitio y desplegar la carpeta landing/ (Netlify: deploy; Vercel: create_deployment/deploy_to_vercel; Wix: StartDeployWebsite).`,
+      path === "user_session" && `Vía: sesión del usuario. La persona va a iniciar sesión con el botón "Conectar con ${platformName}" de la app. Prepara todo: deja la carpeta landing/ lista y, si el navegador ya tiene sesión iniciada, despliega con el navegador; si no, detente en el login, regístralo en RESUMEN.md y avisa qué botón debe pulsar la persona.`,
+      "Al terminar: verifica que la URL pública carga (captura/snapshot), escribe la URL en landing/landing.json (status live) y en RESUMEN.md, y crea/actualiza el borrador del canal landing si aplica.",
+    ].filter(Boolean)
+    return common.join("\n")
+  }
+
+  private template(campaign: Campaign): string {
+    const { input } = campaign
+    const name = esc(input.appName ?? campaign.slug)
+    const tagline = esc(input.tagline ?? input.prompt)
+    const cta = input.appUrl ?? input.githubRepo ?? "#"
+    const features = (input.resources ?? [])
+      .filter((r) => r.label)
+      .map((r) => `        <li>${esc(r.label!)}</li>`)
+      .join("\n")
+    return `<!doctype html>
+<html lang="${esc(input.locale ?? "es")}">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${name}</title>
+<meta name="description" content="${tagline}" />
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#0b0e14;color:#e6e9ef}
+  main{max-width:880px;margin:0 auto;padding:64px 24px;text-align:center}
+  h1{font-size:clamp(2rem,6vw,3.4rem);margin:.2em 0}
+  p.tagline{font-size:1.25rem;color:#aeb6c6}
+  a.cta{display:inline-block;margin-top:28px;padding:14px 28px;border-radius:999px;background:#6366f1;color:#fff;text-decoration:none;font-weight:600}
+  ul{list-style:none;padding:0;margin-top:40px;color:#aeb6c6}
+  li{margin:8px 0}
+  footer{margin-top:64px;font-size:.85rem;color:#6b7385}
+</style>
+</head>
+<body>
+<main>
+  <h1>${name}</h1>
+  <p class="tagline">${tagline}</p>
+  <a class="cta" href="${esc(cta)}">Empezar</a>
+${features ? `  <ul>\n${features}\n  </ul>` : ""}
+  <footer>Generado por Medfex · Campaña ${esc(campaign.id)}</footer>
+</main>
+</body>
+</html>
+`
+  }
+}

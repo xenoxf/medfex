@@ -9,7 +9,7 @@ import type { AppContainer } from "../container.js"
  *   listDrafts / toolchain / audit      -> GETs de abajo
  */
 export function promotionRoutes(c: AppContainer): Route[] {
-  const { promotion, channels, campaignsStore, drafts, accounts, audit, approvals } = c
+  const { promotion, channels, campaignsStore, drafts, accounts, audit, approvals, connectors, landing } = c
   return [
     { method: "GET", pattern: "/api/promotion/channels", handler: ({ query }) => channels.list((query.get("kind") as never) ?? undefined) },
     { method: "GET", pattern: "/api/promotion/channels/recommended", handler: ({ query }) => promotion.recommendChannels({ prompt: query.get("prompt") ?? "", audienceHint: query.get("audience") ?? undefined, tagline: query.get("tagline") ?? undefined, appName: query.get("app") ?? undefined }, Number(query.get("limit") ?? 6)) },
@@ -31,5 +31,14 @@ export function promotionRoutes(c: AppContainer): Route[] {
     { method: "POST", pattern: "/api/promotion/permissions/decide", handler: ({ body }) => approvals.decide(body) },
     { method: "GET", pattern: "/api/promotion/audit", handler: ({ query }) => audit.list({ campaignID: query.get("campaignID") ?? undefined, limit: Number(query.get("limit") ?? 200) }) },
     { method: "GET", pattern: "/api/promotion/toolchain", handler: ({ query }) => promotion.toolchain(query.get("campaignID") ?? undefined) },
+
+    // --- Conectores (botón "Conectar con X", estilo ChatGPT) y landing ---
+    { method: "GET", pattern: "/api/promotion/connectors", handler: () => connectors.list() },
+    { method: "GET", pattern: "/api/promotion/connectors/:platform/access-path", handler: ({ params, query }) => ({ platform: params.platform, paths: connectors.accessPaths(params.platform!, { computerUseReliable: query.get("computerUseReliable") !== "false" }) }) },
+    { method: "GET", pattern: "/api/promotion/connectors/:platform", handler: ({ params }) => connectors.get(params.platform!) ?? { error: "plataforma no encontrada" } },
+    { method: "POST", pattern: "/api/promotion/connectors/:platform/connect-intent", handler: ({ params }) => connectors.connectIntent(params.platform!) },
+    { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/landing/generate", handler: ({ params }) => landing.generate(params.campaignID!) },
+    { method: "GET", pattern: "/api/promotion/campaigns/:campaignID/landing", handler: ({ params }) => landing.list(params.campaignID!) },
+    { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/landing/deploy", handler: ({ params, body }) => landing.deploy(params.campaignID!, body.platform, { computerUseReliable: body.computerUseReliable }) },
   ]
 }

@@ -83,6 +83,23 @@
           "TELEGRAM_BOT_TOKEN": "{env:TELEGRAM_BOT_TOKEN}"
         }
       },
+      // Plataformas completas para publicar la landing (MCP oficial + OAuth con botón "Conectar" de la app).
+      // Al conectarse, OpenCode completa el flujo OAuth/PKCE en el navegador del usuario.
+      "netlify": {
+        "type": "remote",
+        "url": "https://mcp.netlify.com/mcp",
+        "disabled": true
+      },
+      "vercel": {
+        "type": "remote",
+        "url": "https://mcp.vercel.com",
+        "disabled": true
+      },
+      "wix": {
+        "type": "remote",
+        "url": "https://mcp.wix.com/mcp",
+        "disabled": true
+      },
       // Búsqueda web de pago (mejor calidad de resultados). Pon TAVILY_API_KEY en el entorno y quita disabled.
       "tavily": {
         "type": "remote",

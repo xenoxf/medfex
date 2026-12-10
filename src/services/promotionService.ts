@@ -1,5 +1,5 @@
 import { api } from "./transport"
-import type { Campaign, Draft, PromotionChannel, PromotionInput, ToolchainReport } from "../types/promotion"
+import type { Campaign, ConnectIntent, ConnectorPlatform, Draft, HostingPlatformId, LandingSite, PromotionChannel, PromotionInput, ToolchainReport } from "../types/promotion"
 
 /**
  * Caso de uso principal de Medfex en 4 verbos para la UI:
@@ -39,6 +39,23 @@ export const promotionService = {
   /** Aprueba un borrador: el agente lo publica y verifica; la UI solo muestra el resultado. */
   approvePublish: (campaignID: string, draftID: string) =>
     api.post(`/api/promotion/campaigns/${campaignID}/drafts/${draftID}/approve`, {}),
+
+  /** Plataformas completas con MCP+OAuth (Netlify/Vercel/Wix) para el botón "Conectar". */
+  connectors: () => api.get<ConnectorPlatform[]>("/api/promotion/connectors"),
+
+  /** Intent de conexión: la UI abre authUrl; OpenCode completa el OAuth del MCP al conectar. */
+  connectIntent: (platform: HostingPlatformId) => api.post<ConnectIntent>(`/api/promotion/connectors/${platform}/connect-intent`, {}),
+
+  /** Orden de vías para una plataforma (computer_use primero si el modelo resiste). */
+  accessPaths: (platform: HostingPlatformId, computerUseReliable = true) =>
+    api.get<{ platform: string; paths: string[] }>(`/api/promotion/connectors/${platform}/access-path?computerUseReliable=${computerUseReliable}`),
+
+  /** Genera la landing del producto en el workspace de la campaña. */
+  generateLanding: (campaignID: string) => api.post<LandingSite>(`/api/promotion/campaigns/${campaignID}/landing/generate`, {}),
+
+  /** Despliega la landing en la plataforma elegida siguiendo la política de acceso. */
+  deployLanding: (campaignID: string, platform: HostingPlatformId, computerUseReliable = true) =>
+    api.post<{ site: LandingSite; accessPath: string; connectIntent?: ConnectIntent }>(`/api/promotion/campaigns/${campaignID}/landing/deploy`, { platform, computerUseReliable }),
 
   /** Estado de navegador/Computer Use/MCPs para enseñar avisos accionables en la UI. */
   toolchain: (campaignID?: string) => api.get<ToolchainReport>(`/api/promotion/toolchain${campaignID ? `?campaignID=${campaignID}` : ""}`),

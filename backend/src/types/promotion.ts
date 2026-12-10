@@ -114,6 +114,53 @@ export interface AccountRecord {
   createdAt: number
 }
 
+/** Plataformas completas (no VPS vacíos) donde el agente puede publicar la landing/sitio. */
+export type HostingPlatformId = "netlify" | "vercel" | "wix"
+
+/**
+ * Vías de acceso a una plataforma externa, en el orden que fijó el producto:
+ * 1. computer_use  — el agente maneja el navegador/escritorio con la cuenta del producto.
+ * 2. mcp           — MCP oficial de la plataforma con la cuenta ya conectada (botón "Conectar" tipo ChatGPT).
+ * 3. user_session  — la persona inicia sesión con el botón de la app; el agente continúa en esa sesión.
+ * Se usa computer_use siempre que el modelo resista; mcp/user_session son el respaldo
+ * cuando la plataforma exige OAuth/seguridad extra o el modelo no llega con Computer Use.
+ */
+export type AccessPathType = "computer_use" | "mcp" | "user_session"
+
+export interface ConnectorPlatform {
+  id: HostingPlatformId
+  name: string
+  mcpUrl: string
+  mcpServerName: string
+  loginUrl: string
+  docsUrl: string
+  authType: "oauth"
+  notes: string
+}
+
+export interface ConnectIntent {
+  platform: HostingPlatformId
+  buttonLabel: string
+  authUrl: string
+  mcpUrl: string
+  instructions: string
+  status: "awaiting_user_signin"
+}
+
+export type LandingStatus = "generated" | "deploy_requested" | "deploying" | "live" | "blocked" | "failed"
+
+export interface LandingSite {
+  id: string
+  campaignID: string
+  platform: HostingPlatformId
+  status: LandingStatus
+  accessPath?: AccessPathType
+  localDir: string
+  url?: string
+  createdAt: number
+  updatedAt: number
+}
+
 export interface ToolchainReport {
   browser: { playwrightMcp: boolean; detail: string }
   computerUse: { installed: boolean; doctorOk: boolean; detail: string }

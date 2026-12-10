@@ -17,6 +17,8 @@ import { ApprovalGateService } from "./services/promotion/ApprovalGateService.js
 import { PromotionService } from "./services/promotion/PromotionService.js"
 import { BrowserService } from "./services/browser/BrowserService.js"
 import { ComputerUseService } from "./services/computer-use/ComputerUseService.js"
+import { ConnectorService } from "./services/landing/ConnectorService.js"
+import { LandingService } from "./services/landing/LandingService.js"
 import type { BackendConfig } from "./types/config.js"
 
 /**
@@ -54,6 +56,8 @@ export class AppContainer {
   readonly audit: AuditService
   readonly approvals: ApprovalGateService
   readonly promotion: PromotionService
+  readonly connectors: ConnectorService
+  readonly landing: LandingService
 
   constructor(configOverrides: Partial<BackendConfig> = {}) {
     this.configService = new ConfigService(configOverrides)
@@ -99,6 +103,8 @@ export class AppContainer {
       approvals: this.approvals,
       audit: this.audit,
     })
+    this.connectors = new ConnectorService()
+    this.landing = new LandingService({ campaigns: this.campaignsStore, sessions: this.sessions, mcp: this.mcp, connectors: this.connectors })
   }
 
   /** Calienta el host embebido y arranca el fan-out de eventos, sin bloquear al servidor HTTP. */

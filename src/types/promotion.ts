@@ -69,6 +69,41 @@ export interface Draft {
   publishedUrl?: string
 }
 
+export type HostingPlatformId = "netlify" | "vercel" | "wix"
+export type AccessPathType = "computer_use" | "mcp" | "user_session"
+
+export interface ConnectorPlatform {
+  id: HostingPlatformId
+  name: string
+  mcpUrl: string
+  mcpServerName: string
+  loginUrl: string
+  docsUrl: string
+  authType: "oauth"
+  notes: string
+}
+
+export interface ConnectIntent {
+  platform: HostingPlatformId
+  buttonLabel: string
+  authUrl: string
+  mcpUrl: string
+  instructions: string
+  status: "awaiting_user_signin"
+}
+
+export interface LandingSite {
+  id: string
+  campaignID: string
+  platform: HostingPlatformId
+  status: "generated" | "deploy_requested" | "deploying" | "live" | "blocked" | "failed"
+  accessPath?: AccessPathType
+  localDir: string
+  url?: string
+  createdAt: number
+  updatedAt: number
+}
+
 export interface ToolchainReport {
   browser: { playwrightMcp: boolean; detail: string }
   computerUse: { installed: boolean; doctorOk: boolean; detail: string }
