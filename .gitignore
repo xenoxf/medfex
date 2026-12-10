@@ -25,6 +25,8 @@ src-tauri/binaries/medfex-backend-*
 .env.*
 !.env.example
 
+.playwright-mcp/
+
 # sistema/editor
 .DS_Store
 .idea/

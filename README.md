@@ -167,6 +167,13 @@ Verificado en el entorno de desarrollo: el binario Tauri compila con Cargo y, la
 - Sin cuentas falsas, sin resolver captchas/2FA, sin publicar borradores no aprobados (reglas en agentes/skills y en el orquestador).
 - Auditoría de campañas, aprobaciones y decisiones de permisos en `<dataDir>/audit.jsonl`.
 
+## Frontend (tema claro crema, elementos estilo OpenChamber)
+
+Layout propio `sidebar | zona central`: el tablero muestra cada campaña como **nota de papel** (título, descripción corta, estado) con **buscador + botón “Nueva campaña” en la misma fila**. Al crear, la zona central entera es la sesión de nueva campaña: prompt grande con **dictado por voz (STT)** y **módulos de recursos como tarjetas dinámicas** (“Identidad”, “Imágenes del producto”, “Enlaces”…; se crean, renombran, adjuntan imágenes/archivos y se aplanan a recursos que el agente interpreta). Al abrir una nota, la campaña ocupa la zona central con pestañas estilo OpenChamber: Chat en vivo (actividad agrupada, composer, permisos), Borradores (A/B, publicar), Resumen (landing Netlify/Vercel/Wix, cuentas cifradas, presupuesto), Assets, Inbox y Calendario. Vistas extra: Canales, Conectores y Sistema (doctor + notificaciones + biblioteca).
+
+![Tablero de campañas](docs/ui/board.png)
+![Nueva campaña con módulos](docs/ui/new-campaign.png)
+
 ## Los 20 puntos (implementados)
 
 | # | Punto | Dónde |

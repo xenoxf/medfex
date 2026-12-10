@@ -57,9 +57,22 @@ export class ApiServer {
     this.server = null
   }
 
-  private sendJson(res: ServerResponse, status: number, payload: unknown): void {
+  /** CORS solo para orígenes loopback de desarrollo (vite en el navegador); el token sigue siendo obligatorio. */
+  private corsHeaders(req: IncomingMessage): Record<string, string> {
+    const origin = req.headers.origin ?? ""
+    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      return {
+        "access-control-allow-origin": origin,
+        "access-control-allow-headers": "authorization, content-type",
+        "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
+      }
+    }
+    return {}
+  }
+
+  private sendJson(req: IncomingMessage, res: ServerResponse, status: number, payload: unknown): void {
     const body = JSON.stringify(toJsonSafe(payload))
-    res.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(body) })
+    res.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(body), ...this.corsHeaders(req) })
     res.end(body)
   }
 
@@ -89,11 +102,16 @@ export class ApiServer {
     const url = new URL(req.url ?? "/", "http://localhost")
     const pathname = url.pathname
     try {
+      if (req.method === "OPTIONS") {
+        res.writeHead(204, this.corsHeaders(req))
+        res.end()
+        return
+      }
       if (req.method === "GET" && pathname === "/health") {
-        return this.sendJson(res, 200, { ok: true, service: "medfex-backend", version: "0.1.0" })
+        return this.sendJson(req, res, 200, { ok: true, service: "medfex-backend", version: "0.1.0" })
       }
       if (!this.authorized(req)) {
-        return this.sendJson(res, 401, { error: { code: "UNAUTHORIZED", message: "Token inválido" } })
+        return this.sendJson(req, res, 401, { error: { code: "UNAUTHORIZED", message: "Token inválido" } })
       }
       if (req.method === "GET" && pathname === "/api/events") return this.handleEvents(req, res)
 
@@ -104,13 +122,13 @@ export class ApiServer {
         if (!params) continue
         const body = method === "GET" || method === "DELETE" ? {} : await this.readBody(req)
         const out = await route.handler({ params, query: url.searchParams, body, config: this.config })
-        return this.sendJson(res, 200, out === undefined ? { ok: true } : out)
+        return this.sendJson(req, res, 200, out === undefined ? { ok: true } : out)
       }
-      return this.sendJson(res, 404, { error: { code: "NOT_FOUND", message: `Ruta no encontrada: ${method} ${pathname}` } })
+      return this.sendJson(req, res, 404, { error: { code: "NOT_FOUND", message: `Ruta no encontrada: ${method} ${pathname}` } })
     } catch (err) {
       const e = toAppError(err)
       if (!(err instanceof AppError)) console.error("[api]", e.message)
-      return this.sendJson(res, e.status, { error: { code: e.code, message: e.message } })
+      return this.sendJson(req, res, e.status, { error: { code: e.code, message: e.message } })
     }
   }
 
@@ -120,6 +138,7 @@ export class ApiServer {
       "content-type": "text/event-stream",
       "cache-control": "no-cache",
       connection: "keep-alive",
+      ...this.corsHeaders(_req),
     })
     const off = this.events.on((event) => {
       res.write(`data: ${JSON.stringify(event)}\n\n`)

@@ -68,6 +68,7 @@ export const promotionService = {
   notifications: (campaignID?: string, unreadOnly = false) =>
     api.get<AppNotification[]>(`/api/promotion/notifications?unread=${unreadOnly}${campaignID ? `&campaignID=${campaignID}` : ""}`),
   markNotificationRead: (id: string) => api.post(`/api/promotion/notifications/${id}/read`, {}),
+  markAllNotificationsRead: (campaignID?: string) => api.post("/api/promotion/notifications/read-all", { campaignID }),
 
   /** Plan de assets por canal (qué existe, qué generar/capturar/grabar). */
   assetsPlan: (campaignID: string) => api.get<{ tasks: AssetTask[]; available: string[]; missing: number }>(`/api/promotion/campaigns/${campaignID}/assets/plan`),
@@ -97,6 +98,8 @@ export const promotionService = {
     api.post(`/api/promotion/campaigns/${campaignID}/accounts`, account),
 
   landingList: (campaignID: string) => api.get<LandingSite[]>(`/api/promotion/campaigns/${campaignID}/landing`),
+
+  channelsHealth: (refresh = false) => api.get<Array<{ channelID: string; url: string; checkedAt: number; ok: boolean; httpStatus?: number; stale: boolean }>>(`/api/promotion/channels/health?refresh=${refresh}`),
 
   /** Estado de navegador/Computer Use/MCPs para enseñar avisos accionables en la UI. */
   toolchain: (campaignID?: string) => api.get<ToolchainReport>(`/api/promotion/toolchain${campaignID ? `?campaignID=${campaignID}` : ""}`),
