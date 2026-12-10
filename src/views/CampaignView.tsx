@@ -71,9 +71,13 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
   useEffect(() => { void load() }, [campaignID])
 
   function onTabsKeyDown(e: ReactKeyboardEvent<HTMLElement>) {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return
-    const current = TABS.findIndex((t) => t.id === tab)
-    const nextIndex = (current + (e.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length
+    const current = TABS.findIndex((item) => item.id === tab)
+    let nextIndex: number
+    if (e.key === "ArrowRight") nextIndex = (current + 1) % TABS.length
+    else if (e.key === "ArrowLeft") nextIndex = (current - 1 + TABS.length) % TABS.length
+    else if (e.key === "Home") nextIndex = 0
+    else if (e.key === "End") nextIndex = TABS.length - 1
+    else return
     e.preventDefault()
     setTab(TABS[nextIndex].id)
     e.currentTarget.querySelectorAll<HTMLButtonElement>("[role='tab']")[nextIndex]?.focus()
@@ -119,13 +123,13 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
 
       <nav className="tabs" style={{ padding: "0 16px" }} role="tablist" aria-label={t.campaignSections} onKeyDown={onTabsKeyDown}>
         {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`tab${tab === t.id ? " active" : ""}`} onClick={() => { campaignLog.info(`pestaña -> ${t.id} (campaña ${campaignID})`); setTab(t.id) }}>
+          <button key={t.id} id={`tab-${t.id}`} role="tab" aria-selected={tab === t.id} aria-controls={`panel-${t.id}`} tabIndex={tab === t.id ? 0 : -1} className={`tab${tab === t.id ? " active" : ""}`} onClick={() => { campaignLog.info(`pestaña -> ${t.id} (campaña ${campaignID})`); setTab(t.id) }}>
             {t.icon} {t.label}
           </button>
         ))}
       </nav>
 
-      <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: tab === "chat" ? "hidden" : undefined }}>
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: tab === "chat" ? "hidden" : undefined }}>
         {tab === "chat" && <ChatTab campaign={campaign} />}
         {tab !== "chat" && (
           <div className="central-scroll">

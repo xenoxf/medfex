@@ -37,6 +37,7 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
   const [draft, setDraft] = useState("")
   const [error, setError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const stickToBottomRef = useRef(true)
   const recognitionRef = useRef<any>(null)
   const [listening, setListening] = useState(false)
   const { t } = useI18n()
@@ -99,8 +100,17 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
   }, [sessionID])
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
+    const el = scrollRef.current
+    if (!el || !stickToBottomRef.current) return
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion ? "auto" : "smooth" })
   }, [messages, streaming, activities])
+
+  function onChatScroll() {
+    const el = scrollRef.current
+    if (!el) return
+    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140
+  }
 
   async function send() {
     const text = draft.trim()
@@ -108,6 +118,7 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
     chatLog.info(`enviando mensaje al promoter en sesión ${sessionID}: ${text.length} chars`)
     setError(null)
     setDraft("")
+    stickToBottomRef.current = true
     setBusy(true)
     setActivities((a) => [...a.slice(-19), { id: `u-${Date.now()}`, label: "Mensaje enviado al promoter", at: Date.now() }])
     try {
@@ -176,7 +187,7 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
         </div>
       )}
 
-      <div className="chat-scroll" ref={scrollRef}>
+      <div className="chat-scroll" ref={scrollRef} onScroll={onChatScroll}>
         <div className="chat-col">
           {activities.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
