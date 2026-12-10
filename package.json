@@ -1,0 +1,38 @@
+{
+  "name": "medfex",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Desktop app (Tauri + React + Vite) que promociona apps con un agente OpenCode embebido via @opencode/sdk. Backend en TypeScript por capas en /backend/src/services.",
+  "scripts": {
+    "dev": "vite",
+    "build:frontend": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "backend:dev": "tsx watch backend/src/index.ts",
+    "backend:build": "tsc -p backend/tsconfig.json",
+    "backend:start": "node backend/dist/index.js",
+    "backend:smoke": "tsx backend/scripts/smoke.ts",
+    "sidecar:build": "node scripts/build-sidecar.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p backend/tsconfig.json --noEmit",
+    "typecheck:frontend": "tsc -p tsconfig.json --noEmit",
+    "typecheck:backend": "tsc -p backend/tsconfig.json --noEmit",
+    "test": "tsx --test backend/test/*.test.ts"
+  },
+  "dependencies": {
+    "@opencode/sdk": "2.5.0",
+    "@tauri-apps/api": "^2.5.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.5.0",
+    "tsx": "^4.19.0",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.0"
+  }
+}

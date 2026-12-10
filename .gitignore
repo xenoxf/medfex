@@ -1,0 +1,30 @@
+# deps y builds
+node_modules/
+dist/
+dist-ssr/
+backend/dist/
+*.local
+
+# tauri
+src-tauri/target/
+src-tauri/binaries/medfex-backend-*
+!src-tauri/binaries/.gitkeep
+
+# datos locales del backend/campañas (nunca commitear sesiones, borradores ni auditoría)
+.medfex/
+.opencode-data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# secretos
+.env
+.env.*
+!.env.example
+
+# sistema/editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
