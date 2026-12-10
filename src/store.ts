@@ -1,6 +1,7 @@
 import { create } from "zustand"
 import { medfex } from "./services"
 import { createLogger, errorMessage } from "./services/logger"
+import { loadPreferences, savePreferences, type Preferences } from "./preferences"
 import type { Campaign } from "./types/promotion"
 
 export type View =
@@ -10,13 +11,16 @@ export type View =
   | { kind: "channels" }
   | { kind: "connectors" }
   | { kind: "system" }
+  | { kind: "settings" }
 
 interface AppState {
   view: View
   campaigns: Campaign[]
   backendOk: boolean | null
   unreadNotifications: number
+  prefs: Preferences
   setView: (view: View) => void
+  setPrefs: (patch: Partial<Preferences>) => void
   refreshCampaigns: () => Promise<void>
   refreshBackend: () => Promise<void>
   refreshUnread: () => Promise<void>
@@ -24,11 +28,18 @@ interface AppState {
 
 const storeLog = createLogger("store")
 
-export const useAppStore = create<AppState>((set) => ({
+export const useAppStore = create<AppState>((set, get) => ({
   view: { kind: "board" },
   campaigns: [],
   backendOk: null,
   unreadNotifications: 0,
+  prefs: loadPreferences(),
+  setPrefs: (patch) => {
+    const next = { ...get().prefs, ...patch }
+    savePreferences(next)
+    storeLog.info(`preferencias actualizadas lang=${next.lang} theme=${next.theme} accent=${next.accent} density=${next.density}`)
+    set({ prefs: next })
+  },
   setView: (view) => {
     storeLog.info(`cambio de vista -> ${view.kind}${view.kind === "campaign" ? `:${view.id}` : ""}`)
     set({ view })

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
-import { Bell, Compass, LayoutGrid, Megaphone, PanelLeftClose, PanelLeftOpen, Plug, Plus, Stethoscope, X } from "lucide-react"
+import { Bell, Compass, LayoutGrid, Megaphone, PanelLeftClose, PanelLeftOpen, Plug, Plus, Settings, Stethoscope, X } from "lucide-react"
+import { useI18n } from "../i18n"
 import { useAppStore, type View } from "../store"
 import { createLogger } from "../services/logger"
 
@@ -10,8 +11,8 @@ const STORAGE_KEY = "medfex:sidebar:v1"
 
 interface SidebarPrefs { width: number; collapsed: boolean }
 
-function NavItem({ active, onClick, icon, label, count, collapsed }: { active: boolean; onClick: () => void; icon: ReactNode; label: string; count?: number; collapsed: boolean }) {
-  const accessible = count !== undefined && count > 0 ? `${label}, ${count} sin leer` : label
+function NavItem({ active, onClick, icon, label, count, collapsed, unreadSuffix }: { active: boolean; onClick: () => void; icon: ReactNode; label: string; count?: number; collapsed: boolean; unreadSuffix: string }) {
+  const accessible = count !== undefined && count > 0 ? `${label}, ${count} ${unreadSuffix}` : label
   return (
     <button
       className={`navitem${active ? " active" : ""}`}
@@ -51,6 +52,7 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
   const refreshBackend = useAppStore((s) => s.refreshBackend)
   const refreshUnread = useAppStore((s) => s.refreshUnread)
   const refreshCampaigns = useAppStore((s) => s.refreshCampaigns)
+  const { t } = useI18n()
   const [prefs, setPrefs] = useState<SidebarPrefs>(loadPrefs)
   const closeRef = useRef<HTMLButtonElement>(null)
   const dragRef = useRef<{ startX: number; startW: number; pointerId: number } | null>(null)
@@ -119,22 +121,22 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
 
   return (
     <>
-      {mobileOpen && <button className="nav-backdrop" aria-label="Cerrar navegación" onClick={onClose} />}
+      {mobileOpen && <button className="nav-backdrop" aria-label={t.closeNavigation} onClick={onClose} />}
       <aside
         className={`sidebar${prefs.collapsed && !mobileOpen ? " sidebar-is-collapsed" : ""}${mobileOpen ? " sidebar-open" : ""}`}
         style={{ ["--sidebar-w" as string]: `${effectiveWidth}px` }}
-        aria-label="Navegación principal"
+        aria-label={t.workspace}
       >
         <div
           className="sidebar-resize"
           role="separator"
           aria-orientation="vertical"
-          aria-label="Redimensionar barra lateral"
+          aria-label={t.resizeSidebar}
           aria-valuemin={WIDTH_MIN}
           aria-valuemax={WIDTH_MAX}
           aria-valuenow={prefs.width}
           tabIndex={prefs.collapsed ? -1 : 0}
-          title="Arrastra para redimensionar"
+          title={t.resizeSidebarTitle}
           onPointerDown={startResize}
           onKeyDown={resizeByKeyboard}
         />
@@ -142,13 +144,13 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
           <div className="brand-mark"><Megaphone size={18} /></div>
           <div className="brand-text">
             <div className="brand-name">Medfex</div>
-            <div className="brand-sub">Tu app, promocionada sola</div>
+            <div className="brand-sub">{t.brandSub}</div>
           </div>
           <button
             ref={closeRef}
             className="btn btn-ghost btn-sm btn-icon sidebar-close"
             onClick={onClose}
-            aria-label="Cerrar navegación"
+            aria-label={t.closeNavigation}
           >
             <X size={16} />
           </button>
@@ -156,8 +158,8 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
             className="btn btn-ghost btn-sm btn-icon sidebar-toggle"
             onClick={() => { sidebarLog.debug(prefs.collapsed ? "expandiendo sidebar" : "colapsando sidebar a iconos"); setPrefs((p) => ({ ...p, collapsed: !p.collapsed })) }}
             aria-expanded={!prefs.collapsed}
-            aria-label={prefs.collapsed ? "Expandir barra lateral" : "Contraer barra lateral"}
-            title={prefs.collapsed ? "Expandir" : "Contraer"}
+            aria-label={prefs.collapsed ? t.expandSidebar : t.collapseSidebar}
+            title={prefs.collapsed ? t.expand : t.collapse}
           >
             {prefs.collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </button>
@@ -168,34 +170,35 @@ export default function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; 
             className="btn btn-primary"
             style={{ width: "100%", justifyContent: "center", height: 34 }}
             onClick={() => go({ kind: "new" })}
-            aria-label="Nueva campaña"
-            title={prefs.collapsed ? "Nueva campaña" : undefined}
+            aria-label={t.newCampaign}
+            title={prefs.collapsed ? t.newCampaign : undefined}
           >
-            <Plus size={15} /> <span className="new-campaign-label">Nueva campaña</span>
+            <Plus size={15} /> <span className="new-campaign-label">{t.newCampaign}</span>
           </button>
         </div>
 
-        <nav aria-label="Secciones">
-          <div className="side-section-label">Espacio de trabajo</div>
-          <NavItem active={isBoardArea} icon={<LayoutGrid size={16} />} label="Campañas" collapsed={prefs.collapsed} onClick={() => go({ kind: "board" })} />
-          <NavItem active={is("channels")} icon={<Compass size={16} />} label="Canales" collapsed={prefs.collapsed} onClick={() => go({ kind: "channels" })} />
-          <NavItem active={is("connectors")} icon={<Plug size={16} />} label="Conectores" collapsed={prefs.collapsed} onClick={() => go({ kind: "connectors" })} />
-          <NavItem active={is("system")} icon={<Stethoscope size={16} />} label="Sistema" count={unread} collapsed={prefs.collapsed} onClick={() => go({ kind: "system" })} />
+        <nav aria-label={t.workspace}>
+          <div className="side-section-label">{t.workspace}</div>
+          <NavItem active={isBoardArea} icon={<LayoutGrid size={16} />} label={t.campaigns} collapsed={prefs.collapsed} unreadSuffix={t.unreadSuffix} onClick={() => go({ kind: "board" })} />
+          <NavItem active={is("channels")} icon={<Compass size={16} />} label={t.channels} collapsed={prefs.collapsed} unreadSuffix={t.unreadSuffix} onClick={() => go({ kind: "channels" })} />
+          <NavItem active={is("connectors")} icon={<Plug size={16} />} label={t.connectors} collapsed={prefs.collapsed} unreadSuffix={t.unreadSuffix} onClick={() => go({ kind: "connectors" })} />
+          <NavItem active={is("system")} icon={<Stethoscope size={16} />} label={t.system} count={unread} collapsed={prefs.collapsed} unreadSuffix={t.unreadSuffix} onClick={() => go({ kind: "system" })} />
+          <NavItem active={is("settings")} icon={<Settings size={16} />} label={t.settings} collapsed={prefs.collapsed} unreadSuffix={t.unreadSuffix} onClick={() => go({ kind: "settings" })} />
         </nav>
 
         <div className="side-footer">
           <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
             <span className={`status-dot${backendOk === null ? "" : backendOk ? " ok" : " bad"}`} />
-            <span className="footer-label">Backend {backendOk === null ? "…" : backendOk ? "conectado" : "sin conexión"}</span>
+            <span className="footer-label">{t.backendWord} {backendOk === null ? "…" : backendOk ? t.backendConnected : t.backendDisconnected}</span>
           </div>
           <button
             className="btn btn-ghost btn-sm"
             style={{ marginTop: 6, paddingLeft: 0 }}
             onClick={() => go({ kind: "system" })}
-            aria-label={unread > 0 ? `${unread} notificaciones sin leer` : "Notificaciones"}
-            title={prefs.collapsed ? "Notificaciones" : undefined}
+            aria-label={unread > 0 ? `${unread} ${t.notifications.toLowerCase()} ${t.unreadSuffix}` : t.notifications}
+            title={prefs.collapsed ? t.notifications : undefined}
           >
-            <Bell size={13} /> <span className="footer-label">{unread > 0 ? `${unread} sin leer` : "Notificaciones"}</span>
+            <Bell size={13} /> <span className="footer-label">{unread > 0 ? `${unread} ${t.unreadSuffix}` : t.notifications}</span>
           </button>
         </div>
       </aside>
