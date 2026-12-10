@@ -17,6 +17,7 @@ import { LandingService } from "../src/services/landing/LandingService.js"
 import { isDoctorOk } from "../src/services/computer-use/ComputerUseService.js"
 import { EventService } from "../src/services/opencode/EventService.js"
 import { promotionRoutes } from "../src/routes/promotionRoutes.js"
+import { ConfigService } from "../src/services/config/ConfigService.js"
 
 function tmp() {
   return mkdtempSync(join(tmpdir(), "medfex-audit-"))
@@ -200,6 +201,24 @@ test("EventService: un listener lento no bloquea a los demás ni el stream", asy
   }
   await svc.stop()
   assert.deepEqual(fastReceived, ["one", "two"])
+})
+
+test("ConfigService: token de entorno vacío no deja el Bearer vacío; puerto y logLevel inválidos caen a defaults", () => {
+  const dir = tmp()
+  const prev = { token: process.env.MEDFEX_BACKEND_TOKEN, port: process.env.MEDFEX_BACKEND_PORT, level: process.env.MEDFEX_LOG_LEVEL }
+  process.env.MEDFEX_BACKEND_TOKEN = ""
+  process.env.MEDFEX_BACKEND_PORT = "abc"
+  process.env.MEDFEX_LOG_LEVEL = "verboso"
+  try {
+    const { config } = new ConfigService({ dataDir: dir })
+    assert.ok(config.token.length >= 32)
+    assert.equal(config.port, 47631)
+    assert.equal(config.logLevel, "warn")
+  } finally {
+    if (prev.token === undefined) delete process.env.MEDFEX_BACKEND_TOKEN; else process.env.MEDFEX_BACKEND_TOKEN = prev.token
+    if (prev.port === undefined) delete process.env.MEDFEX_BACKEND_PORT; else process.env.MEDFEX_BACKEND_PORT = prev.port
+    if (prev.level === undefined) delete process.env.MEDFEX_LOG_LEVEL; else process.env.MEDFEX_LOG_LEVEL = prev.level
+  }
 })
 
 test("promotionRoutes: /channels/health va antes de /channels/:channelID", () => {

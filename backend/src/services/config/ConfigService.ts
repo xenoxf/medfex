@@ -19,24 +19,29 @@ export class ConfigService {
     mkdirSync(dataDir, { recursive: true })
     mkdirSync(join(dataDir, "campaigns"), { recursive: true })
 
+    const envToken = process.env.MEDFEX_BACKEND_TOKEN?.trim()
     const token =
-      overrides.token ?? process.env.MEDFEX_BACKEND_TOKEN ?? this.loadOrCreateToken(join(dataDir, "token"))
+      overrides.token?.trim() || envToken || this.loadOrCreateToken(join(dataDir, "token"))
 
     const transportEnv = overrides.transport ?? (process.env.MEDFEX_TRANSPORT as BackendConfig["transport"] | undefined)
     const transport: "ipc" | "http" = transportEnv === "http" || transportEnv === "ipc"
       ? transportEnv
       : process.stdin.isTTY ? "http" : "ipc"
 
+    const portRaw = overrides.port ?? Number(process.env.MEDFEX_BACKEND_PORT ?? 47631)
+    const port = Number.isInteger(portRaw) && portRaw >= 0 && portRaw <= 65535 ? portRaw : 47631
+    const logLevelRaw = (overrides.logLevel ?? process.env.MEDFEX_LOG_LEVEL ?? "").toLowerCase()
+    const logLevel = (["debug", "info", "warn", "error"].includes(logLevelRaw) ? logLevelRaw : "warn") as BackendConfig["logLevel"]
     this.config = {
       transport,
-      port: overrides.port ?? Number(process.env.MEDFEX_BACKEND_PORT ?? 47631),
+      port,
       host: overrides.host ?? process.env.MEDFEX_BACKEND_HOST ?? "127.0.0.1",
       token,
       dataDir,
       databasePath: overrides.databasePath ?? join(dataDir, "opencode.db"),
       campaignsDir: overrides.campaignsDir ?? join(dataDir, "campaigns"),
       defaultModel: overrides.defaultModel ?? (process.env.MEDFEX_DEFAULT_MODEL || undefined),
-      logLevel: overrides.logLevel ?? (process.env.MEDFEX_LOG_LEVEL as BackendConfig["logLevel"]) ?? "warn",
+      logLevel,
       autoPermission: overrides.autoPermission ?? process.env.MEDFEX_AUTO_PERMISSION !== "false",
 
       requireApprovalBeforePublish: overrides.requireApprovalBeforePublish ?? process.env.MEDFEX_REQUIRE_APPROVAL === "true",

@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import type { BackendConfig } from "../types/config.js"
 import { badRequest, toAppError, toJsonSafe } from "../services/errors.js"
@@ -86,8 +87,9 @@ export class ApiServer {
   }
 
   private authorized(req: IncomingMessage): boolean {
-    const header = req.headers.authorization ?? ""
-    return header === `Bearer ${this.config.token}`
+    const expected = Buffer.from(`Bearer ${this.config.token}`, "utf8")
+    const received = Buffer.from(req.headers.authorization ?? "", "utf8")
+    return received.length === expected.length && timingSafeEqual(received, expected)
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
