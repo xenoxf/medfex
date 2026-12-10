@@ -15,6 +15,14 @@ function esc(text: string): string {
   return text.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[c]!)
 }
 
+function safeCtaUrl(value: string | undefined): string | undefined {
+  if (!value) return undefined
+  const url = value.trim()
+  if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url) || url.startsWith("#")) return url
+  if (url.startsWith("/") && !url.startsWith("//")) return url
+  return undefined
+}
+
 export class LandingService {
   constructor(private readonly deps: {
     campaigns: CampaignStore
@@ -108,7 +116,7 @@ export class LandingService {
     const { input } = campaign
     const name = esc(input.appName ?? campaign.slug)
     const tagline = esc(input.tagline ?? input.prompt)
-    const cta = input.appUrl ?? input.githubRepo ?? "#"
+    const cta = safeCtaUrl(input.appUrl) ?? safeCtaUrl(input.githubRepo) ?? "#"
     const features = (input.resources ?? [])
       .filter((r: AppResource) => r.label)
       .map((r: AppResource) => `        <li>${esc(r.label!)}</li>`)

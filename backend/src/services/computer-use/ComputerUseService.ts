@@ -8,6 +8,14 @@ const exec = promisify(execFile)
 
 export const COMPUTER_USE_STOP_FILE = join(tmpdir(), "medfex-computer-use-stop")
 
+export function isDoctorOk(output: string): boolean {
+  const out = output.toLowerCase()
+  if (!out.trim()) return false
+  if (/\b(not|never|no)\s+(ok|ready|granted)\b/.test(out)) return false
+  if (/\b(broken|denied|missing|failed|failure|error|without)\b/.test(out)) return false
+  return /(^|[\s:\-])ok\b|\bready\b|\bgranted\b/.test(out)
+}
+
 export class ComputerUseService {
   stopRequested(): boolean {
     return existsSync(COMPUTER_USE_STOP_FILE)
@@ -25,7 +33,7 @@ export class ComputerUseService {
     try {
       const { stdout, stderr } = await exec(bin, ["doctor"], { timeout: 20_000 })
       const out = `${stdout} ${stderr}`.trim()
-      const ok = /ok|ready|granted|accessibility.*(ok|granted)|screen recording.*(ok|granted)/i.test(out)
+      const ok = isDoctorOk(out)
       return { installed: true, doctorOk: ok, detail: out.slice(0, 500) || "doctor ejecutado sin salida" }
     } catch (err) {
       const e = err as { stdout?: string; stderr?: string; message?: string }

@@ -58,12 +58,23 @@ export class EventService {
           if (this.buffer.length > EventService.BUFFER_MAX) this.buffer.splice(0, this.buffer.length - EventService.BUFFER_MAX)
           for (const listener of this.listeners) {
             try {
-              await listener(appEvent)
+              const result = listener(appEvent) as unknown
+              if (result && typeof (result as { catch?: unknown }).catch === "function") {
+                void (result as Promise<unknown>).catch((err) => {
+                  this.droppedListeners++
+                  eventsLog.warn(`un listener falló con el evento ${appEvent.type} (caídos acumulados=${this.droppedListeners})`, errorMessage(err))
+                })
+              }
             } catch (err) {
               this.droppedListeners++
               eventsLog.warn(`un listener falló con el evento ${appEvent.type} (caídos acumulados=${this.droppedListeners})`, errorMessage(err))
             }
           }
+        }
+        if (this.running) {
+          eventsLog.warn(`stream de eventos cerrado por el host, re-suscribo en ${backoffMs}ms`)
+          await new Promise((r) => setTimeout(r, backoffMs))
+          backoffMs = Math.min(backoffMs * 2, 10_000)
         }
       } catch (err) {
         if (!this.running) break
@@ -76,6 +87,7 @@ export class EventService {
   }
 
   recent(limit = 100, since?: number): AppEvent[] {
+    if (!(limit > 0)) return []
     const all = since ? this.buffer.filter((e) => e.receivedAt >= since) : this.buffer
     return all.slice(-Math.min(limit, EventService.BUFFER_MAX))
   }

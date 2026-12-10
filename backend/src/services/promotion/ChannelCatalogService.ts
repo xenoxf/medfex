@@ -45,11 +45,14 @@ export class ChannelCatalogService {
 
   recommend(input: PromotionInput, limit = 6): Array<PromotionChannel & { score: number }> {
     const haystack = [input.prompt, input.audienceHint ?? "", input.tagline ?? "", input.appName ?? "", ...(input.constraints ?? [])].join(" ").toLowerCase()
+    const hasTag = (tag: string) => new RegExp(`(?<![a-z0-9áéíóúñü])${tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z0-9áéíóúñü])`).test(haystack)
+    const devTags = ["github", "open-source", "open source", "oss", "devtool", "devtools", "developer", "developers", "código", "codigo", "api", "cli", "sdk"]
+    const aiTags = ["ai", "ia", "gpt", "llm"]
     const scored = CHANNELS.map((c) => {
       let score = c.riskLevel === "high" ? 1 : 3
-      for (const tag of c.bestFor) if (haystack.includes(tag.toLowerCase())) score += 3
-      if (/github|open.?source|oss|devtool|developer|código|codigo|api|cli|sdk/.test(haystack) && (c.id === "hacker-news" || c.id === "devhunt")) score += 4
-      if (/ai|ia|gpt|llm/.test(haystack) && (c.id === "futurepedia" || c.id === "theresanaiforthat")) score += 4
+      for (const tag of c.bestFor) if (hasTag(tag.toLowerCase())) score += 3
+      if (devTags.some(hasTag) && (c.id === "hacker-news" || c.id === "devhunt")) score += 4
+      if (aiTags.some(hasTag) && (c.id === "futurepedia" || c.id === "theresanaiforthat")) score += 4
       if (input.channelIDs?.includes(c.id)) score += 10
       return { ...c, score }
     })

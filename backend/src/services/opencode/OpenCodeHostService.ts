@@ -37,7 +37,13 @@ export class OpenCodeHostService {
       },
     }).then(async (h: OpenCodeHost) => {
       if (this.config.autoPermission) {
-        await h.plugin(createAutoPermissionPlugin())
+        try {
+          await h.plugin(createAutoPermissionPlugin())
+        } catch (err) {
+          hostLog.error("falló el registro del plugin de auto-permiso; cierro el host recién creado para no dejarlo huérfano", err)
+          await h.close().catch(() => undefined)
+          throw err
+        }
         hostLog.info("plugin de auto-permiso registrado en el host")
       }
       this.host = h
