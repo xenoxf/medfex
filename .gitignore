@@ -3,6 +3,7 @@ node_modules/
 dist/
 dist-ssr/
 backend/dist/
+backend/dist-bundle/
 *.local
 
 # tauri
@@ -28,3 +29,5 @@ src-tauri/binaries/medfex-backend-*
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+src-tauri/gen/

@@ -43,17 +43,33 @@ mkdirSync(outDir, { recursive: true })
 const out = join(outDir, `medfex-backend-${triple}${process.platform === "win32" ? ".exe" : ""}`)
 console.log(`[sidecar] objetivo: ${out}`)
 
+let bunOk = false
 const bun = spawnSync(process.platform === "win32" ? "bun.exe" : "bun", ["--version"], { encoding: "utf8" })
 if (bun.status === 0) {
-  console.log("[sidecar] usando bun build --compile…")
-  const built = spawnSync("bun", ["build", entry, "--compile", `--outfile=${out}`], { cwd: root, stdio: "inherit" })
-  if (built.status !== 0) throw new Error("bun build --compile falló")
-  console.log("[sidecar] listo (binario bun).")
-} else if (process.platform !== "win32") {
-  console.log("[sidecar] bun no encontrado: wrapper dev con node (solo válido en esta máquina/repo).")
-  writeFileSync(out, `#!/bin/sh\nexec node "${entry}" "$@"\n`, { mode: 0o755 })
+  console.log("[sidecar] intentando bun build --compile…")
+  const built = spawnSync("bun", ["build", entry, "--compile", `--outfile=${out}`], { cwd: root, stdio: "pipe" })
+  if (built.status === 0) {
+    bunOk = true
+    console.log("[sidecar] listo (binario bun único).")
+  } else {
+    // El SDK trae requires dinámicos/dependencias opcionales que bun --compile no resuelve siempre: se cae al wrapper.
+    console.log("[sidecar] bun --compile no pudo empaquetar el SDK; usando wrapper con node.")
+  }
+}
+if (!bunOk && process.platform !== "win32") {
+  // Wrapper: resuelve backend/dist/src/index.js tanto en dev (repo) como en el bundle de Tauri
+  // (resources: ../backend/dist + ../node_modules junto a la app). Requiere Node >=20 en PATH.
+  const wrapper = `#!/bin/sh
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+for CANDIDATE in "$MEDFEX_BACKEND_ENTRY" "$DIR/../Resources/backend/dist/src/index.js" "$DIR/backend/dist/src/index.js" "$DIR/resources/backend/dist/src/index.js" "$DIR/../../backend/dist/src/index.js" "$DIR/../../../backend/dist/src/index.js"; do
+  if [ -n "$CANDIDATE" ] && [ -f "$CANDIDATE" ]; then exec node "$CANDIDATE" "$@"; fi
+done
+echo "medfex-backend: no se encuentra backend/dist/src/index.js (¿compilaste con npm run backend:build?)" >&2
+exit 1
+`
+  writeFileSync(out, wrapper, { mode: 0o755 })
   chmodSync(out, 0o755)
-  console.log("[sidecar] listo (wrapper). Para producción instala Bun: https://bun.sh")
-} else {
-  throw new Error("En Windows necesitas Bun (https://bun.sh) para compilar el sidecar: bun build --compile")
+  console.log("[sidecar] listo (wrapper node).")
+} else if (!bunOk) {
+  throw new Error("En Windows necesitas que bun --compile funcione o un Node SEA; revisa la salida de arriba.")
 }
