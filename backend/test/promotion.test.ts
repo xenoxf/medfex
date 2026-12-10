@@ -9,6 +9,8 @@ import { DraftService } from "../src/services/promotion/DraftService.js"
 import { ChannelCatalogService } from "../src/services/promotion/ChannelCatalogService.js"
 import { AuditService } from "../src/services/promotion/AuditService.js"
 import { ApprovalGateService } from "../src/services/promotion/ApprovalGateService.js"
+import { AccountService } from "../src/services/promotion/AccountService.js"
+import { PromotionService } from "../src/services/promotion/PromotionService.js"
 
 function tmp() {
   return mkdtempSync(join(tmpdir(), "medfex-test-"))
@@ -69,6 +71,34 @@ test("ChannelCatalogService recomienda según pistas", () => {
   assert.ok(recs.length > 0)
   assert.ok(recs.some((r) => r.id === "hacker-news"))
   assert.equal(catalog.get("no-existe"), undefined)
+})
+
+test("AccountService guarda credenciales solo en local y las redacta en la API", () => {
+  const dir = tmp()
+  const campaignsDir = join(dir, "campaigns")
+  const ws = new WorkspaceService(campaignsDir)
+  const store = new CampaignStore(campaignsDir)
+  const campaign = store.save(ws.createWorkspace({ prompt: "promociona mi app", appName: "Acc" }))
+  const accounts = new AccountService(store)
+  const saved = accounts.register(campaign.id, { channelID: "product-hunt", username: "miapp", email: "hola@miapp.example", password: "secreto-123" })
+  assert.equal(saved.passwordSet, true)
+  assert.equal("password" in saved, false)
+  const raw = readFileSync(join(campaign.workspaceDir, ".accounts.json"), "utf8")
+  assert.match(raw, /secreto-123/)
+  assert.equal(accounts.list(campaign.id)[0]?.username, "miapp")
+})
+
+test("Kickoff autónomo: la instrucción inicial autoriza publicar y crear assets/cuentas", () => {
+  const channels = new ChannelCatalogService()
+  const promotion = new PromotionService({ channels } as never)
+  const kickoff = promotion.buildKickoffPrompt({ id: "abc", channelIDs: ["devhunt"] } as never)
+  assert.match(kickoff, /AUTORIZACIÓN TOTAL/)
+  assert.match(kickoff, /PUBLICA directamente/)
+  assert.match(kickoff, /\.accounts\.json/)
+  assert.match(kickoff, /DevHunt/)
+  assert.ok(channels.get("devhunt"))
+  assert.ok(channels.get("bluesky"))
+  assert.ok(channels.recommend({ prompt: "mi herramienta para developers en github, un sdk" }).some((c) => c.id === "devhunt"))
 })
 
 test("ApprovalGateService degrada always->once al publicar y audita", async () => {

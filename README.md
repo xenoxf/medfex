@@ -1,6 +1,6 @@
 # Medfex
 
-App de escritorio (Tauri 2 + React + Vite) que promociona la app del usuario con un agente OpenCode embebido vía `@opencode/sdk`: la persona escribe algo como *"quiero que promociones mi app"*, adjunta sus recursos (link, repo de GitHub, imágenes, `.md`…) y el agente investiga canales, redacta borradores humanos y —solo con borrador aprobado— publica con navegador (Playwright/Chrome DevTools MCP) o Computer Use.
+App de escritorio (Tauri 2 + React + Vite) que promociona la app del usuario con un agente OpenCode embebido vía `@opencode/sdk`: la persona escribe algo como *"quiero que promociones mi app"*, adjunta sus recursos (link, repo de GitHub, imágenes, `.md`…) y con esa instrucción como autorización total el agente investiga canales, crea assets (imágenes/video si su modelo lo permite) y cuentas del producto, redacta textos humanos por canal y publica con MCPs de publicación, navegador (Playwright) o Computer Use — sin pedir aprobación por borrador.
 
 > Estado: **backend completo y verificado. Sin UI todavía** (por decisión del proyecto). La fachada frontend (`src/services`) ya expone funciones simples para construirla después.
 
@@ -85,8 +85,10 @@ scripts/build-sidecar.mjs     # genera src-tauri/binaries/medfex-backend-<triple
 - **MCPs declarados** en `.opencode/opencode.jsonc`:
   - `playwright` (`npx -y @playwright/mcp@latest`) — activo por defecto, headed.
   - `computer-use` (`open-computer-use mcp`) — **desactivado hasta instalar**: `npm i -g @opensymph/open-computer-use && ocu doctor`, luego quita `"disabled": true`. En macOS requiere Accessibility + Screen Recording.
+  - `publishing` (`@automatelab/content-distribution-mcp`: DEV.to, Hashnode, GitHub Discussions, Reddit, Bluesky por API) y `social` (`social-mcp`: X, LinkedIn, Discord, Telegram…) — desactivados hasta poner las keys del producto en el entorno (`DEV_TO_API_KEY`, `GITHUB_TOKEN`, `TWITTER_*`…).
   - `chrome-devtools`, `fetch` (uvx), `context7` (remoto), `tavily` (remoto, `TAVILY_API_KEY`) — desactivados por defecto, listos para activar.
-- **Catálogo de canales** integrado (`ChannelCatalogService`, 19 canales): Product Hunt, Show HN, Indie Hackers, Reddit, dev.to, Hashnode, BetaList, AlternativeTo, MicroLaunch, Uneed, Peerlist, Fazier, OpenHunts, Futurepedia, There's An AI For That, X, LinkedIn, YouTube… cada uno con tipo, vía de publicación (browser/api/computer_use/manual), riesgo anti-spam y notas.
+- **Catálogo de canales** integrado (`ChannelCatalogService`, 31 canales): Product Hunt, Show HN, Indie Hackers, Reddit, dev.to, Hashnode, BetaList, AlternativeTo, MicroLaunch, Uneed, Peerlist, Fazier, OpenHunts, Futurepedia, There's An AI For That, X, LinkedIn, YouTube, DevHunt, SaaSHub, TinyLaunch, Launching Next, GreatestStartups, SideProjectors, MakerHunt, Huzzler, Twelve Tools, Bluesky, Mastodon y GitHub Discussions — priorizando alta por email/API sin OAuth de terceros. Cada uno con tipo, vía de publicación (api/browser/computer_use/manual), riesgo anti-spam y notas.
+- **Cuentas del producto** (`AccountService`): las credenciales que crea el agente viven solo en `<workspace>/.accounts.json` (0600); la API las devuelve siempre redactadas.
 - **Skills anti-slop**: copys en ES/EN que suenan a maker real, etiquetes de comunidad por plataforma, playbook de launch y ejecución segura (parar en login/captcha/2FA, verificar con capturas).
 
 ### Auto-permiso (decisión del usuario)
@@ -97,24 +99,25 @@ Está en **tres capas**, para que el agente no pida permiso por ninguna tool:
 2. **Sesiones** — `SessionService.create` nace con `permissions: [{*, *, allow}]` si no se pasan reglas.
 3. **Plantilla/config** — `.opencode/opencode.jsonc` y la config global del usuario en `allow *`.
 
-La puerta que queda es de *workflow*: el promoter solo publica borradores marcados como aprobados. Si quieres reactivar además la degradación `always → once` del backend: `MEDFEX_REQUIRE_APPROVAL=true`. Verificación: `npx tsx backend/scripts/check-sdk-auto-permission.ts`.
+En el modelo autónomo, la instrucción inicial del usuario es la autorización: el promoter investiga, crea assets/cuentas y publica sin prompts. Si quieres el flujo clásico con revisión por borrador: crea la campaña con `autonomous: false`. Y la degradación `always → once` del backend se reactiva con `MEDFEX_REQUIRE_APPROVAL=true`. Verificación: `npx tsx backend/scripts/check-sdk-auto-permission.ts`.
 
 ## Uso desde la futura UI (ya listo)
 
 ```ts
 import { medfex } from "./services"
 
+// autonomous=true por defecto: esta llamada crea la campaña Y arranca sola la ejecución completa.
 const campaign = await medfex.promotion.startCampaign({
   prompt: "quiero que promociones mi app",
   appName: "MiApp", appUrl: "https://…", githubRepo: "https://github.com/…",
+  contactEmail: "hola@miapp.example",               // para crear las cuentas del producto
   audienceHint: "devs indie, tono directo",
   resources: [{ kind: "markdown", path: "README.md", content: "…" },
               { kind: "image", path: "shot.png", base64: "…" }],
 })
-await medfex.promotion.sendKickoff(campaign.id)          // el agente investiga y redacta
-const off = await medfex.sessions.onEvent((e) => render(e)) // texto/tools/permisos en vivo
-const drafts = await medfex.promotion.listDrafts(campaign.id)
-await medfex.promotion.approvePublish(campaign.id, drafts[0].id) // publica ESE borrador
+const off = await medfex.sessions.onEvent((e) => render(e)) // progreso en vivo: investiga, crea assets/cuentas, publica
+const drafts = await medfex.promotion.listDrafts(campaign.id) // borradores + URLs ya publicadas
+// (Opcional, campañas autonomous:false) await medfex.promotion.approvePublish(campaign.id, drafts[0].id)
 await medfex.promotion.toolchain()                        // avisos: falta Computer Use, etc.
 ```
 
