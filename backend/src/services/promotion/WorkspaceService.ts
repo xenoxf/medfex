@@ -1,5 +1,6 @@
-import { mkdirSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { randomUUID } from "node:crypto"
 import type { AppResource, Campaign, PromotionInput } from "../../types/promotion.js"
 import { badRequest } from "../errors.js"
@@ -17,7 +18,52 @@ function slugify(text: string): string {
  *     manifest.json     <- Campaign serializada (la lee CampaignStore)
  */
 export class WorkspaceService {
-  constructor(private readonly campaignsDir: string) {}
+  constructor(
+    private readonly campaignsDir: string,
+    private readonly templateDir?: string,
+  ) {}
+
+  /**
+   * Localiza la plantilla .opencode del proyecto (config + agentes + skills).
+   * OpenCode descubre la config desde el Location de la sesión, y las campañas
+   * viven fuera del repo: sin copiar la plantilla, el agente promoter no
+   * existiría en esas sesiones. Busca en: env, ancestros del cwd y del módulo.
+   */
+  findTemplateDir(): string | null {
+    if (this.templateDir && existsSync(join(this.templateDir, "opencode.jsonc"))) return this.templateDir
+    const envDir = process.env.MEDFEX_TEMPLATE_DIR
+    if (envDir && existsSync(join(envDir, "opencode.jsonc"))) return envDir
+    const starts = [process.cwd(), dirname(fileURLToPath(import.meta.url))]
+    for (const start of starts) {
+      let dir = resolve(start)
+      for (let i = 0; i < 8; i++) {
+        const candidate = join(dir, ".opencode")
+        if (existsSync(join(candidate, "agents", "promoter.md"))) return candidate
+        const parent = dirname(dir)
+        if (parent === dir) break
+        dir = parent
+      }
+    }
+    return null
+  }
+
+  /** Copia la plantilla OpenCode (opencode.jsonc en raíz + .opencode/{agents,skills,commands} + AGENTS.md) al workspace. */
+  installTemplate(workspaceDir: string): boolean {
+    const template = this.findTemplateDir()
+    if (!template) return false
+    try {
+      cpSync(join(template, "opencode.jsonc"), join(workspaceDir, "opencode.jsonc"))
+      for (const sub of ["agents", "skills", "commands"]) {
+        const src = join(template, sub)
+        if (existsSync(src)) cpSync(src, join(workspaceDir, ".opencode", sub), { recursive: true })
+      }
+      const agentsMd = join(template, "instructions", "AGENTS.md")
+      if (existsSync(agentsMd)) cpSync(agentsMd, join(workspaceDir, "AGENTS.md"))
+      return true
+    } catch {
+      return false
+    }
+  }
 
   createWorkspace(input: PromotionInput): Campaign {
     if (!input.prompt?.trim()) throw badRequest("prompt es obligatorio (ej: 'quiero que promociones mi app')")
@@ -63,6 +109,7 @@ export class WorkspaceService {
     ].filter((l) => l !== "").join("\n") + "\n"
     writeFileSync(briefPath, brief, "utf8")
     writeFileSync(join(dir, "RESUMEN.md"), "# Resumen (lo rellena el agente)\n", "utf8")
+    this.installTemplate(dir)
 
     const now = Date.now()
     return {

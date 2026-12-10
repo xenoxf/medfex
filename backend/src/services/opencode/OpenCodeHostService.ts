@@ -60,6 +60,16 @@ export class OpenCodeHostService {
     return host.server.info()
   }
 
+  /**
+   * Fuerza la (re)carga de config/agentes/skills/MCPs de un Location.
+   * Necesario tras instalar la plantilla .opencode en un workspace nuevo:
+   * el host embebido cachea la primera carga del Location.
+   */
+  async reloadLocation(directory: string): Promise<void> {
+    const host = await this.ensure()
+    await host.location.reload({ location: { directory } })
+  }
+
   async close(): Promise<void> {
     const host = this.host
     this.host = null

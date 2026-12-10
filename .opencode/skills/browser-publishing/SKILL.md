@@ -1,0 +1,28 @@
+---
+name: Browser Publishing
+description: Publicar un borrador aprobado en un sitio web con el navegador (MCP Playwright) — headed, snapshot->rellenar->verificar, parar en login/captcha/2FA. Úsala en cada alta vía browser.
+---
+
+# Browser Publishing (Playwright MCP)
+
+Precondición: el borrador está APROBADO (en la campaña o en el encargo del promoter). Sin aprobación, no abras el submit de nada: prepara y avisa.
+
+## Flujo por publicación
+1. Lee el borrador `drafts/<channel-id>.md`. Abre la URL de submit del canal en una pestaña nueva (navegador headed: la persona debe poder ver qué haces).
+2. Snapshot de la página. Localiza campos por su etiqueta/rol, nunca por coordenadas a ciegas.
+3. Rellena EXACTAMENTE el título y el cuerpo aprobados. Si un campo impone límites (caracteres, formato), adáptalo solo en lo mecánico (recortar respetando el sentido) y deja nota de ello.
+4. Sube los assets indicados (logo, capturas) desde `resources/`. Verifica que el sitio aceptó cada archivo (miniatura o nombre visible).
+5. Captura de verificación ANTES del submit: revisa título, cuerpo, link y assets en la captura.
+6. Submit: el click final pedirá permiso ("ask"). Es correcto — la persona confirma ahí también. No lo eludas reintentando por otra vía.
+7. Tras el envío, snapshot/captura nueva: confirma que el post existe (URL pública visible). Actualiza el borrador a `published` con su URL y anótalo en RESUMEN.md.
+
+## STOP — paras y avisas (sin insistir en bucle)
+- Sin sesión iniciada y el login no es tuyo: nunca escribas credenciales. Deja el borrador listo y escribe en RESUMEN.md: "pendiente de que inicies sesión en X".
+- Captcha, 2FA, verificación por email/teléfono, pago obligatorio no previsto.
+- El sitio reescribe tu texto, añade publicidad engañosa o muestra un error incoherente.
+- El formulario pide datos que no están en brief.md (precio, categoría forzada falsa…).
+
+## Higiene
+- Una pestaña/sitio por tarea; no abras el submit de otro canal "de paso".
+- Si el MCP de Playwright falla al arrancar, anota el error exacto (suele ser falta de browsers: `npx playwright install chromium`) y sugiere a la persona instalarlo o usar Computer Use como alternativa.
+- Nunca subas archivos que no estén en el borrador aprobado. Nunca aceptes cookies de marketing en nombre del usuario más allá de lo necesario para continuar.

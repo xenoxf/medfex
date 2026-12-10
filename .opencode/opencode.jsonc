@@ -1,0 +1,72 @@
+{
+  // Config de OpenCode V2 que el backend copia a cada workspace de campaña.
+  // Es la "caja de herramientas" del agente promoter: MCPs + permisos + skills.
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "promoter",
+  "experimental": {
+    "todo": true
+  },
+  "permissions": [
+    { "action": "websearch", "resource": "*", "effect": "allow" },
+    { "action": "webfetch", "resource": "*", "effect": "allow" },
+    { "action": "skill", "resource": "*", "effect": "allow" },
+    { "action": "read", "resource": "*", "effect": "allow" },
+    { "action": "edit", "resource": "*", "effect": "ask" },
+    { "action": "edit", "resource": "drafts/**", "effect": "allow" },
+    { "action": "edit", "resource": "RESUMEN.md", "effect": "allow" },
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "playwright_*", "resource": "*", "effect": "ask" },
+    { "action": "browser_*", "resource": "*", "effect": "ask" },
+    { "action": "open-computer-use_*", "resource": "*", "effect": "ask" },
+    { "action": "computer-use_*", "resource": "*", "effect": "ask" },
+    { "action": "chrome-devtools_*", "resource": "*", "effect": "ask" }
+  ],
+  "mcp": {
+    "timeout": { "startup": 90000, "catalog": 60000, "execution": 1800000 },
+    "servers": {
+      // Navegador real (headed): rellenar formularios, subir imágenes, verificar con capturas.
+      // Primera ejecución descarga el paquete (y puede pedir: npx playwright install chromium).
+      "playwright": {
+        "type": "local",
+        "command": ["npx", "-y", "@playwright/mcp@latest"],
+        "codemode": false
+      },
+      // Computer Use de escritorio (apps nativas, diálogos del SO). Requiere global:
+      //   npm i -g @opensymph/open-computer-use && ocu doctor
+      // y quitar "disabled" para activarlo. En macOS: permisos Accessibility + Screen Recording.
+      "computer-use": {
+        "type": "local",
+        "command": ["open-computer-use", "mcp"],
+        "disabled": true
+      },
+      // DevTools de Chrome adjunto (inspección avanzada). Actívalo si el sitio lo necesita.
+      "chrome-devtools": {
+        "type": "local",
+        "command": ["npx", "-y", "chrome-devtools-mcp@latest"],
+        "disabled": true
+      },
+      // Fetch como MCP (además del webfetch nativo). Requiere uv: https://docs.astral.sh/uv/
+      "fetch": {
+        "type": "local",
+        "command": ["uvx", "mcp-server-fetch"],
+        "disabled": true
+      },
+      // Docs de librerías (útil si hay que tocar la landing/repo de la app).
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp",
+        "disabled": true
+      },
+      // Búsqueda web de pago (mejor calidad de resultados). Pon TAVILY_API_KEY en el entorno y quita disabled.
+      "tavily": {
+        "type": "remote",
+        "url": "https://mcp.tavily.com/mcp",
+        "oauth": false,
+        "headers": { "Authorization": "Bearer {env:TAVILY_API_KEY}" },
+        "disabled": true
+      }
+    }
+  },
+  "skills": ["./.opencode/skills"],
+  "instructions": ["AGENTS.md"]
+}

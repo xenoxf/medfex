@@ -84,6 +84,7 @@ export class AppContainer {
     this.approvals = new ApprovalGateService(this.permissions, this.audit, this.config.requireApprovalBeforePublish)
     this.promotion = new PromotionService({
       config: this.config,
+      hosts: this.hosts,
       sessions: this.sessions,
       mcp: this.mcp,
       browser: this.browser,

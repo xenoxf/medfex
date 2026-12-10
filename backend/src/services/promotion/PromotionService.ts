@@ -2,6 +2,7 @@ import type { BackendConfig } from "../../types/config.js"
 import type { Campaign, PromotionChannel, PromotionInput, ToolchainReport } from "../../types/promotion.js"
 import { badRequest, notFound } from "../errors.js"
 import type { SessionService } from "../opencode/SessionService.js"
+import type { OpenCodeHostService } from "../opencode/OpenCodeHostService.js"
 import type { McpService } from "../opencode/McpService.js"
 import type { BrowserService } from "../browser/BrowserService.js"
 import type { ComputerUseService } from "../computer-use/ComputerUseService.js"
@@ -22,6 +23,7 @@ import type { DraftService } from "./DraftService.js"
 export class PromotionService {
   constructor(private readonly deps: {
     config: BackendConfig
+    hosts: OpenCodeHostService
     sessions: SessionService
     mcp: McpService
     browser: BrowserService
@@ -62,6 +64,9 @@ export class PromotionService {
     const channelIDs = input.channelIDs?.length ? input.channelIDs : recommended
     campaign.channelIDs = channelIDs
     this.deps.campaignsStore.update(campaign.id, { channelIDs })
+
+    // La plantilla .opencode ya está en el workspace; recarga el Location para que existan promoter/skills/MCPs.
+    await this.deps.hosts.reloadLocation(campaign.workspaceDir)
 
     const session = await this.deps.sessions.create({
       directory: campaign.workspaceDir,
