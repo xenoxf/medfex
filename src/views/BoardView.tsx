@@ -1,42 +1,57 @@
 import { useEffect, useMemo, useState } from "react"
 import { CalendarClock, FileText, Plus } from "lucide-react"
 import { Banner, EmptyState, SearchField } from "../components/primitives"
+import { useI18n, type Dict } from "../i18n"
 import { useAppStore } from "../store"
 import { createLogger } from "../services/logger"
 import type { Campaign, CampaignStatus } from "../types/promotion"
 
-const STATUS_LABEL: Record<CampaignStatus, { text: string; cls: string }> = {
-  draft: { text: "Borrador", cls: "chip-neutral" },
-  researching: { text: "Trabajando", cls: "chip-info" },
-  ready_to_review: { text: "Lista para revisar", cls: "chip-warn" },
-  approved: { text: "Aprobada", cls: "chip-accent" },
-  publishing: { text: "Publicando", cls: "chip-accent" },
-  done: { text: "Completada", cls: "chip-ok" },
-  failed: { text: "Falló", cls: "chip-err" },
-  archived: { text: "Archivada", cls: "chip-neutral" },
+const STATUS_CLS: Record<CampaignStatus, string> = {
+  draft: "chip-neutral",
+  researching: "chip-info",
+  ready_to_review: "chip-warn",
+  approved: "chip-accent",
+  publishing: "chip-accent",
+  done: "chip-ok",
+  failed: "chip-err",
+  archived: "chip-neutral",
 }
 
-function fmtDate(ts: number): string {
-  return new Date(ts).toLocaleDateString(undefined, { day: "numeric", month: "short" })
+function statusText(t: Dict, status: CampaignStatus): string {
+  switch (status) {
+    case "draft": return t.statusDraft
+    case "researching": return t.statusResearching
+    case "ready_to_review": return t.statusReadyToReview
+    case "approved": return t.statusApproved
+    case "publishing": return t.statusPublishing
+    case "done": return t.statusDone
+    case "failed": return t.statusFailed
+    case "archived": return t.statusArchived
+  }
+}
+
+function fmtDate(ts: number, locale: string): string {
+  return new Date(ts).toLocaleDateString(locale, { day: "numeric", month: "short" })
 }
 
 function PaperCard({ campaign, index, onOpen }: { campaign: Campaign; index: number; onOpen: () => void }) {
   const title = campaign.input.appName ?? campaign.slug
   const desc = campaign.input.tagline ?? campaign.input.prompt
-  const status = STATUS_LABEL[campaign.status]
+  const { t, locale } = useI18n()
+  const status = { text: statusText(t, campaign.status), cls: STATUS_CLS[campaign.status] }
   const rotate = [-0.8, 0.6, -0.4, 0.9, -0.6][index % 5]
   return (
     <button className="paper-note" style={{ ["--tilt" as string]: `${rotate}deg` }} onClick={onOpen} title={desc}>
       <div className="toolbar" style={{ gap: 6 }}>
         <span className={`chip ${status.cls}`}>{status.text}</span>
         <span className="spacer" />
-        <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{fmtDate(campaign.createdAt)}</span>
+        <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{fmtDate(campaign.createdAt, locale)}</span>
       </div>
       <span className="paper-title">{title}</span>
       <p className="desc">{desc}</p>
       <div className="meta">
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><FileText size={12} /> {campaign.draftIDs.length} borradores</span>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><CalendarClock size={12} /> {campaign.channelIDs.length} canales</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><FileText size={12} /> {campaign.draftIDs.length} {campaign.draftIDs.length === 1 ? t.draftOne : t.draftsMany}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><CalendarClock size={12} /> {campaign.channelIDs.length} {campaign.channelIDs.length === 1 ? t.channelOne : t.channelsMany}</span>
         {campaign.input.appUrl && <span className="mono">{campaign.input.appUrl.replace(/^https?:\/\//, "").slice(0, 28)}</span>}
       </div>
     </button>
@@ -51,6 +66,7 @@ export default function BoardView() {
   const refreshCampaigns = useAppStore((s) => s.refreshCampaigns)
   const setView = useAppStore((s) => s.setView)
   const [query, setQuery] = useState("")
+  const { t } = useI18n()
 
   useEffect(() => {
     boardLog.debug("montando tablero: refresco de campañas")
@@ -67,15 +83,16 @@ export default function BoardView() {
 
   return (
     <div className="central-scroll">
-      <h1 className="board-title">Tus campañas</h1>
+      <h1 className="board-title">{t.boardTitle}</h1>
 
       <div className="board-head">
         <div style={{ flex: 1, maxWidth: 520 }}>
           <SearchField
             value={query}
             onChange={setQuery}
-            placeholder="Buscar campañas por nombre o descripción…"
-            label="Buscar campañas"
+            placeholder={t.searchCampaignsPlaceholder}
+            label={t.searchCampaignsLabel}
+            clearLabel={t.clearSearch}
           />
         </div>
       </div>
@@ -84,16 +101,16 @@ export default function BoardView() {
         <div style={{ padding: "0 var(--gutter)" }}>
           <Banner
             tone="warn"
-            action={<button className="btn btn-sm" onClick={() => void refreshCampaigns()} aria-label="Reintentar conexión con el backend">Reintentar</button>}
+            action={<button className="btn btn-sm" onClick={() => void refreshCampaigns()} aria-label={t.retryBackendLabel}>{t.retry}</button>}
           >
-            <strong>Backend no disponible.</strong>{" "}
-            <span className="muted">El worker no respondió. En escritorio, `npm run tauri dev` lo compila y arranca solo; en navegador dev, deja corriendo `npm run backend:dev` en otra terminal.</span>
+            <strong>{t.backendUnavailable}</strong>{" "}
+            <span className="muted">{t.backendUnavailableHint}</span>
           </Banner>
         </div>
       )}
 
       {backendOk === null ? (
-        <div className="notes-grid" aria-label="Cargando campañas">
+        <div className="notes-grid" aria-label={t.loadingCampaigns}>
           <div className="skeleton" />
           <div className="skeleton" />
         </div>
@@ -101,25 +118,25 @@ export default function BoardView() {
         <div style={{ padding: "26px var(--gutter)" }}>
           {campaigns.length === 0 ? (
             <EmptyState
-              title="Todavía no hay campañas"
+              title={t.emptyNoCampaignsTitle}
               action={
                 <button className="btn btn-primary" onClick={() => setView({ kind: "new" })}>
-                  <Plus size={15} /> Crear tu primera campaña
+                  <Plus size={15} /> {t.createFirstCampaign}
                 </button>
               }
             >
-              <p>Crea la primera y el agente hace el resto.</p>
+              <p>{t.emptyNoCampaignsDesc}</p>
             </EmptyState>
           ) : (
             <EmptyState
-              title="Sin resultados para tu búsqueda"
+              title={t.emptyNoResultsTitle}
               action={
                 <button className="btn" onClick={() => setQuery("")}>
-                  Limpiar búsqueda
+                  {t.clearSearch}
                 </button>
               }
             >
-              <p>Nada coincide con “{query.trim()}”.</p>
+              <p>{t.noMatchesFor} “{query.trim()}”.</p>
             </EmptyState>
           )}
         </div>

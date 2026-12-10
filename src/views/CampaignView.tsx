@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { ArrowLeft, CalendarClock, FileText, Image as ImageIcon, Inbox, MessagesSquare, RefreshCw, ScrollText } from "lucide-react"
 import { EmptyState } from "../components/primitives"
+import { useI18n, type Dict } from "../i18n"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
 import { useAppStore } from "../store"
@@ -12,24 +13,28 @@ import { AssetsTab, CalendarTab, InboxTab } from "./campaign/MoreTabs"
 
 type TabId = "chat" | "drafts" | "overview" | "assets" | "inbox" | "calendar"
 
-const TABS: Array<{ id: TabId; label: string; icon: ReactNode }> = [
-  { id: "chat", label: "Chat", icon: <MessagesSquare size={14} /> },
-  { id: "drafts", label: "Borradores", icon: <FileText size={14} /> },
-  { id: "overview", label: "Resumen", icon: <ScrollText size={14} /> },
-  { id: "assets", label: "Assets", icon: <ImageIcon size={14} /> },
-  { id: "inbox", label: "Inbox", icon: <Inbox size={14} /> },
-  { id: "calendar", label: "Calendario", icon: <CalendarClock size={14} /> },
-]
+const STATUS_CLS: Record<CampaignStatus, string> = {
+  draft: "chip-neutral",
+  researching: "chip-info",
+  ready_to_review: "chip-warn",
+  approved: "chip-accent",
+  publishing: "chip-accent",
+  done: "chip-ok",
+  failed: "chip-err",
+  archived: "chip-neutral",
+}
 
-const STATUS_LABEL: Record<CampaignStatus, { text: string; cls: string }> = {
-  draft: { text: "Borrador", cls: "chip-neutral" },
-  researching: { text: "Trabajando", cls: "chip-info" },
-  ready_to_review: { text: "Lista para revisar", cls: "chip-warn" },
-  approved: { text: "Aprobada", cls: "chip-accent" },
-  publishing: { text: "Publicando", cls: "chip-accent" },
-  done: { text: "Completada", cls: "chip-ok" },
-  failed: { text: "Falló", cls: "chip-err" },
-  archived: { text: "Archivada", cls: "chip-neutral" },
+function statusText(t: Dict, status: CampaignStatus): string {
+  switch (status) {
+    case "draft": return t.statusDraft
+    case "researching": return t.statusResearching
+    case "ready_to_review": return t.statusReadyToReview
+    case "approved": return t.statusApproved
+    case "publishing": return t.statusPublishing
+    case "done": return t.statusDone
+    case "failed": return t.statusFailed
+    case "archived": return t.statusArchived
+  }
 }
 
 const campaignLog = createLogger("campaign")
@@ -40,6 +45,15 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
   const [campaign, setCampaign] = useState<Campaign | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<TabId>("chat")
+  const { t } = useI18n()
+  const TABS: Array<{ id: TabId; label: string; icon: ReactNode }> = [
+    { id: "chat", label: t.tabChat, icon: <MessagesSquare size={14} /> },
+    { id: "drafts", label: t.tabDrafts, icon: <FileText size={14} /> },
+    { id: "overview", label: t.tabOverview, icon: <ScrollText size={14} /> },
+    { id: "assets", label: t.tabAssets, icon: <ImageIcon size={14} /> },
+    { id: "inbox", label: t.tabInbox, icon: <Inbox size={14} /> },
+    { id: "calendar", label: t.tabCalendar, icon: <CalendarClock size={14} /> },
+  ]
 
   async function load() {
     campaignLog.debug(`cargando campaña ${campaignID}`)
@@ -50,7 +64,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
       setError(null)
     } catch (e) {
       campaignLog.error(`no se pudo cargar la campaña ${campaignID}`, errorMessage(e))
-      setError(e instanceof Error ? e.message : "No se pudo cargar la campaña")
+      setError(e instanceof Error ? e.message : t.campaignLoadErrorTitle)
     }
   }
 
@@ -68,11 +82,11 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
   if (error && !campaign) {
     return (
       <div className="pad">
-        <button className="btn btn-ghost btn-sm" onClick={() => setView({ kind: "board" })}><ArrowLeft size={14} /> Campañas</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => setView({ kind: "board" })}><ArrowLeft size={14} /> {t.campaigns}</button>
         <div style={{ marginTop: 16 }}>
           <EmptyState
-            title="No se pudo cargar la campaña"
-            action={<button className="btn btn-sm" onClick={() => setView({ kind: "board" })}><ArrowLeft size={14} /> Volver a campañas</button>}
+            title={t.campaignLoadErrorTitle}
+            action={<button className="btn btn-sm" onClick={() => setView({ kind: "board" })}><ArrowLeft size={14} /> {t.backToCampaigns}</button>}
           >
             <p>{error}</p>
           </EmptyState>
@@ -82,28 +96,28 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
   }
   if (!campaign) {
     return (
-      <div className="pad" aria-label="Cargando campaña">
+      <div className="pad" aria-label={t.campaignLoading}>
         <div className="skeleton" style={{ minHeight: 44, marginBottom: 14 }} />
         <div className="skeleton" />
       </div>
     )
   }
 
-  const status = STATUS_LABEL[campaign.status]
+  const status = { text: statusText(t, campaign.status), cls: STATUS_CLS[campaign.status] }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
       <div className="toolbar" style={{ padding: "14px var(--gutter) 8px" }}>
-        <button className="btn btn-ghost btn-sm" onClick={() => { void refreshCampaigns(); setView({ kind: "board" }) }} aria-label="Volver a campañas">
+        <button className="btn btn-ghost btn-sm" onClick={() => { void refreshCampaigns(); setView({ kind: "board" }) }} aria-label={t.backToCampaigns}>
           <ArrowLeft size={14} />
         </button>
         <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{campaign.input.appName ?? campaign.slug}</h1>
         <span className={`chip ${status.cls}`}>{status.text}</span>
         <span className="spacer" />
-        <button className="btn btn-sm" onClick={() => void load()}><RefreshCw size={13} /> Actualizar</button>
+        <button className="btn btn-sm" onClick={() => void load()}><RefreshCw size={13} /> {t.updateAction}</button>
       </div>
 
-      <nav className="tabs" style={{ padding: "0 16px" }} role="tablist" aria-label="Secciones de la campaña" onKeyDown={onTabsKeyDown}>
+      <nav className="tabs" style={{ padding: "0 16px" }} role="tablist" aria-label={t.campaignSections} onKeyDown={onTabsKeyDown}>
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={`tab${tab === t.id ? " active" : ""}`} onClick={() => { campaignLog.info(`pestaña -> ${t.id} (campaña ${campaignID})`); setTab(t.id) }}>
             {t.icon} {t.label}

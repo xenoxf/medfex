@@ -4,6 +4,7 @@ import {
   Rocket, StickyNote, X,
 } from "lucide-react"
 import { Banner } from "../components/primitives"
+import { useI18n, type Dict } from "../i18n"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
 import { useAppStore } from "../store"
@@ -12,12 +13,12 @@ import type { AppResource } from "../types/promotion"
 interface AttachedFile { name: string; isImage: boolean; base64?: string; content?: string; mime?: string; previewUrl?: string }
 interface ResourceModule { id: string; title: string; text: string; files: AttachedFile[] }
 
-const PRESETS = [
-  { title: "Identidad", icon: Fingerprint, hint: "Nombre del producto, web, email de contacto, qué hace en una línea…" },
-  { title: "Imágenes del producto", icon: ImageIcon, hint: "Adjunta capturas/logo con el botón de abajo, o pega URLs de imágenes…" },
-  { title: "Enlaces", icon: Link2, hint: "Web, demo, repo de GitHub, tienda de apps, video…" },
-  { title: "Documentos", icon: FileText, hint: "Pega el README/markdown clave o adjunta el archivo…" },
-  { title: "Notas sueltas", icon: StickyNote, hint: "Todo lo demás, sin orden: la app lo interpreta…" },
+const PRESETS: Array<{ title: string; icon: typeof Fingerprint; labelKey: keyof Dict; hintKey: keyof Dict }> = [
+  { title: "Identidad", icon: Fingerprint, labelKey: "presetIdentity", hintKey: "hintIdentity" },
+  { title: "Imágenes del producto", icon: ImageIcon, labelKey: "presetImages", hintKey: "hintImages" },
+  { title: "Enlaces", icon: Link2, labelKey: "presetLinks", hintKey: "hintLinks" },
+  { title: "Documentos", icon: FileText, labelKey: "presetDocuments", hintKey: "hintDocuments" },
+  { title: "Notas sueltas", icon: StickyNote, labelKey: "presetNotes", hintKey: "hintNotes" },
 ]
 
 const newCampaignLog = createLogger("new-campaign")
@@ -51,6 +52,7 @@ function extractMeta(allText: string) {
 export default function NewCampaignView() {
   const setView = useAppStore((s) => s.setView)
   const refreshCampaigns = useAppStore((s) => s.refreshCampaigns)
+  const { t } = useI18n()
 
   const [prompt, setPrompt] = useState("")
   const [autonomous, setAutonomous] = useState(true)
@@ -116,7 +118,7 @@ export default function NewCampaignView() {
     const finalPrompt = prompt.trim() || firstModuleText
     if (!finalPrompt) {
       newCampaignLog.warn("crear campaña abortado: prompt vacío")
-      setError("Escribe qué quieres promocionar (o dicta el prompt con el micrófono).")
+      setError(t.promptEmptyError)
       return
     }
     const resources: AppResource[] = []
@@ -151,35 +153,35 @@ export default function NewCampaignView() {
       setView({ kind: "campaign", id: campaign.id })
     } catch (err) {
       newCampaignLog.error("no se pudo crear la campaña", errorMessage(err))
-      setError(err instanceof Error ? err.message : "No se pudo crear la campaña")
+      setError(err instanceof Error ? err.message : t.createCampaignError)
       setCreating(false)
     }
   }
 
   const iconFor = (title: string) => PRESETS.find((p) => p.title === title)?.icon ?? StickyNote
-  const hintFor = (title: string) => PRESETS.find((p) => p.title === title)?.hint ?? "Escribe libremente: URLs, texto, lo que sea. La app lo interpreta…"
+  const hintFor = (title: string) => { const preset = PRESETS.find((p) => p.title === title); return preset ? t[preset.hintKey] : t.hintFreeModule }
 
   return (
     <div className="central-scroll">
       <div style={{ maxWidth: 1080, margin: "0 auto", padding: "20px var(--gutter) 36px" }}>
         <div className="toolbar" style={{ marginBottom: 6 }}>
           <button className="btn btn-ghost btn-sm" onClick={() => setView({ kind: "board" })}>
-            <ArrowLeft size={14} /> Campañas
+            <ArrowLeft size={14} /> {t.campaigns}
           </button>
         </div>
-        <h1 style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em", margin: "2px 0 4px" }}>Nueva campaña</h1>
+        <h1 style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em", margin: "2px 0 4px" }}>{t.newCampaignTitle}</h1>
         <p className="muted" style={{ marginTop: 0, maxWidth: 640 }}>
-          Describe tu app y añade el material que tengas; el agente lo interpreta.
+          {t.newCampaignSubtitle}
         </p>
 
         <section className="card" style={{ padding: 14, marginTop: 16 }}>
-          <label className="field-label" htmlFor="prompt">Qué quieres promocionar</label>
+          <label className="field-label" htmlFor="prompt">{t.promptLabel}</label>
           <textarea
             id="prompt"
             className="textarea"
             rows={3}
             style={{ fontSize: 16, border: 0, boxShadow: "none", padding: 2 }}
-            placeholder="Ej.: Quiero que promociones mi app…"
+            placeholder={t.promptPlaceholder}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
@@ -188,29 +190,30 @@ export default function NewCampaignView() {
               className={`btn btn-sm${listening ? " mic-on" : ""}`}
               onClick={toggleMic}
               disabled={!sttSupported}
-              title={sttSupported ? (listening ? "Parar de escuchar" : "Dictar por voz") : "STT no disponible en este webview"}
+              title={sttSupported ? (listening ? t.dictationStopTitle : t.dictationStartTitle) : t.sttNotAvailableHere}
+              aria-pressed={listening}
             >
               {listening ? <MicOff size={14} /> : <Mic size={14} />}
-              {listening ? "Escuchando… toca para parar" : sttSupported ? "Dictar" : "Voz no disponible aquí"}
+              {listening ? t.micListening : sttSupported ? t.micDictate : t.micNoVoice}
             </button>
             <span className="spacer" />
             <label className="toolbar" style={{ gap: 7, fontSize: 13, cursor: "pointer" }}>
               <input type="checkbox" checked={autonomous} onChange={(e) => setAutonomous(e.target.checked)} style={{ accentColor: "var(--accent)", width: 16, height: 16 }} />
-              Campaña autónoma
+              {t.autonomousCampaign}
             </label>
           </div>
         </section>
 
         <div className="toolbar" style={{ marginTop: 22, marginBottom: 10 }}>
-          <span className="section-title">Recursos en módulos</span>
+          <span className="section-title">{t.resourcesTitle}</span>
           <span className="spacer" />
           {PRESETS.map((p) => (
             <button key={p.title} className="btn btn-sm" onClick={() => addModule(p.title)} disabled={modules.some((m) => m.title === p.title)}>
-              <Plus size={13} /> {p.title}
+              <Plus size={13} /> {t[p.labelKey]}
             </button>
           ))}
           <button className="btn btn-sm" onClick={() => addModule(`Módulo ${modules.length + 1}`)}>
-            <Plus size={13} /> Módulo libre
+            <Plus size={13} /> {t.freeModule}
           </button>
         </div>
 
@@ -225,10 +228,10 @@ export default function NewCampaignView() {
                     className="module-title"
                     value={mod.title}
                     onChange={(e) => updateModule(mod.id, { title: e.target.value })}
-                    aria-label="Título del módulo"
+                    aria-label={t.moduleTitleAria}
                   />
                   {modules.length > 1 && (
-                    <button className="btn btn-ghost btn-sm btn-icon" onClick={() => removeModule(mod.id)} title="Quitar módulo" aria-label={`Quitar módulo ${mod.title}`}>
+                    <button className="btn btn-ghost btn-sm btn-icon" onClick={() => removeModule(mod.id)} title={t.removeModule} aria-label={`${t.removeModule} ${mod.title}`}>
                       <X size={14} />
                     </button>
                   )}
@@ -238,7 +241,7 @@ export default function NewCampaignView() {
                     className="textarea"
                     rows={4}
                     placeholder={hintFor(mod.title)}
-                    aria-label={`Contenido de ${mod.title}`}
+                    aria-label={`${t.moduleContentAria} ${mod.title}`}
                     value={mod.text}
                     onChange={(e) => updateModule(mod.id, { text: e.target.value })}
                   />
@@ -250,7 +253,7 @@ export default function NewCampaignView() {
                             ? <img src={f.previewUrl} alt="" style={{ width: 26, height: 26, objectFit: "cover", borderRadius: 5 }} />
                             : <FileText size={13} style={{ color: "var(--text-2)" }} />}
                           <span style={{ maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</span>
-                          <button onClick={() => updateModule(mod.id, { files: mod.files.filter((_, j) => j !== i) })} title="Quitar" aria-label={`Quitar ${f.name}`}>
+                          <button onClick={() => updateModule(mod.id, { files: mod.files.filter((_, j) => j !== i) })} title={t.removeFile} aria-label={`${t.removeFile} ${f.name}`}>
                             <X size={12} />
                           </button>
                         </span>
@@ -259,7 +262,7 @@ export default function NewCampaignView() {
                   )}
                   <div>
                     <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-                      <Plus size={13} /> Adjuntar imágenes o archivos
+                      <Plus size={13} /> {t.attachFiles}
                       <input type="file" multiple hidden onChange={(e) => void onAttach(mod.id, e.target.files)} />
                     </label>
                   </div>
@@ -270,11 +273,11 @@ export default function NewCampaignView() {
         </div>
 
         <div style={{ marginTop: 18 }}>
-          <label className="field-label" htmlFor="channels">Canales concretos (opcional)</label>
+          <label className="field-label" htmlFor="channels">{t.channelsOptionalLabel}</label>
           <input
             id="channels"
             className="input"
-            placeholder="Vacío = el agente elige. Ej.: product-hunt, devhunt, hacker-news"
+            placeholder={t.channelsPlaceholder}
             value={channelsText}
             onChange={(e) => setChannelsText(e.target.value)}
           />
@@ -287,11 +290,11 @@ export default function NewCampaignView() {
         )}
 
         <div className="toolbar" style={{ marginTop: 22 }}>
-          <button className="btn" onClick={() => setView({ kind: "board" })}>Cancelar</button>
+          <button className="btn" onClick={() => setView({ kind: "board" })}>{t.cancel}</button>
           <span className="spacer" />
           <button className="btn btn-primary" style={{ height: 38, padding: "0 18px" }} onClick={() => void create()} disabled={creating}>
             {creating ? <Loader2 size={16} className="spin" /> : <Rocket size={16} />}
-            {creating ? "Creando campaña y despertando al agente…" : "Crear campaña y promocionar"}
+            {creating ? t.creatingCampaign : t.createCampaignAction}
           </button>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, Loader2, Mic, MicOff, SendHorizonal, Square, Wrench, X } from "lucide-react"
 import { Banner, EmptyState } from "../../components/primitives"
+import { useI18n } from "../../i18n"
 import { medfex } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
 import type { Campaign } from "../../types/promotion"
@@ -38,6 +39,7 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const recognitionRef = useRef<any>(null)
   const [listening, setListening] = useState(false)
+  const { t } = useI18n()
   const sttSupported = useMemo(() => typeof window !== "undefined" && Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition), [])
 
   async function reloadMessages() {
@@ -114,7 +116,7 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
       void reloadMessages()
     } catch (err) {
       chatLog.error("no se pudo enviar el mensaje al promoter", errorMessage(err))
-      setError(err instanceof Error ? err.message : "No se pudo enviar")
+      setError(err instanceof Error ? err.message : t.sendMessageError)
       setBusy(false)
     }
   }
@@ -154,7 +156,7 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
   }
 
   if (!sessionID) {
-    return <div className="pad"><EmptyState title="Esta campaña aún no tiene sesión de agente." /></div>
+    return <div className="pad"><EmptyState title={t.chatNoSession} /></div>
   }
 
   return (
@@ -164,11 +166,11 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
           {permissions.map((p) => (
             <div key={p.id} className="card" style={{ padding: "10px 14px", marginBottom: 8, borderColor: "var(--warn)", background: "var(--warn-soft)", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <div style={{ flex: 1 }}>
-                <strong>El agente pide permiso:</strong> <span className="mono">{p.action}</span> · {(p.resources ?? []).join(", ")}
+                <strong>{t.permissionAsks}</strong> <span className="mono">{p.action}</span> · {(p.resources ?? []).join(", ")}
                 {p.message && <div className="muted">{p.message}</div>}
               </div>
-              <button className="btn btn-sm btn-primary" onClick={() => void replyPermission(p, "once")}><Check size={13} /> Permitir una vez</button>
-              <button className="btn btn-sm" onClick={() => void replyPermission(p, "reject")}><X size={13} /> Rechazar</button>
+              <button className="btn btn-sm btn-primary" onClick={() => void replyPermission(p, "once")}><Check size={13} /> {t.allowOnce}</button>
+              <button className="btn btn-sm" onClick={() => void replyPermission(p, "reject")}><X size={13} /> {t.reject}</button>
             </div>
           ))}
         </div>
@@ -186,20 +188,20 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
           {messages.map((m) => (
             <div key={m.id} className={`msg ${m.role === "user" ? "msg-user" : "msg-assistant"}`}>
               <div className="bubble">{m.text}</div>
-              <div className="msg-meta">{m.role === "user" ? "Tú" : "Promoter"}</div>
+              <div className="msg-meta">{m.role === "user" ? t.youLabel : t.promoterLabel}</div>
             </div>
           ))}
           {streaming && (
             <div className="msg msg-assistant">
               <div className="bubble">{streaming}</div>
-              <div className="msg-meta">Promoter escribiendo…</div>
+              <div className="msg-meta">{t.promoterTyping}</div>
             </div>
           )}
           {busy && !streaming && (
-            <div className="activity-group"><Loader2 size={13} className="spin" /> El agente está trabajando…</div>
+            <div className="activity-group"><Loader2 size={13} className="spin" /> {t.agentWorking}</div>
           )}
           {messages.length === 0 && !streaming && (
-            <EmptyState title="El agente está arrancando." ><p>Su actividad aparecerá aquí.</p></EmptyState>
+            <EmptyState title={t.agentStarting}><p>{t.agentActivityHint}</p></EmptyState>
           )}
         </div>
       </div>
@@ -210,22 +212,22 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
         <div className="composer">
           <textarea
             rows={2}
-            placeholder="Escribe al promoter… (Enter para enviar, Shift+Enter para salto)"
-            aria-label="Mensaje para el promoter"
+            placeholder={t.messagePlaceholder}
+            aria-label={t.messageLabel}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send() } }}
           />
           <div className="composer-row">
-            <button className={`btn btn-icon${listening ? " mic-on" : ""}`} onClick={toggleMic} disabled={!sttSupported} aria-label={listening ? "Parar dictado por voz" : "Dictar por voz"} title={sttSupported ? "Dictar por voz" : "STT no disponible en este webview"}>
+            <button className={`btn btn-icon${listening ? " mic-on" : ""}`} onClick={toggleMic} disabled={!sttSupported} aria-label={listening ? t.listeningStop : t.dictationStart} aria-pressed={listening} title={sttSupported ? t.dictationStart : t.sttUnavailable}>
               {listening ? <MicOff size={15} /> : <Mic size={15} />}
             </button>
             <span className="spacer" />
             {busy && (
-              <button className="btn btn-sm" onClick={() => void stop()}><Square size={13} /> Parar</button>
+              <button className="btn btn-sm" onClick={() => void stop()}><Square size={13} /> {t.stop}</button>
             )}
             <button className="btn btn-primary btn-sm" onClick={() => void send()} disabled={!draft.trim()}>
-              <SendHorizonal size={14} /> Enviar
+              <SendHorizonal size={14} /> {t.send}
             </button>
           </div>
         </div>

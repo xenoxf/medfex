@@ -27,7 +27,7 @@ export function SearchField({
   onChange,
   placeholder,
   label,
-  clearLabel = "Limpiar búsqueda",
+  clearLabel,
 }: {
   value: string
   onChange: (value: string) => void

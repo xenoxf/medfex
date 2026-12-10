@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ExternalLink, HeartPulse, Loader2, Sparkles } from "lucide-react"
 import { Banner, EmptyState, SearchField } from "../components/primitives"
+import { useI18n, type Dict } from "../i18n"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
 import type { PromotionChannel } from "../types/promotion"
 
 const KINDS = ["all", "launch", "community", "directory", "social", "marketplace"] as const
-const KIND_LABEL: Record<string, string> = { all: "Todos", launch: "Lanzamiento", community: "Comunidad", directory: "Directorio", social: "Social", marketplace: "Marketplace" }
 const RISK_CLS: Record<string, string> = { low: "chip-ok", medium: "chip-warn", high: "chip-err" }
-const RISK_LABEL: Record<string, string> = { low: "Riesgo bajo", medium: "Riesgo medio", high: "Riesgo alto" }
-const AUTO_LABEL: Record<string, string> = { api: "API/MCP", browser: "Navegador", computer_use: "Computer Use", manual: "Manual" }
+
+function kindText(t: Dict): Record<string, string> {
+  return { all: t.kindAll, launch: t.kindLaunch, community: t.kindCommunity, directory: t.kindDirectory, social: t.kindSocial, marketplace: t.kindMarketplace }
+}
+function riskText(t: Dict): Record<string, string> {
+  return { low: t.riskLow, medium: t.riskMedium, high: t.riskHigh }
+}
+function autoText(t: Dict): Record<string, string> {
+  return { api: t.autoApi, browser: t.autoBrowser, computer_use: t.autoComputerUse, manual: t.autoManual }
+}
 
 const channelsLog = createLogger("channels")
 
@@ -22,6 +30,10 @@ export default function ChannelsView() {
   const [loading, setLoading] = useState(true)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { t } = useI18n()
+  const KIND_LABEL = kindText(t)
+  const RISK_LABEL = riskText(t)
+  const AUTO_LABEL = autoText(t)
 
   const load = useCallback(async () => {
     channelsLog.debug("cargando catálogo de canales y recomendados")
@@ -37,7 +49,7 @@ export default function ChannelsView() {
       setError(null)
     } catch (e) {
       channelsLog.error("no se pudo cargar el catálogo de canales", errorMessage(e))
-      setError(e instanceof Error ? e.message : "No se pudieron cargar los canales")
+      setError(e instanceof Error ? e.message : t.loadChannelsError)
     } finally {
       setLoading(false)
     }
@@ -67,13 +79,13 @@ export default function ChannelsView() {
 
   return (
     <div className="central-scroll">
-      <h1 className="board-title">Canales de promoción</h1>
+      <h1 className="board-title">{t.channelsTitle}</h1>
 
       <div className="board-head" style={{ flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 280px", maxWidth: 460 }}>
-          <SearchField value={query} onChange={setQuery} placeholder="Buscar por nombre, audiencia o keyword…" label="Buscar canales" />
+          <SearchField value={query} onChange={setQuery} placeholder={t.searchChannelsPlaceholder} label={t.searchChannelsLabel} clearLabel={t.clearSearch} />
         </div>
-        <div className="toolbar" role="group" aria-label="Filtrar por tipo de canal">
+        <div className="toolbar" role="group" aria-label={t.filterByKind}>
           {KINDS.map((k) => (
             <button key={k} className={`btn btn-sm${kind === k ? " btn-primary" : ""}`} aria-pressed={kind === k} onClick={() => setKind(k)}>
               {KIND_LABEL[k]}
@@ -82,26 +94,26 @@ export default function ChannelsView() {
         </div>
         <span className="spacer" />
         <button className="btn" onClick={() => void refreshHealth()} disabled={checking}>
-          {checking ? <Loader2 size={14} className="spin" /> : <HeartPulse size={14} />} Comprobar reglas en vivo
+          {checking ? <Loader2 size={14} className="spin" /> : <HeartPulse size={14} />} {t.checkRulesLive}
         </button>
       </div>
 
       <div style={{ padding: "16px var(--gutter) 32px" }}>
         {error && <div style={{ marginBottom: 16 }}><Banner tone="err">{error}</Banner></div>}
         {loading ? (
-          <div className="grid-cards" aria-label="Cargando catálogo de canales">
+          <div className="grid-cards" aria-label={t.loadingChannels}>
             {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton" style={{ minHeight: 148 }} />)}
           </div>
         ) : filtered.length === 0 ? (
           <EmptyState
-            title="Ningún canal coincide"
+            title={t.emptyChannelsTitle}
             action={
               <button className="btn" onClick={() => { setQuery(""); setKind("all") }}>
-                Limpiar búsqueda y filtro
+                {t.clearSearchFilter}
               </button>
             }
           >
-            <p>Prueba con otra búsqueda o cambia el filtro de tipo.</p>
+            <p>{t.emptyChannelsDesc}</p>
           </EmptyState>
         ) : (
           <div className="grid-cards">
@@ -111,13 +123,13 @@ export default function ChannelsView() {
                 <article key={c.id} className="card" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
                   <div className="toolbar">
                     <strong style={{ fontSize: 15 }}>{c.name}</strong>
-                    {recommendedIds.has(c.id) && <span className="chip chip-accent"><Sparkles size={11} /> Recomendado</span>}
+                    {recommendedIds.has(c.id) && <span className="chip chip-accent"><Sparkles size={11} /> {t.recommended}</span>}
                     <span className="spacer" />
-                    {h && <span className={`status-dot${h.ok ? " ok" : " bad"}`} title={h.ok ? "URL/reglas OK" : "Sin respuesta"} />}
+                    {h && <span className={`status-dot${h.ok ? " ok" : " bad"}`} title={h.ok ? t.healthOkTitle : t.healthBadTitle} />}
                     <span className={`chip ${RISK_CLS[c.riskLevel]}`}>{RISK_LABEL[c.riskLevel] ?? c.riskLevel}</span>
                   </div>
                   <div className="muted" style={{ fontSize: 12.5 }}>
-                    {KIND_LABEL[c.kind] ?? c.kind} · {AUTO_LABEL[c.automation] ?? c.automation} · {c.needsAccount ? "Requiere cuenta" : "Sin cuenta previa"}{" "}
+                    {KIND_LABEL[c.kind] ?? c.kind} · {AUTO_LABEL[c.automation] ?? c.automation} · {c.needsAccount ? t.requiresAccount : t.noAccountNeeded}{" "}
                     <a href={c.url} target="_blank" rel="noreferrer" className="mono" style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
                       {c.url.replace(/^https?:\/\//, "")} <ExternalLink size={11} />
                     </a>
@@ -125,7 +137,7 @@ export default function ChannelsView() {
                   <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{c.notes}</p>
                   <div className="muted" style={{ fontSize: 12.5 }}>{c.bestFor.join(" · ")}</div>
                   {c.rulesUrl && (
-                    <a href={c.rulesUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12.5 }}>Reglas del sitio <ExternalLink size={11} style={{ verticalAlign: -1 }} /></a>
+                    <a href={c.rulesUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12.5 }}>{t.rulesOfSite} <ExternalLink size={11} style={{ verticalAlign: -1 }} /></a>
                   )}
                 </article>
               )

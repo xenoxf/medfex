@@ -306,6 +306,13 @@ const es = {
   densityComfortable: "Cómoda",
   densityCompact: "Compacta",
   prefsNote: "Los cambios se aplican al momento y permanecen tras reiniciar la app.",
+  genericError: "Algo salió mal.",
+  sendMessageError: "No se pudo enviar el mensaje.",
+  deployError: "No se pudo encargar el despliegue.",
+  createCampaignError: "No se pudo crear la campaña.",
+  loadConnectorsError: "No se pudieron cargar los conectores.",
+  connectIntentError: "No se pudo crear el intent de conexión.",
+  loadChannelsError: "No se pudieron cargar los canales.",
 }
 
 export type Dict = typeof es
@@ -615,6 +622,13 @@ const en: Dict = {
   densityComfortable: "Comfortable",
   densityCompact: "Compact",
   prefsNote: "Changes apply instantly and persist across app restarts.",
+  genericError: "Something went wrong.",
+  sendMessageError: "Could not send the message.",
+  deployError: "Could not queue the deployment.",
+  createCampaignError: "Could not create the campaign.",
+  loadConnectorsError: "Could not load connectors.",
+  connectIntentError: "Could not create the connection intent.",
+  loadChannelsError: "Could not load channels.",
 }
 
 const DICTS: Record<Lang, Dict> = { es, en }

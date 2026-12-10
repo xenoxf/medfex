@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react"
 import { ArrowRight, ExternalLink, Loader2, MonitorSmartphone, Plug } from "lucide-react"
 import { Banner } from "../components/primitives"
+import { useI18n, type Dict } from "../i18n"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
 import type { ConnectorPlatform, HostingPlatformId } from "../types/promotion"
 
 const connectorsLog = createLogger("connectors")
-const PATH_LABEL: Record<string, string> = { computer_use: "Computer Use", mcp: "MCP", user_session: "Sesión iniciada" }
+function pathText(t: Dict): Record<string, string> {
+  return { computer_use: t.pathComputerUse, mcp: t.pathMcp, user_session: t.pathUserSession }
+}
 const AUTH_LABEL: Record<string, string> = { oauth: "OAuth" }
 
 export default function ConnectorsView() {
@@ -16,6 +19,8 @@ export default function ConnectorsView() {
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { t } = useI18n()
+  const PATH_LABEL = pathText(t)
 
   useEffect(() => {
     connectorsLog.debug("cargando conectores y sus vías de acceso")
@@ -28,7 +33,7 @@ export default function ConnectorsView() {
       })
       .catch((e) => {
         connectorsLog.error("no se pudieron cargar los conectores", errorMessage(e))
-        setError(e instanceof Error ? e.message : "No se pudieron cargar los conectores")
+        setError(e instanceof Error ? e.message : t.loadConnectorsError)
       })
   }, [])
 
@@ -40,10 +45,10 @@ export default function ConnectorsView() {
       const intent = await medfex.promotion.connectIntent(p.id as HostingPlatformId)
       connectorsLog.info(`intent de ${p.id} creado: abriendo ${intent.authUrl}`)
       window.open(intent.authUrl, "_blank", "noopener")
-      setNotice(`«${intent.buttonLabel}» — se abrió ${p.name} para que inicies sesión y apruebes el acceso. Después, el agente ya puede desplegar/publicar en esa cuenta. (${intent.instructions})`)
+      setNotice(t.connectNotice.replace("{button}", intent.buttonLabel).replace("{name}", p.name).replace("{instructions}", intent.instructions))
     } catch (e) {
       connectorsLog.error(`no se pudo crear el intent de conexión con ${p.id}`, errorMessage(e))
-      setNotice(e instanceof Error ? e.message : "No se pudo crear el intent de conexión")
+      setNotice(e instanceof Error ? e.message : t.connectIntentError)
     } finally {
       setBusy(null)
     }
@@ -58,8 +63,8 @@ export default function ConnectorsView() {
 
   return (
     <div className="central-scroll">
-      <h1 className="board-title">Conectores</h1>
-      <p className="board-sub">Netlify, Vercel y Wix, conectados con tu cuenta.</p>
+      <h1 className="board-title">{t.connectorsTitle}</h1>
+      <p className="board-sub">{t.connectorsSubtitle}</p>
 
       <div style={{ padding: "18px var(--gutter) 32px", maxWidth: 980, display: "flex", flexDirection: "column", gap: 16 }}>
         {error && <Banner tone="err">{error}</Banner>}
@@ -68,11 +73,11 @@ export default function ConnectorsView() {
         <div className="card" style={{ padding: 14 }}>
           <div className="toolbar">
             <MonitorSmartphone size={16} style={{ color: "var(--accent)" }} />
-            <strong>Orden de vías</strong>
+            <strong>{t.accessOrderTitle}</strong>
             <span className="spacer" />
             <label className="toolbar" style={{ gap: 7, fontSize: 13, cursor: "pointer" }}>
               <input type="checkbox" checked={reliable} onChange={(e) => void toggleReliable(e.target.checked)} style={{ accentColor: "var(--accent)", width: 15, height: 15 }} />
-              Computer Use fiable
+              {t.reliableComputerUse}
             </label>
           </div>
           {platforms.map((p) => (
@@ -101,13 +106,13 @@ export default function ConnectorsView() {
               <div className="mono muted" style={{ wordBreak: "break-all" }}>{p.mcpUrl}</div>
               <div className="toolbar" style={{ marginTop: "auto" }}>
                 <button className="btn btn-primary" disabled={busy === p.id} onClick={() => void connect(p)}>
-                  {busy === p.id ? <Loader2 size={14} className="spin" /> : <ExternalLink size={14} />} Conectar con {p.name}
+                  {busy === p.id ? <Loader2 size={14} className="spin" /> : <ExternalLink size={14} />} {t.connectWith} {p.name}
                 </button>
-                <a className="btn btn-sm" href={p.docsUrl} target="_blank" rel="noreferrer">Docs</a>
+                <a className="btn btn-sm" href={p.docsUrl} target="_blank" rel="noreferrer">{t.docsButton}</a>
               </div>
             </article>
           ))}
-          {platforms.length === 0 && !error && <div className="muted"><Loader2 size={15} className="spin" /> Cargando conectores…</div>}
+          {platforms.length === 0 && !error && <div className="muted"><Loader2 size={15} className="spin" /> {t.loadingConnectors}</div>}
         </div>
       </div>
     </div>
