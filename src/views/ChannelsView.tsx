@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ExternalLink, HeartPulse, Loader2, Search, Sparkles } from "lucide-react"
 import { medfex } from "../services"
+import { createLogger, errorMessage } from "../services/logger"
 import type { PromotionChannel } from "../types/promotion"
 
 const KINDS = ["all", "launch", "community", "directory", "social", "marketplace"] as const
 const RISK_CLS: Record<string, string> = { low: "chip-ok", medium: "chip-warn", high: "chip-err" }
 const AUTO_LABEL: Record<string, string> = { api: "API/MCP", browser: "Navegador", computer_use: "Computer Use", manual: "Manual" }
+
+const channelsLog = createLogger("channels")
 
 export default function ChannelsView() {
   const [channels, setChannels] = useState<PromotionChannel[]>([])
@@ -18,16 +21,19 @@ export default function ChannelsView() {
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
+    channelsLog.debug("cargando catálogo de canales y recomendados")
     setLoading(true)
     try {
       const [all, recs] = await Promise.all([
         medfex.promotion.listChannels(),
         medfex.promotion.recommendedChannels({ prompt: "app startup herramienta para usuarios" }).catch(() => [] as PromotionChannel[]),
       ])
+      channelsLog.info(`catálogo cargado: ${all.length} canales, ${recs.length} recomendados`)
       setChannels(all)
       setRecommendedIds(new Set(recs.map((r) => r.id)))
       setError(null)
     } catch (e) {
+      channelsLog.error("no se pudo cargar el catálogo de canales", errorMessage(e))
       setError(e instanceof Error ? e.message : "No se pudieron cargar los canales")
     } finally {
       setLoading(false)
@@ -37,11 +43,15 @@ export default function ChannelsView() {
   useEffect(() => { void load() }, [load])
 
   async function refreshHealth() {
+    channelsLog.info("comprobando reglas/salud de canales en vivo")
     setChecking(true)
     try {
       const rows = await medfex.promotion.channelsHealth(true)
+      channelsLog.info(`salud de canales: ${rows.filter((r) => r.ok).length}/${rows.length} OK`)
       setHealth(new Map(rows.map((r) => [r.channelID, { ok: r.ok, stale: r.stale }])))
-    } catch { /* noop */ } finally { setChecking(false) }
+    } catch (e) {
+      channelsLog.warn("falló la comprobación de salud de canales", errorMessage(e))
+    } finally { setChecking(false) }
   }
 
   const filtered = useMemo(() => {

@@ -1,6 +1,9 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event"
 import { api } from "./transport"
+import { createLogger, errorMessage } from "./logger"
 import type { AppEventEnvelope, BackendSession, PermissionRequestDTO } from "../types/backend"
+
+const sessionLog = createLogger("sessions")
 
 /** Sesiones OpenCode + prompts + permisos + eventos en streaming. Así de simple para la UI. */
 export const sessionService = {
@@ -30,6 +33,17 @@ export const sessionService = {
 
   /** Eventos del agente en vivo (texto, tools, permisos…) vía puente Tauri. Devuelve la función para desuscribir. */
   async onEvent(handler: (event: AppEventEnvelope) => void): Promise<UnlistenFn> {
-    return listen<AppEventEnvelope>("opencode://event", (e) => handler(e.payload))
+    sessionLog.info("suscribiendo a eventos en vivo opencode://event")
+    try {
+      const unlisten = await listen<AppEventEnvelope>("opencode://event", (e) => handler(e.payload))
+      sessionLog.info("suscripción a eventos activa")
+      return () => {
+        sessionLog.debug("cancelando suscripción a eventos")
+        unlisten()
+      }
+    } catch (err) {
+      sessionLog.error("no se pudo suscribir a eventos", errorMessage(err))
+      throw err
+    }
   },
 }

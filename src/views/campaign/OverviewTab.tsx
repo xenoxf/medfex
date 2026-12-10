@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react"
 import { Globe, KeyRound, Loader2, Rocket } from "lucide-react"
 import { medfex } from "../../services"
+import { createLogger, errorMessage } from "../../services/logger"
 import { useAppStore } from "../../store"
 import type { Campaign, CampaignBudget, HostingPlatformId, LandingSite } from "../../types/promotion"
 
 interface AccountRow { channelID: string; username: string; email?: string; profileUrl?: string; passwordSet: boolean; createdAt: number }
+
+const overviewLog = createLogger("overview")
 
 export default function OverviewTab({ campaign }: { campaign: Campaign }) {
   const setView = useAppStore((s) => s.setView)
@@ -16,24 +19,27 @@ export default function OverviewTab({ campaign }: { campaign: Campaign }) {
   const [notice, setNotice] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    try { setAccounts(await medfex.promotion.accounts(campaign.id)) } catch { /* noop */ }
-    try { setBudget(await medfex.promotion.budget(campaign.id)) } catch { /* noop */ }
-    try { setLandings(await medfex.promotion.landingList(campaign.id)) } catch { /* noop */ }
+    try { const list = await medfex.promotion.accounts(campaign.id); overviewLog.debug(`cuentas del producto en campaña ${campaign.id}: ${list.length}`); setAccounts(list) } catch (e) { overviewLog.debug("cuentas del producto no disponibles", errorMessage(e)) }
+    try { setBudget(await medfex.promotion.budget(campaign.id)) } catch (e) { overviewLog.debug("presupuesto no disponible", errorMessage(e)) }
+    try { setLandings(await medfex.promotion.landingList(campaign.id)) } catch (e) { overviewLog.debug("landings no disponibles", errorMessage(e)) }
   }, [campaign.id])
 
   useEffect(() => { void load() }, [load])
 
   async function deploy(platform: HostingPlatformId) {
+    overviewLog.info(`encargando despliegue de landing en ${platform} (campaña ${campaign.id})`)
     setDeploying(platform)
     setNotice(null)
     try {
       const res = await medfex.promotion.deployLanding(campaign.id, platform)
+      overviewLog.info(`despliegue encargado vía ${res.accessPath} en ${platform}`)
       setNotice(`Despliegue encargado vía ${res.accessPath} en ${platform}. El agente lo ejecuta en el chat; sigue el progreso ahí.`)
       if (res.connectIntent) {
         setNotice(`Para ${platform}, la vía es iniciar sesión: pulsa «${res.connectIntent.buttonLabel}» en Conectores y aprueba el acceso. El agente ya tiene la landing preparada.`)
       }
       await load()
     } catch (e) {
+      overviewLog.error(`no se pudo encargar el despliegue en ${platform}`, errorMessage(e))
       setNotice(e instanceof Error ? e.message : "No se pudo encargar el despliegue")
     } finally {
       setDeploying(null)

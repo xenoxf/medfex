@@ -10,6 +10,7 @@
  *   await medfex.promotion.approvePublish(campaign.id, drafts[0].id)
  */
 export { api, apiRequest } from "./transport"
+export { createLogger, errorMessage, log, type Logger, type LogLevel } from "./logger"
 export { sessionService } from "./sessionService"
 export { promotionService } from "./promotionService"
 export { catalogService } from "./catalogService"

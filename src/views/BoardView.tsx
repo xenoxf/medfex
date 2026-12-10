@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { CalendarClock, FileText, Plus, Search } from "lucide-react"
 import { useAppStore } from "../store"
+import { createLogger } from "../services/logger"
 import type { Campaign, CampaignStatus } from "../types/promotion"
 
 const STATUS_LABEL: Record<CampaignStatus, { text: string; cls: string }> = {
@@ -41,6 +42,8 @@ function PaperCard({ campaign, index, onOpen }: { campaign: Campaign; index: num
   )
 }
 
+const boardLog = createLogger("board")
+
 export default function BoardView() {
   const campaigns = useAppStore((s) => s.campaigns)
   const backendOk = useAppStore((s) => s.backendOk)
@@ -48,7 +51,10 @@ export default function BoardView() {
   const setView = useAppStore((s) => s.setView)
   const [query, setQuery] = useState("")
 
-  useEffect(() => { void refreshCampaigns() }, [refreshCampaigns])
+  useEffect(() => {
+    boardLog.debug("montando tablero: refresco de campañas")
+    void refreshCampaigns()
+  }, [refreshCampaigns])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()

@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react"
 import { Bell, Compass, LayoutGrid, Megaphone, Plug, Plus, Stethoscope } from "lucide-react"
 import { useAppStore, type View } from "../store"
+import { createLogger } from "../services/logger"
 
 function NavItem({ active, onClick, icon, label, count }: { active: boolean; onClick: () => void; icon: ReactNode; label: string; count?: number }) {
   return (
@@ -12,6 +13,8 @@ function NavItem({ active, onClick, icon, label, count }: { active: boolean; onC
   )
 }
 
+const sidebarLog = createLogger("sidebar")
+
 export default function Sidebar() {
   const view = useAppStore((s) => s.view)
   const setView = useAppStore((s) => s.setView)
@@ -22,11 +25,15 @@ export default function Sidebar() {
   const refreshCampaigns = useAppStore((s) => s.refreshCampaigns)
 
   useEffect(() => {
+    sidebarLog.info("montando sidebar: primer refresco de backend/campañas y polling cada 15s")
     void refreshBackend()
     void refreshUnread()
     void refreshCampaigns()
     const t = setInterval(() => { void refreshBackend(); void refreshUnread() }, 15_000)
-    return () => clearInterval(t)
+    return () => {
+      sidebarLog.debug("desmontando sidebar: paro el polling")
+      clearInterval(t)
+    }
   }, [refreshBackend, refreshUnread, refreshCampaigns])
 
   const go = (v: View) => setView(v)

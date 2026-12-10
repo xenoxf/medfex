@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react"
 import { GitBranch, Plus, Rocket, Save } from "lucide-react"
 import { medfex } from "../../services"
+import { createLogger, errorMessage } from "../../services/logger"
 import type { Campaign, Draft } from "../../types/promotion"
 
 const STATUS_CLS: Record<string, string> = {
   draft: "chip-neutral", pending_approval: "chip-warn", approved: "chip-accent", published: "chip-ok", rejected: "chip-err",
 }
+
+const draftsLog = createLogger("drafts")
 
 export default function DraftsTab({ campaign }: { campaign: Campaign }) {
   const [drafts, setDrafts] = useState<Draft[]>([])
@@ -17,14 +20,18 @@ export default function DraftsTab({ campaign }: { campaign: Campaign }) {
   const [newDraft, setNewDraft] = useState({ channelID: campaign.channelIDs[0] ?? "", title: "", body: "" })
 
   const load = useCallback(async () => {
-    try { setDrafts(await medfex.promotion.listDrafts(campaign.id)) } catch (e) { setError(e instanceof Error ? e.message : "Error") }
+    try {
+      const list = await medfex.promotion.listDrafts(campaign.id)
+      draftsLog.debug(`borradores cargados en campaña ${campaign.id}: ${list.length}`)
+      setDrafts(list)
+    } catch (e) { draftsLog.warn("no se pudieron cargar los borradores", errorMessage(e)); setError(e instanceof Error ? e.message : "Error") }
   }, [campaign.id])
 
   useEffect(() => { void load() }, [load])
 
   async function act(fn: () => Promise<unknown>) {
     setError(null)
-    try { await fn(); await load() } catch (e) { setError(e instanceof Error ? e.message : "Error") }
+    try { await fn(); await load() } catch (e) { draftsLog.error("falló la acción sobre borradores", errorMessage(e)); setError(e instanceof Error ? e.message : "Error") }
   }
 
   return (

@@ -4,6 +4,7 @@ import {
   Rocket, StickyNote, X,
 } from "lucide-react"
 import { medfex } from "../services"
+import { createLogger, errorMessage } from "../services/logger"
 import { useAppStore } from "../store"
 import type { AppResource } from "../types/promotion"
 
@@ -25,6 +26,8 @@ const PRESETS = [
   { title: "Documentos", icon: FileText, hint: "Pega el README/markdown clave o adjunta el archivo…" },
   { title: "Notas sueltas", icon: StickyNote, hint: "Todo lo demás, sin orden: la app lo interpreta…" },
 ]
+
+const newCampaignLog = createLogger("new-campaign")
 
 const uid = () => Math.random().toString(36).slice(2, 9)
 const isTextFile = (name: string) => /\.(md|txt|json|csv|html?|log)$/i.test(name)
@@ -74,12 +77,17 @@ export default function NewCampaignView() {
 
   function toggleMic() {
     if (listening) {
+      newCampaignLog.info("dictado por voz parado por la persona")
       recognitionRef.current?.stop()
       setListening(false)
       return
     }
     const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-    if (!Ctor) return
+    if (!Ctor) {
+      newCampaignLog.warn("STT no disponible en este webview/navegador")
+      return
+    }
+    newCampaignLog.info("dictado por voz iniciado (es-ES)")
     const rec = new Ctor()
     rec.lang = "es-ES"
     rec.interimResults = false
@@ -91,7 +99,7 @@ export default function NewCampaignView() {
       }
       if (transcript.trim()) setPrompt((promptRef.current ? promptRef.current.replace(/\s+$/, "") + " " : "") + transcript.trim())
     }
-    rec.onerror = () => setListening(false)
+    rec.onerror = (event: any) => { newCampaignLog.warn("error de STT", event?.error ?? "desconocido"); setListening(false) }
     rec.onend = () => setListening(false)
     recognitionRef.current = rec
     rec.start()
@@ -104,7 +112,9 @@ export default function NewCampaignView() {
 
   async function onAttach(moduleID: string, fileList: FileList | null) {
     if (!fileList?.length) return
+    newCampaignLog.info(`adjuntando ${fileList.length} archivo(s) al módulo ${moduleID}: ${Array.from(fileList).map((f) => f.name).join(", ")}`)
     const read = await Promise.all(Array.from(fileList).map(readFile))
+    newCampaignLog.info(`archivos leídos: ${read.map((f) => `${f.name} (${f.isImage ? "imagen" : "texto"})`).join(", ")}`)
     setModules((m) => m.map((x) => (x.id === moduleID ? { ...x, files: [...x.files, ...read] } : x)))
   }
 
@@ -113,6 +123,7 @@ export default function NewCampaignView() {
     const firstModuleText = modules.map((m) => m.text.trim()).find(Boolean) ?? ""
     const finalPrompt = prompt.trim() || firstModuleText
     if (!finalPrompt) {
+      newCampaignLog.warn("crear campaña abortado: prompt vacío")
       setError("Escribe qué quieres promocionar (o dicta el prompt con el micrófono).")
       return
     }
@@ -130,6 +141,7 @@ export default function NewCampaignView() {
     const meta = extractMeta([prompt, ...modules.map((m) => m.text)].join("\n"))
     const channelIDs = channelsText.split(",").map((s) => s.trim()).filter(Boolean)
 
+    newCampaignLog.info(`creando campaña: prompt=${finalPrompt.length} chars módulos=${modules.length} recursos=${resources.length} canales=${channelIDs.length ? channelIDs.join(",") : "auto"} autónoma=${autonomous} app=${meta.appName ?? "sin nombre"} url=${meta.appUrl ?? "sin url"}`)
     setCreating(true)
     try {
       const campaign = await medfex.promotion.startCampaign({
@@ -142,9 +154,11 @@ export default function NewCampaignView() {
         channelIDs: channelIDs.length ? channelIDs : undefined,
         resources,
       })
+      newCampaignLog.info(`campaña creada ${campaign.id} sesión=${campaign.sessionID ?? "pendiente"} workspace=${campaign.workspaceDir}`)
       await refreshCampaigns()
       setView({ kind: "campaign", id: campaign.id })
     } catch (err) {
+      newCampaignLog.error("no se pudo crear la campaña", errorMessage(err))
       setError(err instanceof Error ? err.message : "No se pudo crear la campaña")
       setCreating(false)
     }

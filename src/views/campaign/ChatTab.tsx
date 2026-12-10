@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, Loader2, Mic, MicOff, SendHorizonal, Square, Wrench, X } from "lucide-react"
 import { medfex } from "../../services"
+import { createLogger, errorMessage } from "../../services/logger"
 import type { Campaign } from "../../types/promotion"
 import type { PermissionRequestDTO } from "../../types/backend"
+
+const chatLog = createLogger("chat")
 
 interface ChatMessage { id: string; role: "user" | "assistant"; text: string }
 interface Activity { id: string; label: string; at: number }
@@ -41,17 +44,27 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
     try {
       const res = await medfex.sessions.messages(sessionID)
       const data = ((res as any)?.data ?? res ?? []) as any[]
-      setMessages(data.map((m, i) => ({ id: String(m?.id ?? m?.info?.id ?? i), role: roleOf(m), text: textOf(m) })).filter((m) => m.text.trim()))
-    } catch { /* backend aún despertando */ }
+      const mapped = data.map((m, i) => ({ id: String(m?.id ?? m?.info?.id ?? i), role: roleOf(m), text: textOf(m) })).filter((m) => m.text.trim())
+      chatLog.debug(`mensajes recargados en sesión ${sessionID}: ${mapped.length}`)
+      setMessages(mapped)
+    } catch (e) { chatLog.debug("mensajes no disponibles (backend aún despertando)", errorMessage(e)) }
   }
 
   async function reloadPermissions() {
     if (!sessionID) return
-    try { setPermissions(await medfex.sessions.pendingPermissions(sessionID)) } catch { /* noop */ }
+    try {
+      const list = await medfex.sessions.pendingPermissions(sessionID)
+      chatLog.debug(`permisos pendientes en sesión ${sessionID}: ${list.length}`)
+      setPermissions(list)
+    } catch (e) { chatLog.debug("permisos pendientes no disponibles", errorMessage(e)) }
   }
 
   useEffect(() => {
-    if (!sessionID) return
+    if (!sessionID) {
+      chatLog.warn(`sin sesión en campaña ${campaign.id}: el chat no puede suscribirse a eventos`)
+      return
+    }
+    chatLog.info(`suscribiendo el chat a eventos de la sesión ${sessionID}`)
     void reloadMessages()
     void reloadPermissions()
     let unlisten: (() => void) | undefined
@@ -62,6 +75,7 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
       const data = (ev?.data ?? {}) as Record<string, any>
       if (data.sessionID && data.sessionID !== sessionID) return
       const type = envelope.type || ev?.type || ""
+      if (type && type !== "session.text.delta") chatLog.debug(`evento ${type} en sesión ${sessionID}`)
       if (type === "session.text.delta") {
         setBusy(true)
         setStreaming((s) => s + String(data.delta ?? ""))
@@ -77,8 +91,8 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
         void reloadMessages()
         void reloadPermissions()
       }
-    }).then((fn) => { if (cancelled) fn(); else unlisten = fn }).catch(() => undefined)
-    return () => { cancelled = true; unlisten?.() }
+    }).then((fn) => { if (cancelled) fn(); else unlisten = fn }).catch((e) => chatLog.warn("no se pudo suscribir a eventos del chat", errorMessage(e)))
+    return () => { chatLog.debug(`desuscribiendo el chat de la sesión ${sessionID}`); cancelled = true; unlisten?.() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionID])
 
@@ -89,14 +103,17 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
   async function send() {
     const text = draft.trim()
     if (!text || !sessionID) return
+    chatLog.info(`enviando mensaje al promoter en sesión ${sessionID}: ${text.length} chars`)
     setError(null)
     setDraft("")
     setBusy(true)
     setActivities((a) => [...a.slice(-19), { id: `u-${Date.now()}`, label: "Mensaje enviado al promoter", at: Date.now() }])
     try {
       await medfex.promotion.sendMessage(campaign.id, text)
+      chatLog.info(`mensaje entregado a la sesión ${sessionID}`)
       void reloadMessages()
     } catch (err) {
+      chatLog.error("no se pudo enviar el mensaje al promoter", errorMessage(err))
       setError(err instanceof Error ? err.message : "No se pudo enviar")
       setBusy(false)
     }
@@ -104,14 +121,16 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
 
   async function stop() {
     if (!sessionID) return
-    try { await medfex.sessions.interrupt(sessionID) } catch { /* noop */ }
+    chatLog.info(`interrumpiendo la ejecución en sesión ${sessionID}`)
+    try { await medfex.sessions.interrupt(sessionID) } catch (e) { chatLog.warn("falló la interrupción de la sesión", errorMessage(e)) }
     setBusy(false)
   }
 
   function toggleMic() {
-    if (listening) { recognitionRef.current?.stop(); setListening(false); return }
+    if (listening) { chatLog.info("dictado por voz parado en el chat"); recognitionRef.current?.stop(); setListening(false); return }
     const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-    if (!Ctor) return
+    if (!Ctor) { chatLog.warn("STT no disponible en este webview/navegador (chat)"); return }
+    chatLog.info("dictado por voz iniciado en el chat (es-ES)")
     const rec = new Ctor()
     rec.lang = "es-ES"
     rec.interimResults = false
@@ -121,7 +140,7 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
       for (let i = event.resultIndex; i < event.results.length; i++) if (event.results[i].isFinal) t += event.results[i][0].transcript
       if (t.trim()) setDraft((d) => (d ? d.replace(/\s+$/, "") + " " : "") + t.trim())
     }
-    rec.onerror = () => setListening(false)
+    rec.onerror = (event: any) => { chatLog.warn("error de STT en el chat", event?.error ?? "desconocido"); setListening(false) }
     rec.onend = () => setListening(false)
     recognitionRef.current = rec
     rec.start()
@@ -129,6 +148,7 @@ export default function ChatTab({ campaign }: { campaign: Campaign }) {
   }
 
   async function replyPermission(p: PermissionRequestDTO, decision: "once" | "reject") {
+    chatLog.info(`respondiendo permiso ${p.id} (${p.action}) -> ${decision}`)
     await medfex.sessions.replyPermission(p.sessionID, p.id, decision)
     void reloadPermissions()
   }

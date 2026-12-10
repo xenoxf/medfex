@@ -1,4 +1,7 @@
 import { api } from "./transport"
+import { createLogger } from "./logger"
+
+const promotionLog = createLogger("promotion")
 import type { AppNotification, AssetTask, Campaign, CampaignBudget, CampaignReply, ChannelMetric, ConnectIntent, ConnectorPlatform, CopyWinner, Draft, HostingPlatformId, LandingSite, PromotionChannel, PromotionInput, ScheduledJob, ToolchainReport } from "../types/promotion"
 
 /**
@@ -9,14 +12,20 @@ import type { AppNotification, AssetTask, Campaign, CampaignBudget, CampaignRepl
  *   4. approvePublish(campaignID, draftID)     -> el agente publica ESE borrador (con confirmación en el submit)
  */
 export const promotionService = {
-  startCampaign: (input: PromotionInput) => api.post<Campaign>("/api/promotion/campaigns", input),
+  startCampaign: (input: PromotionInput) => {
+    promotionLog.info("startCampaign", { appName: input.appName ?? null, autonomous: input.autonomous !== false, resources: input.resources?.length ?? 0, channels: input.channelIDs ?? "auto" })
+    return api.post<Campaign>("/api/promotion/campaigns", input)
+  },
 
   listCampaigns: () => api.get<Campaign[]>("/api/promotion/campaigns"),
 
   getCampaign: (campaignID: string) => api.get<Campaign>(`/api/promotion/campaigns/${campaignID}`),
 
   /** Dispara la primera tanda de trabajo del agente (prompt de arranque). */
-  sendKickoff: (campaignID: string, text?: string) => api.post<{ sessionID: string }>(`/api/promotion/campaigns/${campaignID}/prompt`, text ? { text } : {}),
+  sendKickoff: (campaignID: string, text?: string) => {
+    promotionLog.info(`sendKickoff campaña=${campaignID}${text ? "" : " (kickoff por defecto)"}`)
+    return api.post<{ sessionID: string }>(`/api/promotion/campaigns/${campaignID}/prompt`, text ? { text } : {})
+  },
 
   /** Mensaje libre extra a la sesión de la campaña. */
   sendMessage: (campaignID: string, text: string) => api.post(`/api/promotion/campaigns/${campaignID}/prompt`, { text }),
@@ -37,8 +46,10 @@ export const promotionService = {
     api.patch<Draft>(`/api/promotion/campaigns/${campaignID}/drafts/${draftID}`, patch),
 
   /** Aprueba un borrador: el agente lo publica y verifica; la UI solo muestra el resultado. */
-  approvePublish: (campaignID: string, draftID: string) =>
-    api.post(`/api/promotion/campaigns/${campaignID}/drafts/${draftID}/approve`, {}),
+  approvePublish: (campaignID: string, draftID: string) => {
+    promotionLog.info(`approvePublish campaña=${campaignID} borrador=${draftID}`)
+    return api.post(`/api/promotion/campaigns/${campaignID}/drafts/${draftID}/approve`, {})
+  },
 
   /** Plataformas completas con MCP+OAuth (Netlify/Vercel/Wix) para el botón "Conectar". */
   connectors: () => api.get<ConnectorPlatform[]>("/api/promotion/connectors"),

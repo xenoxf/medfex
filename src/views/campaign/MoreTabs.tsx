@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { CalendarClock, Camera, ImagePlus, Inbox, Loader2, Sparkles, Trash2, Video } from "lucide-react"
 import { medfex } from "../../services"
+import { createLogger, errorMessage } from "../../services/logger"
 import type { AssetTask, Campaign, CampaignReply, ScheduledJob } from "../../types/promotion"
 
 /* ---------- Assets ---------- */
@@ -9,12 +10,18 @@ const ACTION_LABEL: Record<AssetTask["action"], string> = {
   existing: "Ya existe", generate: "Generar imagen", capture: "Capturar de la app", record: "Grabar video",
 }
 
+const moreTabsLog = createLogger("campaign-tabs")
+
 export function AssetsTab({ campaign }: { campaign: Campaign }) {
   const [plan, setPlan] = useState<{ tasks: AssetTask[]; available: string[]; missing: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    try { setPlan(await medfex.promotion.assetsPlan(campaign.id)) } catch (e) { setError(e instanceof Error ? e.message : "Error") }
+    try {
+      const plan = await medfex.promotion.assetsPlan(campaign.id)
+      moreTabsLog.debug(`plan de assets en campaña ${campaign.id}: ${plan.tasks.length} tareas, ${plan.missing} faltan`)
+      setPlan(plan)
+    } catch (e) { moreTabsLog.warn("no se pudo calcular el plan de assets", errorMessage(e)); setError(e instanceof Error ? e.message : "Error") }
   }, [campaign.id])
   useEffect(() => { void load() }, [load])
 
@@ -58,12 +65,17 @@ export function InboxTab({ campaign }: { campaign: Campaign }) {
   const [busyID, setBusyID] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    try { setReplies(await medfex.promotion.replies(campaign.id)) } catch { /* noop */ }
+    try {
+      const list = await medfex.promotion.replies(campaign.id)
+      moreTabsLog.debug(`inbox en campaña ${campaign.id}: ${list.length} comentarios`)
+      setReplies(list)
+    } catch (e) { moreTabsLog.debug("inbox no disponible", errorMessage(e)) }
   }, [campaign.id])
   useEffect(() => { void load() }, [load])
 
   async function mark(id: string, status: string) {
-    try { await medfex.promotion.suggestReply(campaign.id, id) } catch { /* noop */ }
+    moreTabsLog.info(`pidiendo respuesta sugerida para el comentario ${id} (campaña ${campaign.id})`)
+    try { await medfex.promotion.suggestReply(campaign.id, id) } catch (e) { moreTabsLog.warn("no se pudo sugerir respuesta", errorMessage(e)) }
     void load()
     void status
   }
@@ -126,7 +138,11 @@ export function CalendarTab({ campaign }: { campaign: Campaign }) {
   const [queue, setQueue] = useState({ channelID: campaign.channelIDs[0] ?? "", inDays: "28" })
 
   const load = useCallback(async () => {
-    try { setJobs(await medfex.promotion.schedules(campaign.id)) } catch { /* noop */ }
+    try {
+      const list = await medfex.promotion.schedules(campaign.id)
+      moreTabsLog.debug(`calendario en campaña ${campaign.id}: ${list.length} tareas`)
+      setJobs(list)
+    } catch (e) { moreTabsLog.debug("calendario no disponible", errorMessage(e)) }
   }, [campaign.id])
   useEffect(() => { void load() }, [load])
 

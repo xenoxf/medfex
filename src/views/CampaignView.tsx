@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { ArrowLeft, CalendarClock, FileText, Image as ImageIcon, Inbox, MessagesSquare, RefreshCw, ScrollText } from "lucide-react"
 import { medfex } from "../services"
+import { createLogger, errorMessage } from "../services/logger"
 import { useAppStore } from "../store"
 import type { Campaign } from "../types/promotion"
 import ChatTab from "./campaign/ChatTab"
@@ -19,6 +20,8 @@ const TABS: Array<{ id: TabId; label: string; icon: ReactNode }> = [
   { id: "calendar", label: "Calendario", icon: <CalendarClock size={14} /> },
 ]
 
+const campaignLog = createLogger("campaign")
+
 export default function CampaignView({ campaignID }: { campaignID: string }) {
   const setView = useAppStore((s) => s.setView)
   const refreshCampaigns = useAppStore((s) => s.refreshCampaigns)
@@ -27,10 +30,14 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
   const [tab, setTab] = useState<TabId>("chat")
 
   async function load() {
+    campaignLog.debug(`cargando campaña ${campaignID}`)
     try {
-      setCampaign(await medfex.promotion.getCampaign(campaignID))
+      const loaded = await medfex.promotion.getCampaign(campaignID)
+      campaignLog.info(`campaña cargada ${campaignID} estado=${loaded.status} sesión=${loaded.sessionID ?? "sin sesión"}`)
+      setCampaign(loaded)
       setError(null)
     } catch (e) {
+      campaignLog.error(`no se pudo cargar la campaña ${campaignID}`, errorMessage(e))
       setError(e instanceof Error ? e.message : "No se pudo cargar la campaña")
     }
   }
@@ -62,7 +69,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
 
       <nav className="tabs" style={{ padding: "0 16px" }}>
         {TABS.map((t) => (
-          <button key={t.id} className={`tab${tab === t.id ? " active" : ""}`} onClick={() => setTab(t.id)}>
+          <button key={t.id} className={`tab${tab === t.id ? " active" : ""}`} onClick={() => { campaignLog.info(`pestaña -> ${t.id} (campaña ${campaignID})`); setTab(t.id) }}>
             {t.icon} {t.label}
           </button>
         ))}

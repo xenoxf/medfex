@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { Bell, CheckCircle2, LibraryBig, Loader2, Play, Plus, RefreshCw, Stethoscope, TriangleAlert, XCircle } from "lucide-react"
 import { medfex } from "../services"
+import { createLogger, errorMessage } from "../services/logger"
 import { useAppStore } from "../store"
 import type { AppNotification, CopyWinner } from "../types/promotion"
 
@@ -13,6 +14,8 @@ const STATUS_ICON: Record<string, ReactNode> = {
   error: <XCircle size={15} style={{ color: "var(--err)" }} />,
 }
 
+const systemLog = createLogger("system")
+
 export default function SystemView() {
   const refreshUnread = useAppStore((s) => s.refreshUnread)
   const [doctor, setDoctor] = useState<DoctorReport | null>(null)
@@ -23,18 +26,31 @@ export default function SystemView() {
   const [overview, setOverview] = useState<any>(null)
 
   const loadNotifs = useCallback(async () => {
-    try { setNotifications(await medfex.promotion.notifications()) } catch { /* noop */ }
+    try {
+      const list = await medfex.promotion.notifications()
+      systemLog.debug(`notificaciones cargadas: ${list.length}`)
+      setNotifications(list)
+    } catch (e) { systemLog.debug("notificaciones no disponibles todavía", errorMessage(e)) }
     void refreshUnread()
   }, [refreshUnread])
 
   const runDoctor = useCallback(async () => {
+    systemLog.info("ejecutando doctor del entorno")
     setDoctorBusy(true)
-    try { setDoctor(await medfex.promotion.doctor()) } catch { /* noop */ } finally { setDoctorBusy(false) }
+    try {
+      const report = await medfex.promotion.doctor()
+      systemLog.info(`doctor terminado ok=${report.ok} checks=${report.checks.length} (${report.checks.filter((c) => c.status === "ok").length} ok, ${report.checks.filter((c) => c.status === "warn").length} warn, ${report.checks.filter((c) => c.status === "error").length} error)`)
+      setDoctor(report)
+    } catch (e) { systemLog.warn("el doctor no pudo completarse", errorMessage(e)) } finally { setDoctorBusy(false) }
   }, [])
 
   const loadLibrary = useCallback(async () => {
-    try { setCopies(await medfex.promotion.copyLibrary()) } catch { /* noop */ }
-    try { setOverview(await medfex.promotion.library()) } catch { /* noop */ }
+    try {
+      const list = await medfex.promotion.copyLibrary()
+      systemLog.debug(`biblioteca de copies cargada: ${list.length}`)
+      setCopies(list)
+    } catch (e) { systemLog.debug("biblioteca de copies no disponible", errorMessage(e)) }
+    try { setOverview(await medfex.promotion.library()) } catch (e) { systemLog.debug("resumen de biblioteca no disponible", errorMessage(e)) }
   }, [])
 
   useEffect(() => { void loadNotifs(); void runDoctor(); void loadLibrary() }, [loadNotifs, runDoctor, loadLibrary])

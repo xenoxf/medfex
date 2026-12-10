@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react"
 import { ArrowRight, ExternalLink, Loader2, MonitorSmartphone, Plug } from "lucide-react"
 import { medfex } from "../services"
+import { createLogger, errorMessage } from "../services/logger"
 import type { ConnectorPlatform, HostingPlatformId } from "../types/promotion"
+
+const connectorsLog = createLogger("connectors")
 
 export default function ConnectorsView() {
   const [platforms, setPlatforms] = useState<ConnectorPlatform[]>([])
@@ -12,23 +15,31 @@ export default function ConnectorsView() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    connectorsLog.debug("cargando conectores y sus vías de acceso")
     medfex.promotion.connectors()
       .then(async (list) => {
+        connectorsLog.info(`conectores cargados: ${list.map((p) => p.id).join(", ") || "ninguno"}`)
         setPlatforms(list)
         const entries = await Promise.all(list.map(async (p) => [p.id, (await medfex.promotion.accessPaths(p.id, true).catch(() => ({ paths: [] as string[] }))).paths] as const))
         setPaths(Object.fromEntries(entries))
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "No se pudieron cargar los conectores"))
+      .catch((e) => {
+        connectorsLog.error("no se pudieron cargar los conectores", errorMessage(e))
+        setError(e instanceof Error ? e.message : "No se pudieron cargar los conectores")
+      })
   }, [])
 
   async function connect(p: ConnectorPlatform) {
+    connectorsLog.info(`crear intent de conexión con ${p.id}`)
     setBusy(p.id)
     setNotice(null)
     try {
       const intent = await medfex.promotion.connectIntent(p.id as HostingPlatformId)
+      connectorsLog.info(`intent de ${p.id} creado: abriendo ${intent.authUrl}`)
       window.open(intent.authUrl, "_blank", "noopener")
       setNotice(`«${intent.buttonLabel}» — se abrió ${p.name} para que inicies sesión y apruebes el acceso. Después, el agente ya puede desplegar/publicar en esa cuenta. (${intent.instructions})`)
     } catch (e) {
+      connectorsLog.error(`no se pudo crear el intent de conexión con ${p.id}`, errorMessage(e))
       setNotice(e instanceof Error ? e.message : "No se pudo crear el intent de conexión")
     } finally {
       setBusy(null)
@@ -36,6 +47,7 @@ export default function ConnectorsView() {
   }
 
   async function toggleReliable(next: boolean) {
+    connectorsLog.info(`computerUseReliable=${next}: recalculando vías de acceso`)
     setReliable(next)
     const entries = await Promise.all(platforms.map(async (p) => [p.id, (await medfex.promotion.accessPaths(p.id, next).catch(() => ({ paths: [] as string[] }))).paths] as const))
     setPaths(Object.fromEntries(entries))

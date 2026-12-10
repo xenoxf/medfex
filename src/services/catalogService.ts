@@ -1,4 +1,7 @@
 import { api } from "./transport"
+import { createLogger } from "./logger"
+
+const catalogLog = createLogger("catalog")
 import type { AgentDTO, BackendHealth, BackendStatus, McpServerDTO, SkillDTO } from "../types/backend"
 
 /** Catálogos y estado del sistema para paneles de la UI (modelos, MCPs, agentes, salud). */
@@ -6,8 +9,11 @@ export const catalogService = {
   health: () => api.get<BackendHealth>("/health"),
 
   backendStatus: async (): Promise<BackendStatus> => {
+    catalogLog.info("pidiendo backend_status a Tauri")
     const { invoke } = await import("@tauri-apps/api/core")
-    return invoke<BackendStatus>("backend_status")
+    const status = await invoke<BackendStatus>("backend_status")
+    catalogLog.info("backend_status", status)
+    return status
   },
 
   serverInfo: () => api.get<Record<string, unknown>>("/api/server/info"),
