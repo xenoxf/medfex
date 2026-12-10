@@ -28,6 +28,7 @@ export default function DraftsTab({ campaign }: { campaign: Campaign }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [editBody, setEditBody] = useState("")
   const [variantFor, setVariantFor] = useState<string | null>(null)
+  const [confirmingPublishID, setConfirmingPublishID] = useState<string | null>(null)
   const [variant, setVariant] = useState({ label: "B", title: "", body: "" })
   const [newDraft, setNewDraft] = useState({ channelID: campaign.channelIDs[0] ?? "", title: "", body: "" })
   const { t } = useI18n()
@@ -66,9 +67,19 @@ export default function DraftsTab({ campaign }: { campaign: Campaign }) {
             <span className="spacer" />
             <button className="btn btn-sm" onClick={() => { setEditing(d.id); setEditBody(d.body) }}>{t.edit}</button>
             <button className="btn btn-sm" onClick={() => setVariantFor(variantFor === d.id ? null : d.id)}><GitBranch size={13} /> {t.variantAB}</button>
-            <button className="btn btn-sm btn-primary" onClick={() => void act(() => medfex.promotion.approvePublish(campaign.id, d.id))}>
-              <Rocket size={13} /> {t.publishNow}
-            </button>
+            {confirmingPublishID === d.id ? (
+              <>
+                <span style={{ fontSize: 13, fontWeight: 600 }}>{t.confirmPublish}</span>
+                <button className="btn btn-sm btn-primary" onClick={() => { setConfirmingPublishID(null); void act(() => medfex.promotion.approvePublish(campaign.id, d.id)) }}>
+                  <Rocket size={13} /> {t.publishNow}
+                </button>
+                <button className="btn btn-sm" onClick={() => setConfirmingPublishID(null)}>{t.cancel}</button>
+              </>
+            ) : (
+              <button className="btn btn-sm btn-primary" disabled={d.status === "published"} onClick={() => setConfirmingPublishID(d.id)}>
+                <Rocket size={13} /> {t.publishNow}
+              </button>
+            )}
           </div>
           <h3 style={{ margin: "10px 0 6px", fontSize: 15 }}>{d.title}</h3>
           {editing === d.id ? (

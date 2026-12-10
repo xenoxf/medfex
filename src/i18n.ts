@@ -313,6 +313,7 @@ const es = {
   loadConnectorsError: "No se pudieron cargar los conectores.",
   connectIntentError: "No se pudo crear el intent de conexión.",
   loadChannelsError: "No se pudieron cargar los canales.",
+  confirmPublish: "¿Publicar este borrador?",
 }
 
 export type Dict = typeof es
@@ -629,6 +630,7 @@ const en: Dict = {
   loadConnectorsError: "Could not load connectors.",
   connectIntentError: "Could not create the connection intent.",
   loadChannelsError: "Could not load channels.",
+  confirmPublish: "Publish this draft?",
 }
 
 const DICTS: Record<Lang, Dict> = { es, en }
