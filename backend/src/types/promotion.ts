@@ -161,6 +161,37 @@ export interface LandingSite {
   updatedAt: number
 }
 
+/** Trabajo programado de una campaña (colas de launch, revisión semanal, reposts). */
+export type ScheduleKind = "queue_release" | "weekly_review" | "repost" | "custom"
+
+export interface ScheduledJob {
+  id: string
+  campaignID: string
+  kind: ScheduleKind
+  channelID?: string
+  /** epoch ms de la próxima ejecución */
+  runAt: number
+  /** si >0, se reprograma cada N días tras ejecutarse (revisión semanal = 7) */
+  recurDays?: number
+  text?: string
+  status: "pending" | "running" | "done" | "failed" | "cancelled"
+  runs: number
+  lastRunAt?: number
+  lastError?: string
+  createdAt: number
+}
+
+export interface AppNotification {
+  id: string
+  campaignID?: string
+  channelID?: string
+  title: string
+  body: string
+  kind: "job_due" | "published" | "blocked" | "info"
+  read: boolean
+  createdAt: number
+}
+
 export interface ToolchainReport {
   browser: { playwrightMcp: boolean; detail: string }
   computerUse: { installed: boolean; doctorOk: boolean; detail: string }

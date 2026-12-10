@@ -19,6 +19,8 @@ import { BrowserService } from "./services/browser/BrowserService.js"
 import { ComputerUseService } from "./services/computer-use/ComputerUseService.js"
 import { ConnectorService } from "./services/landing/ConnectorService.js"
 import { LandingService } from "./services/landing/LandingService.js"
+import { NotificationService } from "./services/promotion/NotificationService.js"
+import { ScheduleService } from "./services/promotion/ScheduleService.js"
 import type { BackendConfig } from "./types/config.js"
 
 /**
@@ -58,6 +60,8 @@ export class AppContainer {
   readonly promotion: PromotionService
   readonly connectors: ConnectorService
   readonly landing: LandingService
+  readonly notifications: NotificationService
+  readonly schedules: ScheduleService
 
   constructor(configOverrides: Partial<BackendConfig> = {}) {
     this.configService = new ConfigService(configOverrides)
@@ -105,15 +109,19 @@ export class AppContainer {
     })
     this.connectors = new ConnectorService()
     this.landing = new LandingService({ campaigns: this.campaignsStore, sessions: this.sessions, mcp: this.mcp, connectors: this.connectors })
+    this.notifications = new NotificationService(this.config.dataDir)
+    this.schedules = new ScheduleService({ dataDir: this.config.dataDir, campaigns: this.campaignsStore, sessions: this.sessions, notifications: this.notifications, audit: this.audit })
   }
 
   /** Calienta el host embebido y arranca el fan-out de eventos, sin bloquear al servidor HTTP. */
   async start(): Promise<void> {
+    this.schedules.start()
     await this.events.start()
     void this.hosts.ensure().catch((err) => console.error("[host] no pudo iniciar:", err instanceof Error ? err.message : err))
   }
 
   async stop(): Promise<void> {
+    this.schedules.stop()
     await this.events.stop()
     await this.hosts.close()
   }

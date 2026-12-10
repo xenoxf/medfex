@@ -25,6 +25,9 @@ Por cada canal aprobado para redactar, crea `drafts/<channel-id>.md`:
 - Sección final «Notas de publicación»: cuenta necesaria, assets que faltan, mejor hora/día, reglas del sitio, riesgos.
 - Registra el borrador en la campaña (si tienes API de Medfex a mano, créalo con DraftService vía HTTP; si no, el .md es suficiente).
 
+## Fase 1.5 — Reserva las colas el día 1
+Los launch gratuitos tienen cola (TinyLaunch ~4 semanas, MakerHunt meses…). Nada más elegir canales: registra cada reserva con fecha en el calendario de la campaña (ScheduleService vía API: `bookQueue` / revisión semanal con `weeklyReview`). Cuando llegue la fecha, el sistema despierta la sesión y ejecuta ese launch sin que nadie lo pida otra vez.
+
 ## Fase 3 — Assets y cuentas (autonomía)
 En campaña autónoma (la instrucción inicial autoriza todo) no hay espera de revisión:
 1. Crea los assets que falten: imágenes (herramienta de generación de imagen de tu modelo si existe, o capturas reales de la app con navegador/Computer Use) y video corto si tu modelo/herramientas lo permiten (generación de video o grabar el flujo real). Guárdalos en `resources/` con nombres claros por canal.

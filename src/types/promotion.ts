@@ -104,6 +104,34 @@ export interface LandingSite {
   updatedAt: number
 }
 
+export type ScheduleKind = "queue_release" | "weekly_review" | "repost" | "custom"
+
+export interface ScheduledJob {
+  id: string
+  campaignID: string
+  kind: ScheduleKind
+  channelID?: string
+  runAt: number
+  recurDays?: number
+  text?: string
+  status: "pending" | "running" | "done" | "failed" | "cancelled"
+  runs: number
+  lastRunAt?: number
+  lastError?: string
+  createdAt: number
+}
+
+export interface AppNotification {
+  id: string
+  campaignID?: string
+  channelID?: string
+  title: string
+  body: string
+  kind: "job_due" | "published" | "blocked" | "info"
+  read: boolean
+  createdAt: number
+}
+
 export interface ToolchainReport {
   browser: { playwrightMcp: boolean; detail: string }
   computerUse: { installed: boolean; doctorOk: boolean; detail: string }

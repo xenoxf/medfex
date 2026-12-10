@@ -1,5 +1,5 @@
 import { api } from "./transport"
-import type { Campaign, ConnectIntent, ConnectorPlatform, Draft, HostingPlatformId, LandingSite, PromotionChannel, PromotionInput, ToolchainReport } from "../types/promotion"
+import type { AppNotification, Campaign, ConnectIntent, ConnectorPlatform, Draft, HostingPlatformId, LandingSite, PromotionChannel, PromotionInput, ScheduledJob, ToolchainReport } from "../types/promotion"
 
 /**
  * Caso de uso principal de Medfex en 4 verbos para la UI:
@@ -56,6 +56,18 @@ export const promotionService = {
   /** Despliega la landing en la plataforma elegida siguiendo la política de acceso. */
   deployLanding: (campaignID: string, platform: HostingPlatformId, computerUseReliable = true) =>
     api.post<{ site: LandingSite; accessPath: string; connectIntent?: ConnectIntent }>(`/api/promotion/campaigns/${campaignID}/landing/deploy`, { platform, computerUseReliable }),
+
+  /** Calendario: reservas de cola de launch, revisión semanal y reposts programados. */
+  schedules: (campaignID?: string) => api.get<ScheduledJob[]>(`/api/promotion/schedules${campaignID ? `?campaignID=${campaignID}` : ""}`),
+  scheduleJob: (campaignID: string, job: { kind: string; channelID?: string; runAt?: number; inDays?: number; recurDays?: number; text?: string }) =>
+    api.post<ScheduledJob>(`/api/promotion/campaigns/${campaignID}/schedules`, job),
+  bookQueue: (campaignID: string, channelID: string, inDays: number) => api.post<ScheduledJob>(`/api/promotion/campaigns/${campaignID}/queues`, { channelID, inDays }),
+  cancelSchedule: (jobID: string) => api.delete<ScheduledJob>(`/api/promotion/schedules/${jobID}`),
+
+  /** Parte diario de la autonomía: qué se ejecutó, qué se publicó, qué se bloqueó. */
+  notifications: (campaignID?: string, unreadOnly = false) =>
+    api.get<AppNotification[]>(`/api/promotion/notifications?unread=${unreadOnly}${campaignID ? `&campaignID=${campaignID}` : ""}`),
+  markNotificationRead: (id: string) => api.post(`/api/promotion/notifications/${id}/read`, {}),
 
   /** Estado de navegador/Computer Use/MCPs para enseñar avisos accionables en la UI. */
   toolchain: (campaignID?: string) => api.get<ToolchainReport>(`/api/promotion/toolchain${campaignID ? `?campaignID=${campaignID}` : ""}`),
