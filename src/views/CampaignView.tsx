@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { ArrowLeft, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { ArrowLeft, Loader2, Plus, Trash2 } from "lucide-react"
 import { ChatComposerSkeleton, ChatMessagesSkeleton, EmptyState, Skeleton, campaignTitle } from "../components/primitives"
 import { useI18n, type Dict } from "../i18n"
 import { medfex } from "../services"
@@ -43,7 +43,6 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [refreshSignal, setRefreshSignal] = useState(0)
   const { t } = useI18n()
 
   async function load() {
@@ -64,6 +63,27 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
     const timer = setInterval(() => { void load() }, 15_000)
     return () => clearInterval(timer)
   }, [campaignID])
+
+  useEffect(() => {
+    let cancelled = false
+    let pending: ReturnType<typeof setTimeout> | null = null
+    let unlisten: (() => void) | undefined
+    medfex.sessions.onEvent((envelope) => {
+      if (cancelled) return
+      const ev = envelope.event
+      const data = (ev?.data ?? {}) as Record<string, any>
+      const type = envelope.type || ev?.type || ""
+      if (!type || type === "backend.connected" || type.includes(".delta")) return
+      if (data.sessionID && campaign?.sessionID && data.sessionID !== campaign.sessionID) return
+      if (pending) clearTimeout(pending)
+      pending = setTimeout(() => { if (!cancelled) void load() }, 600)
+    }).then((fn) => { if (cancelled) fn(); else unlisten = fn }).catch((err) => campaignLog.warn("sin suscripción en vivo para la cabecera; sigo con la actualización automática", errorMessage(err)))
+    return () => {
+      cancelled = true
+      if (pending) clearTimeout(pending)
+      unlisten?.()
+    }
+  }, [campaignID, campaign?.sessionID])
 
   function backToCampaigns() {
     void refreshCampaigns()
@@ -152,9 +172,6 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
         <button className="btn btn-primary btn-sm" onClick={() => setView({ kind: "new" })}>
           <Plus size={14} /> {t.newCampaign}
         </button>
-        <button className="btn btn-sm btn-icon" onClick={() => { void load(); setRefreshSignal((signal) => signal + 1) }} aria-label={t.updateAction} title={t.updateAction}>
-          <RefreshCw size={14} />
-        </button>
       </div>
       {confirmingDelete && (
         <div style={{ padding: "0 var(--gutter) 8px", fontSize: 12.5, color: "var(--err)" }}>{t.deleteCampaignWarning}</div>
@@ -163,7 +180,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
         <div style={{ padding: "0 var(--gutter) 8px", fontSize: 13, color: "var(--err)" }} role="alert">{deleteError}</div>
       )}
 
-      <CampaignChat campaign={campaign} refreshSignal={refreshSignal} />
+      <CampaignChat campaign={campaign} />
     </div>
   )
 }

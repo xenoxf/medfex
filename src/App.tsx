@@ -1,5 +1,6 @@
 import { Component, useEffect, type ReactNode } from "react"
 import { useAppStore } from "./store"
+import { medfex } from "./services"
 import { createLogger, errorMessage } from "./services/logger"
 import { applyPreferences } from "./preferences"
 import { useI18n } from "./i18n"
@@ -49,12 +50,25 @@ export default function App() {
     appLog.debug(`preferencias aplicadas lang=${prefs.lang} theme=${prefs.theme} accent=${prefs.accent} density=${prefs.density}`)
   }, [prefs])
   useEffect(() => {
-    appLog.info("arrancando la app: primer refresco del agente/campañas y polling cada 15s")
+    appLog.info("arrancando la app: primer refresco del agente/campañas, eventos en vivo y respaldo cada 15s")
     void refreshBackend()
     void refreshCampaigns()
     const timer = setInterval(() => { void refreshBackend(); void refreshCampaigns() }, 15_000)
+    let cancelled = false
+    let pending: ReturnType<typeof setTimeout> | null = null
+    let unlisten: (() => void) | undefined
+    medfex.sessions.onEvent((envelope) => {
+      if (cancelled) return
+      const type = envelope.type || envelope.event?.type || ""
+      if (!type || type === "backend.connected" || type.includes(".delta")) return
+      if (pending) clearTimeout(pending)
+      pending = setTimeout(() => { if (!cancelled) void refreshCampaigns() }, 800)
+    }).then((fn) => { if (cancelled) fn(); else unlisten = fn }).catch((err) => appLog.warn("sin suscripción en vivo en el shell; sigo con la actualización automática", errorMessage(err)))
     return () => {
-      appLog.debug("parando el polling del shell")
+      appLog.debug("parando la actualización automática del shell")
+      cancelled = true
+      if (pending) clearTimeout(pending)
+      unlisten?.()
       clearInterval(timer)
     }
   }, [refreshBackend, refreshCampaigns])

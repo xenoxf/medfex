@@ -493,7 +493,7 @@ function ProgressCard({ item }: { item: ProgressItem }) {
   )
 }
 
-export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign: Campaign; refreshSignal?: number }) {
+export default function CampaignChat({ campaign }: { campaign: Campaign }) {
   const sessionID = campaign.sessionID
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [streaming, setStreaming] = useState("")
@@ -504,7 +504,6 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
   const [switchingModel, setSwitchingModel] = useState(false)
   const [nowTs, setNowTs] = useState(() => Date.now())
   const activityRef = useRef<ActivityState | null>(null)
-  const refreshSignalRef = useRef(refreshSignal)
   const [permissions, setPermissions] = useState<PermissionRequestDTO[]>([])
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [accounts, setAccounts] = useState<AccountRow[]>([])
@@ -741,15 +740,6 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
   useEffect(() => {
     void reloadCurrentModel()
   }, [sessionID])
-
-  useEffect(() => {
-    if (refreshSignalRef.current === refreshSignal) return
-    refreshSignalRef.current = refreshSignal
-    chatLog.info(`actualizando el chat de la campaña ${campaign.id} a petición de la persona`)
-    void reloadMessages()
-    void reloadPermissions()
-    void reloadProgress()
-  }, [refreshSignal, campaign.id])
 
   useEffect(() => {
     if (!busy) return

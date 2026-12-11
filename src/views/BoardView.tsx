@@ -167,10 +167,7 @@ export default function BoardView() {
 
       {backendOk === false && (
         <div style={{ padding: "0 var(--gutter)" }}>
-          <Banner
-            tone="warn"
-            action={<button className="btn btn-sm" onClick={() => void refreshCampaigns()} aria-label={t.retryBackendLabel}>{t.retry}</button>}
-          >
+          <Banner tone="warn">
             <strong>{t.backendUnavailable}</strong>{" "}
             <span className="muted">{t.backendUnavailableHint}</span>
           </Banner>
