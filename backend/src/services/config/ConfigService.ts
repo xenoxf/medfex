@@ -14,10 +14,18 @@ export const MUSE_EMBER_FREE_REFS = [
   { providerID: "opencode", id: "muse-ember-1.1-free" },
 ] as const
 
-export const MUSE_EMBER_FREE_FALLBACKS = ["opencode/muse-ember-1.1-free", DEFAULT_MODEL] as const
+export const SUBQ_SAVANT_FREE_REF = { providerID: "opencode", id: "subq-savant-1.4-free" } as const
+
+export const FALLBACK_MODEL_REFS = [...MUSE_EMBER_FREE_REFS, SUBQ_SAVANT_FREE_REF] as const
+
+export const MUSE_EMBER_FREE_FALLBACKS = ["opencode/muse-ember-1.1-free", DEFAULT_MODEL, "opencode/subq-savant-1.4-free"] as const
 
 export function isMuseEmberFreeModel(ref: { providerID: string; id: string }): boolean {
   return MUSE_EMBER_FREE_REFS.some((candidate) => candidate.providerID === ref.providerID && candidate.id === ref.id)
+}
+
+export function isAllowedModel(ref: { providerID: string; id: string }): boolean {
+  return FALLBACK_MODEL_REFS.some((candidate) => candidate.providerID === ref.providerID && candidate.id === ref.id)
 }
 
 export class ConfigService {
@@ -72,7 +80,7 @@ export class ConfigService {
     const c = this.config
     const attemptedModel = overrides.defaultModel ?? (process.env.MEDFEX_DEFAULT_MODEL?.trim() || undefined)
     if (attemptedModel && attemptedModel !== DEFAULT_MODEL) configLog.warn(`modelo distinto de Muse Ember 1.1 Free pedido (${attemptedModel}); la app usa siempre ${DEFAULT_MODEL}`)
-    if (overrides.modelFallbacks?.length || process.env.MEDFEX_MODEL_FALLBACKS?.trim()) configLog.warn("fallbacks de modelo pedidos por configuración; la app usa siempre las rutas de Muse Ember 1.1 Free")
+    if (overrides.modelFallbacks?.length || process.env.MEDFEX_MODEL_FALLBACKS?.trim()) configLog.warn("fallbacks de modelo pedidos por configuración; la app usa siempre Muse Ember 1.1 Free y, solo si falla, SubQ Savant 1.4 Free")
     configLog.info(`configuración resuelta transporte=${c.transport} host=${c.host}:${c.port} dataDir=${c.dataDir} campaignsDir=${c.campaignsDir} database=${c.databasePath} modelo=${c.defaultModel ?? "sin fijar"} fallbacksExplícitos=${c.modelFallbacks?.length ?? 0} openRouter=${c.openRouterApiKey ? "clave presente (no impresa)" : "sin clave"} logLevelSdk=${c.logLevel} autoPermiso=${c.autoPermission} requiereAprobación=${c.requireApprovalBeforePublish}`)
     configLog.debug("token del backend cargado/generado en <dataDir>/token (0600); nunca se imprime")
   }

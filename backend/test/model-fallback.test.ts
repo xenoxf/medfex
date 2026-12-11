@@ -103,6 +103,7 @@ function museCatalog() {
   return [
     modelFixture({ id: "openrouter/meta/muse-ember-1.1:free", modelID: "meta/muse-ember-1.1:free", providerID: "openrouter" }),
     modelFixture({ id: "opencode/muse-ember-1.1-free", modelID: "muse-ember-1.1-free", providerID: "opencode" }),
+    modelFixture({ id: "opencode/subq-savant-1.4-free", modelID: "subq-savant-1.4-free", providerID: "opencode" }),
     modelFixture({ id: "q/omni", modelID: "omni", providerID: "q", capabilities: { tools: true, input: ["text", "image", "video", "audio", "pdf"], output: ["text"] } }),
   ]
 }
@@ -119,11 +120,15 @@ test("fallback: al fallar cambia a la otra ruta de Muse Ember 1.1 Free, nunca a 
   assert.match(prompted[0]!.text, /Muse Ember 1\.1 Free/)
 
   const second = await service.handleExecutionFailed("ses_1", quotaError)
-  assert.equal(second.switched, false)
-  assert.equal(second.exhausted, true)
-  assert.equal(switched.length, 1)
+  assert.equal(second.switched, true)
+  assert.deepEqual(switched[1], { providerID: "opencode", id: "subq-savant-1.4-free" })
   assert.ok(service.triedModels("ses_1").includes("opencode/muse-ember-1.1-free"))
   assert.ok(service.triedModels("ses_1").includes("openrouter/meta/muse-ember-1.1:free"))
+
+  const third = await service.handleExecutionFailed("ses_1", quotaError)
+  assert.equal(third.switched, false)
+  assert.equal(third.exhausted, true)
+  assert.equal(switched.length, 2)
 })
 
 test("fallback: si una ruta Muse es rechazada prueba la otra; sin rutas libres se agota sin bucle", async () => {
@@ -133,9 +138,13 @@ test("fallback: si una ruta Muse es rechazada prueba la otra; sin rutas libres s
   assert.deepEqual(switched, [{ providerID: "opencode", id: "muse-ember-1.1-free" }])
 
   const second = await service.handleExecutionFailed("ses_2", quotaError)
-  assert.equal(second.switched, false)
-  assert.equal(second.exhausted, true)
-  assert.equal(switched.length, 1)
+  assert.equal(second.switched, true)
+  assert.deepEqual(switched[1], { providerID: "opencode", id: "subq-savant-1.4-free" })
+
+  const third = await service.handleExecutionFailed("ses_2", quotaError)
+  assert.equal(third.switched, false)
+  assert.equal(third.exhausted, true)
+  assert.equal(switched.length, 2)
 })
 
 test("fallback: un error no recuperable no cambia de modelo ni relanza nada", async () => {

@@ -158,7 +158,7 @@ npm run tauri dev                      # app completa (compila sidecar vía befo
 | `MEDFEX_TEMPLATE_DIR` | buscado hacia arriba desde cwd/módulo | Plantilla `.opencode` a copiar en campañas |
 | — (fijado) | `openrouter/meta/muse-ember-1.1:free` | Modelo único siempre: Muse Ember 1.1 Free. Ni `MEDFEX_DEFAULT_MODEL` ni overrides lo cambian; las sesiones de campaña existentes se migran a él al arrancar y el selector solo ofrece sus dos rutas |
 | `OPENROUTER_API_KEY` | — | Clave de OpenRouter: conecta ese proveedor en el SDK al arrancar para la ruta principal de Muse Ember 1.1 Free. También se lee de `<dataDir>/openrouter.key` (0600, fuera del repo). Nunca se commitea ni se imprime |
-| — (fijado) | rutas Muse Ember | Si la ruta principal falla (cuota, auth, 5xx…), la app reintenta con la otra ruta del mismo modelo (`opencode/muse-ember-1.1-free`) y nunca salta a otro modelo; `MEDFEX_MODEL_FALLBACKS` ya no aplica |
+| — (fijado) | Muse Ember → SubQ Savant | Si el principal falla (cuota, auth, 5xx…), la app reintenta con la otra ruta de Muse Ember (`opencode/muse-ember-1.1-free`) y, solo si esa también falla, pasa a SubQ Savant 1.4 Free (`opencode/subq-savant-1.4-free`); nunca salta a otro modelo y `MEDFEX_MODEL_FALLBACKS` ya no aplica |
 | `MEDFEX_REQUIRE_APPROVAL` | `false` (auto-permiso) | `true` reactiva la degradación always→once |
 | `MEDFEX_AUTO_PERMISSION` | `true` | `false` desactiva el plugin de auto-permiso del host SDK |
 | `TAVILY_API_KEY` | — | Activa el MCP remoto de Tavily si quitas su `disabled` |

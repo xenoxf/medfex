@@ -1,6 +1,6 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import { badRequest, requiredString } from "../errors.js"
-import { isMuseEmberFreeModel } from "../config/ConfigService.js"
+import { isAllowedModel } from "../config/ConfigService.js"
 import type { ModelRefInput, PermissionRuleInput, PromptAgentInput, PromptFileInput, PromptSkillInput } from "../../types/opencode.js"
 import { createLogger, errorMessage } from "../logger.js"
 import { toVisibleChatMessages } from "./ChatMessageVisibility.js"
@@ -92,7 +92,7 @@ export class SessionService {
   async switchModel(sessionID: string, model: ModelRefInput) {
     requiredString(model?.providerID, "model.providerID")
     requiredString(model?.id, "model.id")
-    if (!isMuseEmberFreeModel(model)) throw badRequest("La app usa siempre Muse Ember 1.1 Free; no se puede cambiar a otro modelo")
+    if (!isAllowedModel(model)) throw badRequest("La app usa siempre Muse Ember 1.1 Free (y SubQ Savant 1.4 Free solo si el principal falla); no se puede cambiar a otro modelo")
     sessionLog.info(`sesión ${sessionID}: cambiar modelo -> ${model.providerID}/${model.id}`)
     await (await this.host()).sessions.switchModel({ sessionID: this.assertSessionID(sessionID), model })
   }

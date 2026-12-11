@@ -1,5 +1,5 @@
 import { createLogger, errorMessage } from "../logger.js"
-import { isMuseEmberFreeModel, MUSE_EMBER_FREE_REFS } from "../config/ConfigService.js"
+import { FALLBACK_MODEL_REFS, isAllowedModel } from "../config/ConfigService.js"
 import type { ModelRefInput } from "../../types/opencode.js"
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import type { SessionService } from "./SessionService.js"
@@ -176,7 +176,7 @@ export interface FallbackDeps {
   maxAttempts?: number
 }
 
-export const MODEL_FALLBACK_CONTINUATION = "Nota interna de la app (no visible para la persona): la ruta anterior de Muse Ember 1.1 Free falló a mitad de camino y la app ya cambió a la otra ruta del mismo modelo por ti. Sigue la campaña desde donde iba: revisa el último mensaje, brief.md, RESUMEN.md y la carpeta drafts/ para saber qué queda pendiente, y continúa sin repetir lo ya hecho ni volver a pedir nada que ya tengas."
+export const MODEL_FALLBACK_CONTINUATION = "Nota interna de la app (no visible para la persona): la ruta anterior falló a mitad de camino y la app ya cambió de ruta por ti (Muse Ember 1.1 Free o, solo si ese falla, SubQ Savant 1.4 Free). Sigue la campaña desde donde iba: revisa el último mensaje, brief.md, RESUMEN.md y la carpeta drafts/ para saber qué queda pendiente, y continúa sin repetir lo ya hecho ni volver a pedir nada que ya tengas."
 
 export class ModelFallbackService {
   private readonly episodes = new Map<string, Episode>()
@@ -234,7 +234,7 @@ export class ModelFallbackService {
       }
       const candidates = await this.candidatesExcluding(sessionID, episode.tried, current)
       if (candidates.length === 0) {
-        fallbackLog.warn(`sin rutas de Muse Ember 1.1 Free disponibles para la sesión ${sessionID} tras el fallo ${classification.label}; dejo la campaña en pausa`)
+        fallbackLog.warn(`sin rutas de Muse Ember 1.1 Free ni SubQ Savant 1.4 Free disponibles para la sesión ${sessionID} tras el fallo ${classification.label}; dejo la campaña en pausa`)
         return { switched: false, exhausted: true }
       }
       for (const candidate of candidates) {
@@ -277,8 +277,8 @@ export class ModelFallbackService {
   private async candidatesExcluding(sessionID: string, tried: string[], current?: ModelRefInput): Promise<FallbackCandidate[]> {
     const seen = new Set<string>(tried)
     const allowed: ModelRefInput[] = []
-    for (const ref of [...(this.deps.configuredChain ?? []), ...MUSE_EMBER_FREE_REFS]) {
-      if (!isMuseEmberFreeModel(ref)) continue
+    for (const ref of [...(this.deps.configuredChain ?? []), ...FALLBACK_MODEL_REFS]) {
+      if (!isAllowedModel(ref)) continue
       const key = modelKey(ref)
       if (seen.has(key)) continue
       seen.add(key)

@@ -41,7 +41,7 @@ test("config: Muse Ember 1.1 Free va fijado siempre; ni env ni override lo cambi
   try {
     const config = new ConfigService({ dataDir, campaignsDir: join(dataDir, "campaigns"), databasePath: join(dataDir, "t.db"), token: "token-de-test-con-longitud-suficiente", defaultModel: "openai/gpt-otro", modelFallbacks: ["openai/gpt-otro"] }).config
     assert.equal(config.defaultModel, "openrouter/meta/muse-ember-1.1:free")
-    assert.deepEqual(config.modelFallbacks, ["opencode/muse-ember-1.1-free", "openrouter/meta/muse-ember-1.1:free"])
+    assert.deepEqual(config.modelFallbacks, ["opencode/muse-ember-1.1-free", "openrouter/meta/muse-ember-1.1:free", "opencode/subq-savant-1.4-free"])
   } finally {
     if (savedModel === undefined) delete process.env.MEDFEX_DEFAULT_MODEL
     else process.env.MEDFEX_DEFAULT_MODEL = savedModel
