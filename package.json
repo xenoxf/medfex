@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Desktop app (Tauri + React + Vite) que promociona apps con un agente OpenCode embebido via @opencode/sdk. Backend en TypeScript por capas en /backend/src/services.",
+  "description": "Desktop app (Tauri + React + Vite) que promociona cualquier cosa legítima (apps, productos, servicios, perfiles, negocios locales, cursos, eventos…) con un agente OpenCode embebido via @opencode/sdk. Backend en TypeScript por capas en /backend/src/services.",
   "scripts": {
     "dev": "vite",
     "build:frontend": "tsc -p tsconfig.json && vite build",

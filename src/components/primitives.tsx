@@ -3,7 +3,8 @@ import { Search, X } from "lucide-react"
 
 type BannerTone = "warn" | "err" | "info" | "ok"
 
-export function campaignTitle(campaign: { slug: string; input?: { appName?: string; prompt?: string } }): string {
+export function campaignTitle(campaign: { slug: string; input?: { targetName?: string; appName?: string; prompt?: string } }): string {
+  if (campaign.input?.targetName?.trim()) return campaign.input.targetName.trim()
   if (campaign.input?.appName?.trim()) return campaign.input.appName.trim()
   const prompt = campaign.input?.prompt?.trim().split("\n")[0]?.trim() ?? ""
   if (!prompt) return campaign.slug

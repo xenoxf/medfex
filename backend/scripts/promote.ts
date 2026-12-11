@@ -14,7 +14,7 @@ function args(name: string): string[] {
 }
 
 async function main() {
-  const prompt = arg("prompt") ?? "quiero que promociones mi app"
+  const prompt = arg("prompt") ?? "quiero promocionar lo que tengo"
   const dryRun = process.argv.includes("--dry-run")
   const resources: AppResource[] = []
   for (const file of args("file")) {
@@ -26,8 +26,12 @@ async function main() {
   }
   const input: PromotionInput = {
     prompt,
-    appName: arg("name"),
-    appUrl: arg("url"),
+    targetName: arg("target") ?? arg("name"),
+    targetUrl: arg("url"),
+    targetCategory: arg("target-category"),
+    category: (arg("category") as PromotionInput["category"]) ?? undefined,
+    goal: (arg("goal") as PromotionInput["goal"]) ?? undefined,
+    location: arg("location"),
     githubRepo: arg("github"),
     tagline: arg("tagline"),
     audienceHint: arg("audience"),

@@ -1,6 +1,6 @@
 # Medfex
 
-App de escritorio (Tauri 2 + React + Vite) que promociona la app del usuario con un agente OpenCode embebido vía `@opencode/sdk`: la persona escribe algo como *"quiero que promociones mi app"*, adjunta sus recursos (link, repo de GitHub, imágenes, `.md`…) y con esa instrucción como autorización total el agente investiga canales, crea assets (imágenes/video si su modelo lo permite) y cuentas del producto, redacta textos humanos por canal y publica con MCPs de publicación, navegador (Playwright) o Computer Use — sin pedir aprobación por borrador.
+App de escritorio (Tauri 2 + React + Vite) que promociona **cualquier cosa legítima** —una app, un producto a la venta, un servicio, un perfil freelance o de creador, un negocio local, un curso, un inmueble, un evento, una vacante o algo a medida— con un agente OpenCode embebido vía `@opencode/sdk`: la persona escribe algo como *"soy freelance y busco clientes"*, *"quiero vender mi ropa artesanal"* o *"promociona mi restaurante en Cali"*, adjunta sus recursos (link, tienda, perfil, repo, imágenes, `.md`…) y con esa instrucción como autorización total el agente perfila la oferta (categoría + objetivo), investiga canales de su mercado, crea assets (imágenes/video si su modelo lo permite) y cuentas del producto/negocio/perfil, redacta textos humanos por canal y publica con MCPs de publicación, navegador (Playwright) o Computer Use — sin pedir aprobación por borrador y sin asumir jamás que la persona es desarrolladora ni tiene una app. Las campañas antiguas con `appName`/`appUrl` siguen funcionando tal cual (son alias de `targetName`/`targetUrl`).
 
 > Estado: **backend completo y verificado. Sin UI todavía** (por decisión del proyecto). La fachada frontend (`src/services`) ya expone funciones simples para construirla después.
 
@@ -56,7 +56,7 @@ backend/src/                  # Backend TypeScript (corre en el sidecar)
       CatalogServices.ts      #   agentes, skills, comandos, modelos, providers, proyectos, config
       FileService.ts          #   leer/listar/buscar/escribir archivos del workspace
       ExtraServices.ts        #   worktree, websearch, formularios, generate, references
-    promotion/                # Dominio "promociona mi app"
+    promotion/                # Dominio "promociona lo que sea" (categoría + objetivo universales)
       PromotionService.ts     #   orquestador: input -> campaña -> sesión promoter -> publicación aprobada
       WorkspaceService.ts     #   workspace por campaña: brief.md + resources/ + plantilla .opencode
       CampaignStore.ts        #   persistencia (manifest.json por campaña)
@@ -89,13 +89,13 @@ scripts/build-sidecar.mjs     # genera src-tauri/binaries/medfex-backend-<triple
 
 ## El agente de promoción
 
-- **Agente `promoter`** (auto-permiso total por configuración del usuario): perfila la app → investiga canales (delega en `researcher`) → escribe borradores distintos por canal → solo publica borradores aprobados (delega en `publisher` vía navegador o `computer-operator` vía escritorio).
+- **Agente `promoter`** (auto-permiso total por configuración del usuario): perfila la oferta (categoría + objetivo) → investiga canales de su mercado (delega en `researcher`) → escribe borradores distintos por canal → publica en autonomía por fases (delega en `publisher` vía navegador o `computer-operator` vía escritorio).
 - **MCPs declarados** en `.opencode/opencode.jsonc`:
   - `playwright` (`npx -y @playwright/mcp@latest`) — activo por defecto, headed.
   - `computer-use` (`open-computer-use mcp`) — **desactivado hasta instalar**: `npm i -g @opensymph/open-computer-use && ocu doctor`, luego quita `"disabled": true`. En macOS requiere Accessibility + Screen Recording.
   - `publishing` (`@automatelab/content-distribution-mcp`: DEV.to, Hashnode, GitHub Discussions, Reddit, Bluesky por API) y `social` (`social-mcp`: X, LinkedIn, Discord, Telegram…) — desactivados hasta poner las keys del producto en el entorno (`DEV_TO_API_KEY`, `GITHUB_TOKEN`, `TWITTER_*`…).
   - `chrome-devtools`, `fetch` (uvx), `context7` (remoto), `tavily` (remoto, `TAVILY_API_KEY`) — desactivados por defecto, listos para activar.
-- **Catálogo de canales** integrado (`ChannelCatalogService`, 31 canales): Product Hunt, Show HN, Indie Hackers, Reddit, dev.to, Hashnode, BetaList, AlternativeTo, MicroLaunch, Uneed, Peerlist, Fazier, OpenHunts, Futurepedia, There's An AI For That, X, LinkedIn, YouTube, DevHunt, SaaSHub, TinyLaunch, Launching Next, GreatestStartups, SideProjectors, MakerHunt, Huzzler, Twelve Tools, Bluesky, Mastodon y GitHub Discussions — priorizando alta por email/API sin OAuth de terceros. Cada uno con tipo, vía de publicación (api/browser/computer_use/manual), riesgo anti-spam y notas.
+- **Catálogo de canales** integrado (`ChannelCatalogService`, 72 canales en todos los mercados): discovery tech (Product Hunt, Show HN, Indie Hackers, BetaList, AlternativeTo, OpenAlternative, Slant, SaaSHub, DevHunt, Uneed, Fazier, TinyLaunch, directorios IA…), comunidades y contenido (Reddit, DEV.to, Hashnode, Medium, Substack, Quora, Bluesky, Mastodon, GitHub Discussions), freelance y servicios (Contra, Upwork, Freelancer, Workana, PeoplePerHour, Guru, Behance, Dribbble, Peerlist, Clutch, GoodFirms, DesignRush), negocio local (Google Business Profile, Bing Places, Yelp, Foursquare, Yellow Pages, Hotfrog, Cylex, Brownbook), productos (Etsy, eBay, Facebook Marketplace, Pinterest), creadores (YouTube, TikTok, Instagram, SoundCloud, directorios de podcast), empleo (Remote OK, We Work Remotely, Wellfound) y eventos (Meetup, Eventbrite, Luma). Cada canal declara tipo, vía de publicación (api/browser/computer_use/manual), **acceso real** (sin cuenta / cuenta gratis / pago / manual / API), coste (free/freemium/paid), categorías y objetivos que sirve, nivel de login por fases, riesgo anti-spam y notas. La recomendación puntúa por categoría+objetivo detectados (o declarados) del texto de la persona, con bonus para lo publicable sin ella; el agente puede descubrir canales más allá del catálogo (skill `channel-research`).
 - **Cuentas del producto** (`AccountService`): las credenciales que crea el agente viven solo en `<workspace>/.accounts.json` (0600); la API las devuelve siempre redactadas.
 - **Skills anti-slop**: copys en ES/EN que suenan a maker real, etiquetes de comunidad por plataforma, playbook de launch y ejecución segura (parar en login/captcha/2FA, verificar con capturas).
 
@@ -116,10 +116,12 @@ import { medfex } from "./services"
 
 // autonomous=true por defecto: esta llamada crea la campaña Y arranca sola la ejecución completa.
 const campaign = await medfex.promotion.startCampaign({
-  prompt: "quiero que promociones mi app",
-  appName: "MiApp", appUrl: "https://…", githubRepo: "https://github.com/…",
-  contactEmail: "hola@miapp.example",               // para crear las cuentas del producto
-  audienceHint: "devs indie, tono directo",
+  prompt: "Soy programador freelance y busco clientes", // o "quiero vender mi ropa artesanal", "promociona mi restaurante en Cali"…
+  targetName: "Ana Dev", targetUrl: "https://…",            // negocio/producto/perfil + enlace principal
+  category: "freelance", goal: "clients",                    // opcionales: si faltan, se detectan del texto
+  location: "Cali", services: ["desarrollo web"],
+  contactEmail: "hola@ejemplo.example",                      // para crear las cuentas del producto/negocio/perfil
+  audienceHint: "pymes que necesitan web, tono directo",
   resources: [{ kind: "markdown", path: "README.md", content: "…" },
               { kind: "image", path: "shot.png", base64: "…" }],
 })
@@ -140,7 +142,7 @@ npm test                               # tests del dominio (node:test)
 npm run backend:smoke                  # E2E sin modelo (HTTP dev): sesión, mensajes, catálogos, MCPs
 npm run backend:smoke:ipc              # E2E sin modelo por IPC real: spawn del worker + frames por tubería
 npm run backend:dev                    # backend solo en terminal: HTTP dev opt-in (tsx watch, puerto 47631)
-npm run promote -- --prompt "quiero que promociones mi app" --name MiApp --url https://… --dry-run
+npm run promote -- --prompt "Promociona mi restaurante en Cali" --target "Restaurante Cali" --url https://… --goal bookings --dry-run
 npm run tauri dev                      # app completa (compila sidecar vía beforeDevCommand/build)
 ```
 
@@ -184,7 +186,7 @@ Verificado en el entorno de desarrollo: `cargo check` limpio; binario Tauri comp
 
 ## Frontend (tema claro crema, elementos estilo OpenChamber)
 
-La app está pensada para quien no programa: no hay barra lateral, ni cabecera, ni paneles técnicos, solo **`campañas`** como única pantalla. En el tablero y dentro de cada campaña, el botón **＋ Nueva campaña** siempre a mano. El tablero muestra cada campaña como **nota de papel** (título, descripción corta, estado) con buscador. Al crear, la persona describe su app y añade el material que tenga (prompt grande con **dictado por voz (STT)** y **módulos de recursos como tarjetas dinámicas**: “Identidad”, “Imágenes del producto”, “Enlaces”…; se adjuntan imágenes/archivos y se aplanan a recursos que el agente interpreta) y envía: esa es su única participación. Al abrir una nota, la campaña es **un solo chat**: ahí el agente cuenta en lenguaje llano lo que va haciendo («Subí tu app a Product Hunt: …», «Creé tu cuenta en …», «Tu página ya está en vivo en Netlify: …»), el progreso real (publicaciones, cuentas del producto, landing en vivo, comentarios) aparece como tarjetas en la misma conversación, y si el agente necesita que la persona inicie sesión en algún sitio, incrusta en el chat un bloque `medfex-login` que la app convierte en un botón («Ir a iniciar sesión» → «Ya inicié sesión, continuar» devuelve el control al agente en la misma sesión). Canales, conectores, borradores, assets, bandeja, calendario, sistema y ajustes siguen existiendo por dentro (servicios del backend y del agente vía `@opencode/sdk`), pero ya no son pantallas para la persona.
+La app está pensada para quien no programa: no hay barra lateral, ni cabecera, ni paneles técnicos, solo **`campañas`** como única pantalla. En el tablero y dentro de cada campaña, el botón **＋ Nueva campaña** siempre a mano. El tablero muestra cada campaña como **nota de papel** (título, descripción corta, estado) con buscador. Al crear, la persona describe lo que quiere promocionar (con selectores opcionales de **qué es** y **qué quiere conseguir**; si los deja en automático, se detectan de su texto) y añade el material que tenga (prompt grande con **dictado por voz (STT)** y **módulos de recursos como tarjetas dinámicas**: “Identidad”, “Fotos y material”, “Enlaces”…; se adjuntan imágenes/archivos y se aplanan a recursos que el agente interpreta) y envía: esa es su única participación. Al abrir una nota, la campaña es **un solo chat**: ahí el agente cuenta en lenguaje llano lo que va haciendo («Publiqué tu oferta en Product Hunt: …», «Subí tu app a DevHunt: …», «Creé tu cuenta en …», «Tu página ya está en vivo en Netlify: …»), el progreso real (publicaciones, cuentas del producto, landing en vivo, comentarios) aparece como tarjetas en la misma conversación, y si el agente necesita que la persona inicie sesión en algún sitio, incrusta en el chat un bloque `medfex-login` que la app convierte en un botón («Ir a iniciar sesión» → «Ya inicié sesión, continuar» devuelve el control al agente en la misma sesión). Canales, conectores, borradores, assets, bandeja, calendario, sistema y ajustes siguen existiendo por dentro (servicios del backend y del agente vía `@opencode/sdk`), pero ya no son pantallas para la persona.
 
 ![Tablero de campañas](docs/ui/board.png)
 ![Nueva campaña con módulos](docs/ui/new-campaign.png)

@@ -1,4 +1,5 @@
 import type { PromotionInput, WebsiteMode } from "../../types/promotion.js"
+import { primaryLinkOf } from "./promotionTarget.js"
 
 const NO_WEB_PATTERNS: RegExp[] = [
   /\bno\s+(crees|crear|hagas|hacer|generes|generar|publices|publicar|quiero|necesito|molestes con)\b[^.\n]{0,60}\b(sitio web|p[aá]gina web|web nueva|una web|la web|landing|netlify|vercel|wix)\b/i,
@@ -40,18 +41,18 @@ export function resolveWebsiteMode(input: PromotionInput): WebsiteMode {
   if (input.websiteMode) return input.websiteMode
   const detected = detectWebsiteMode(input.prompt)
   if (detected) return detected
-  if (input.appUrl || input.githubRepo) return "existing"
+  if (primaryLinkOf(input)) return "existing"
   return "none"
 }
 
 export function websiteModeInstruction(mode: WebsiteMode): string {
   if (mode === "create") {
-    return "PÁGINA WEB: la persona SÍ pidió crear una página para su app. Puedes generar la landing (skill landing-and-connectors) y publicarla en la plataforma que elija el brief; solo en este caso tiene sentido pedirle sesión en Netlify/Vercel/Wix con el bloque medfex-login."
+    return "PÁGINA WEB: la persona SÍ pidió crear una página para lo que promociona. Puedes generar la landing (skill landing-and-connectors) y publicarla en la plataforma que elija el brief; solo en este caso tiene sentido pedirle sesión en Netlify/Vercel/Wix con el bloque medfex-login."
   }
   if (mode === "existing") {
-    return "PÁGINA WEB: la app YA tiene web/enlace (el del brief). Úsala tal cual como enlace principal de los posts. NO crees otra web ni landing nueva, NO pidas sesión en Netlify/Vercel/Wix y no menciones crear un sitio salvo que la persona lo pida expresamente en el chat."
+    return "PÁGINA WEB: lo que se promociona YA tiene enlace principal (web, tienda, perfil, portfolio o repo del brief). Úsalo tal cual como enlace de los posts. NO crees otra web ni landing nueva, NO pidas sesión en Netlify/Vercel/Wix y no menciones crear un sitio salvo que la persona lo pida expresamente en el chat."
   }
-  return "PÁGINA WEB: la persona NO quiere que le crees un sitio web nuevo. Está prohibido generar/publicar ninguna landing y prohibido pedir sesión en Netlify/Vercel/Wix para alojarla. Usa el enlace/repo del brief como enlace principal; si no hay ninguno, promociona con el repo o el canal y registra en RESUMEN.md que no hay URL pública porque la persona no quiere web nueva. No vuelvas a proponer crear una web."
+  return "PÁGINA WEB: la persona NO quiere que le crees un sitio web nuevo. Está prohibido generar/publicar ninguna landing y prohibido pedir sesión en Netlify/Vercel/Wix para alojarla. Usa el enlace principal del brief (web, tienda, perfil, portfolio o repo); si no hay ninguno, promociona con el canal y registra en RESUMEN.md que no hay URL pública porque la persona no quiere web nueva. No vuelvas a proponer crear una web."
 }
 
 export function isValidWebsiteMode(value: unknown): value is WebsiteMode {

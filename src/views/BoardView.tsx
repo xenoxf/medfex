@@ -90,9 +90,9 @@ function PaperCard({ campaign, index, onOpen, onDelete }: { campaign: Campaign; 
           <button className="btn btn-sm btn-primary" onClick={(e) => { stop(e); onDelete() }}>{t.deleteYes}</button>
           <button className="btn btn-sm" onClick={(e) => { stop(e); setConfirming(false) }}>{t.cancel}</button>
         </div>
-      ) : campaign.input?.appUrl ? (
+      ) : campaign.input?.targetUrl ?? campaign.input?.appUrl ? (
         <div className="meta">
-          <span className="mono">{campaign.input.appUrl.replace(/^https?:\/\//, "").slice(0, 28)}</span>
+          <span className="mono">{(campaign.input?.targetUrl ?? campaign.input?.appUrl ?? "").replace(/^https?:\/\//, "").slice(0, 28)}</span>
         </div>
       ) : null}
     </div>
@@ -133,7 +133,7 @@ export default function BoardView() {
     const q = query.trim().toLowerCase()
     if (!q) return campaigns
     return campaigns.filter((c) =>
-      [c.input?.appName, c.input?.prompt, c.input?.tagline, c.slug].some((v) => v?.toLowerCase().includes(q)),
+      [c.input?.targetName, c.input?.appName, c.input?.prompt, c.input?.tagline, c.input?.location, c.slug].some((v) => v?.toLowerCase().includes(q)),
     )
   }, [campaigns, query])
 

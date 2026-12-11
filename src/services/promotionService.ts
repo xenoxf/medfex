@@ -6,7 +6,7 @@ import type { AppNotification, AppResource, AssetTask, Campaign, CampaignBudget,
 
 export const promotionService = {
   startCampaign: (input: PromotionInput) => {
-    promotionLog.info("startCampaign", { appName: input.appName ?? null, autonomous: input.autonomous !== false, resources: input.resources?.length ?? 0, channels: input.channelIDs ?? "auto" })
+    promotionLog.info("startCampaign", { targetName: input.targetName ?? input.appName ?? null, category: input.category ?? "auto", goal: input.goal ?? "auto", autonomous: input.autonomous !== false, resources: input.resources?.length ?? 0, channels: input.channelIDs ?? "auto" })
     return api.post<Campaign>("/api/promotion/campaigns", input)
   },
 
@@ -33,7 +33,7 @@ export const promotionService = {
 
   recommendedChannels: (input: PromotionInput) =>
     api.get<PromotionChannel[]>(
-      `/api/promotion/channels/recommended?prompt=${encodeURIComponent(input.prompt)}&audience=${encodeURIComponent(input.audienceHint ?? "")}&app=${encodeURIComponent(input.appName ?? "")}`,
+      `/api/promotion/channels/recommended?prompt=${encodeURIComponent(input.prompt)}&audience=${encodeURIComponent(input.audienceHint ?? "")}&app=${encodeURIComponent(input.appName ?? "")}&name=${encodeURIComponent(input.targetName ?? "")}&url=${encodeURIComponent(input.targetUrl ?? "")}&category=${encodeURIComponent(input.category ?? "")}&goal=${encodeURIComponent(input.goal ?? "")}&location=${encodeURIComponent(input.location ?? "")}`,
     ),
 
   listDrafts: (campaignID: string) => api.get<Draft[]>(`/api/promotion/campaigns/${encodeURIComponent(campaignID)}/drafts`),
@@ -81,7 +81,7 @@ export const promotionService = {
   recordMetric: (metric: Omit<ChannelMetric, "ts">) => api.post<ChannelMetric>("/api/promotion/metrics", metric),
   copyLibrary: (channelID?: string) => api.get<CopyWinner[]>(`/api/promotion/copy-library${channelID ? `?channelID=${encodeURIComponent(channelID)}` : ""}`),
   saveCopyWinner: (winner: { channelID: string; title: string; body: string; performance?: string }) => api.post<CopyWinner>("/api/promotion/copy-library", winner),
-  checkDuplicate: (input: { appUrl?: string; appName?: string; channelID: string; title: string }) => api.post("/api/promotion/publications/check", input),
+  checkDuplicate: (input: { targetUrl?: string; targetName?: string; appUrl?: string; appName?: string; channelID: string; title: string }) => api.post("/api/promotion/publications/check", input),
   library: () => api.get("/api/promotion/library"),
   budget: (campaignID: string) => api.get<CampaignBudget>(`/api/promotion/campaigns/${encodeURIComponent(campaignID)}/budget`),
   setBudgetCap: (campaignID: string, capUsd: number) => api.post<CampaignBudget>(`/api/promotion/campaigns/${encodeURIComponent(campaignID)}/budget/cap`, { capUsd }),

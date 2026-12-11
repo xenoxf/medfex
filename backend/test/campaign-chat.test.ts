@@ -181,7 +181,7 @@ test("fases de login: todo el catálogo tiene nivel coherente y los de sesión p
     assert.ok(tier === "none" || tier === "agent-account" || tier === "user-login", channel.id)
     if (!channel.needsAccount) assert.equal(tier, "none", channel.id)
   }
-  assert.deepEqual(catalog.list().filter((c) => loginTierOf(c) === "user-login").map((c) => c.id).sort(), ["github-discussions", "linkedin", "x-twitter", "youtube-shorts"])
+  assert.deepEqual(catalog.list().filter((c) => loginTierOf(c) === "user-login").map((c) => c.id).sort(), ["bing-places", "blogger", "ebay", "etsy", "facebook-marketplace", "github-discussions", "google-business", "instagram", "linkedin", "quora", "tiktok", "udemy", "wellfound", "x-twitter", "youtube-shorts"])
   const ordered = sortByLoginTier([catalog.get("linkedin")!, catalog.get("product-hunt")!, catalog.get("uneed")!]).map((c) => c.id)
   assert.deepEqual(ordered, ["uneed", "product-hunt", "linkedin"])
 })

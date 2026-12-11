@@ -39,3 +39,47 @@
 ## X / LinkedIn (social)
 - X: build-in-public con proceso real (capturas, errores, números), no anuncio frío.
 - LinkedIn: historia del founder orientada a problema de negocio; video corto > texto largo.
+
+## Freelance y servicios profesionales (Contra, Upwork, Freelancer, Workana…)
+
+- El perfil ES el anuncio: servicios concretos, precios o "desde", disponibilidad, habilidades y portfolio real. Un perfil vacío no convierte.
+- Contra/Behance/Dribbble/Peerlist: portfolio primero (proyectos con proceso y resultado), servicios y contacto después. Behance/Dribbble premian el caso con historia, no el logo suelto.
+- Upwork/Freelancer/PeoplePerHour/Guru/Workana: marketplace de proyectos. La verificación de identidad y, en algunos, pagar por pujar (Connects) pueden bloquear: documéntalo y sigue con otros canales, nunca lo saltes.
+- Agencias/proveedores B2B: Clutch, GoodFirms y DesignRush son directorios con reseñas; la ficha pide servicios, equipo y casos. Útil si el objetivo es conseguir clientes B2B, no para un freelance suelto.
+
+## Negocio local (Google Business, Bing Places, Yelp, directorios por ciudad/país)
+
+- La ficha local manda: categoría exacta, dirección/zona, horario, teléfono/enlace, fotos reales del local/producto y reseñas respondidas. Sin ficha en Google no existes en "cerca de mí".
+- Google Business y Bing Places exigen la cuenta del negocio y verificación: Fase 2, con la persona. Yelp/Foursquare/Yellow Pages/Hotfrog/Cylex/Brownbook: ficha con la cuenta del negocio (email del brief) cuando el alta básica sea gratuita — verifica el muro de pago antes de seguir.
+- Directorios por país/ciudad (PagesJaunes en Francia, YellowPages EE. UU.…): elige el del país/zona del brief, no el genérico global.
+
+## Productos a la venta (Etsy, eBay, Facebook Marketplace, Pinterest…)
+
+- La foto manda: producto real, luz buena, escala visible y la primera imagen sin texto. El título lleva qué es + material/uso, sin humo.
+- Etsy/eBay/Facebook Marketplace exigen cuenta de vendedor con cobros e identidad de la persona: Fase 2. Hay cuotas/comisiones: el acceso es de pago aunque abrir la cuenta sea "gratis".
+- Pinterest funciona como catálogo descubrible (moda, hogar, comida, belleza, handmade): cuenta del negocio, tableros por colección y enlaces a la tienda.
+
+## Creadores y contenido (YouTube, TikTok, Instagram, podcast, newsletters)
+
+- Promocionar un canal no es subir un anuncio: es dejar contenido encontrable (video/post/episodio) + participar donde está esa audiencia.
+- Las cuentas de YouTube/TikTok/Instagram son de la persona: Fase 2 para publicar; el trabajo previo (video, textos, portadas) se deja listo en `resources/`.
+- Podcast nuevo: alta en Apple/Spotify desde el RSS (manual). Newsletter nueva: Substack/Medium con el primer post de presentación, no con un "¡suscríbete!" vacío.
+
+## Empleo (Remote OK, We Work Remotely, Wellfound)
+
+- Solo si el objetivo es contratar o dar visibilidad a una vacante: publicar una oferta en Remote OK/We Work Remotely es de pago y revisado.
+- Si la persona BUSCA empleo o contratos, estos job boards no son su canal: busca dónde se contrata su perfil (marketplaces freelance, comunidades, LinkedIn personal en Fase 2).
+
+## Eventos (Meetup, Eventbrite, Luma)
+
+- La página del evento necesita qué, cuándo, dónde/enlace, para quién y qué se lleva la persona. Meetup puede pedir plan de pago para organizar; Eventbrite cobra sobre entradas de pago.
+- Luma rinde en tech/comunidades. En los tres: sin fecha ni aforo inventados.
+
+## Educación (cursos, tutorías, academias)
+
+- Vende el resultado y el programa, no "35 lecciones": a quién, qué sabrá hacer, duración, formato y precio si es público.
+- Udemy es marketplace con cuenta de instructor, cobros y revisión (Fase 2). Para un curso propio, contenido en Medium/Substack/YouTube + comunidades del tema suele convertir antes.
+
+## Directorios de descubrimiento tech (ampliación)
+
+- OpenAlternative: alternativas open-source a SaaS conocidos. Slant: "mejor X para Y" con pros/contras honestos. Ambos evergreen, sin prisa.

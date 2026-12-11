@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync 
 import { join } from "node:path"
 import type { Campaign, CampaignStatus, PromotionInput } from "../../types/promotion.js"
 import { isValidWebsiteMode } from "./websiteMode.js"
+import { PROMOTION_CATEGORIES, PROMOTION_GOALS, isPromotionCategory, isPromotionGoal } from "./promotionTarget.js"
 import { AppError, badRequest, notFound } from "../errors.js"
 import { writeFileAtomicSync } from "../jsonStore.js"
 import { createLogger, errorMessage } from "../logger.js"
@@ -112,6 +113,8 @@ export class CampaignStore {
 
   updateInput(id: string, patch: Partial<PromotionInput>): Campaign {
     if (patch.websiteMode !== undefined && !isValidWebsiteMode(patch.websiteMode)) throw badRequest(`websiteMode inválido: ${String(patch.websiteMode)}. Válidos: none, create, existing`)
+    if (patch.category !== undefined && !isPromotionCategory(patch.category)) throw badRequest(`category inválida: ${String(patch.category)}. Válidas: ${PROMOTION_CATEGORIES.join(", ")} (o deja el campo libre y se detecta del texto; para algo a medida usa custom)`)
+    if (patch.goal !== undefined && !isPromotionGoal(patch.goal)) throw badRequest(`goal inválido: ${String(patch.goal)}. Válidos: ${PROMOTION_GOALS.join(", ")} (o deja el campo libre y se detecta del texto)`)
     const campaign = this.get(id)
     campaign.input = { ...campaign.input, ...patch }
     storeLog.info(`campaña ${id}: input actualizado (${Object.keys(patch).join(", ")}) websiteMode=${campaign.input.websiteMode ?? "sin definir"}`)

@@ -1,5 +1,5 @@
 ---
-description: Promociona la app descrita en $ARGUMENTS (o en brief.md) siguiendo el workflow completo del promoter
+description: Promociona la oferta descrita en $ARGUMENTS (o en brief.md) siguiendo el workflow completo del promoter
 agent: promoter
 ---
 

@@ -9,6 +9,7 @@ import type { ChannelCatalogService } from "./ChannelCatalogService.js"
 import type { SessionService } from "../opencode/SessionService.js"
 import { readJsonArray, readJsonRecord, writeFileAtomicSync } from "../jsonStore.js"
 import { createLogger, errorMessage } from "../logger.js"
+import { targetKeyOf, targetNameOf, targetUrlOf } from "./promotionTarget.js"
 
 const growthLog = createLogger("growth")
 function writeJson(path: string, value: unknown): void {
@@ -16,8 +17,7 @@ function writeJson(path: string, value: unknown): void {
   writeFileAtomicSync(path, JSON.stringify(value, null, 2))
 }
 export const hashTitle = (title: string) => createHash("sha256").update(title.trim().toLowerCase()).digest("hex").slice(0, 16)
-export const appKeyOf = (input: { appUrl?: string; appName?: string }) =>
-  (input.appUrl ?? input.appName ?? "app").toLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "")
+export const appKeyOf = targetKeyOf
 
 export class ChannelMetricsService {
   constructor(private readonly dataDir: string) {}
@@ -71,7 +71,7 @@ export class PublicationRegistryService {
   constructor(private readonly dataDir: string) {}
   private get path() { return join(this.dataDir, "publications.json") }
 
-  check(input: { appUrl?: string; appName?: string; channelID: string; title: string }) {
+  check(input: { targetUrl?: string; targetName?: string; appUrl?: string; appName?: string; channelID: string; title: string }) {
     requiredString(input?.channelID, "channelID")
     requiredString(input?.title, "title")
     const appKey = appKeyOf(input)
@@ -85,7 +85,7 @@ export class PublicationRegistryService {
     return { duplicate: false }
   }
 
-  record(input: { appUrl?: string; appName?: string; channelID: string; title: string; url?: string; campaignID: string }): PublicationRecord {
+  record(input: { targetUrl?: string; targetName?: string; appUrl?: string; appName?: string; channelID: string; title: string; url?: string; campaignID: string }): PublicationRecord {
     requiredString(input?.channelID, "channelID")
     requiredString(input?.title, "title")
     const entry: PublicationRecord = {
@@ -203,7 +203,7 @@ export class LibraryService {
       }
     }
     return {
-      campaigns: campaigns.map((c) => ({ id: c.id, slug: c.slug, status: c.status, appName: c.input.appName, sessionID: c.sessionID })),
+      campaigns: campaigns.map((c) => ({ id: c.id, slug: c.slug, status: c.status, appName: targetNameOf(c.input), targetName: targetNameOf(c.input), targetUrl: targetUrlOf(c.input), category: c.input.category, goal: c.input.goal, sessionID: c.sessionID })),
       accountsByUsername: Object.fromEntries(accountChannels),
       metrics: this.metrics.list(),
       publications: this.publications.list(),

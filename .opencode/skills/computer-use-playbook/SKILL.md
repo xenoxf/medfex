@@ -5,7 +5,7 @@ description: Controlar el escritorio real con el MCP de Computer Use (open-compu
 
 # Computer Use Playbook (escritorio real, vía MCP)
 
-El navegador (Playwright) es SIEMPRE la primera opción. Computer Use es para lo que el navegador no resuelve: apps nativas, diálogos de archivo del sistema, grabar la app en uso, subir un video ya editado.
+El navegador (Playwright) es SIEMPRE la primera opción. Computer Use es para lo que el navegador no resuelve: apps nativas, diálogos de archivo del sistema, grabar el producto/servicio/app en uso, subir un video ya editado.
 
 Requisito previo: el MCP `computer-use` habilitado en opencode.jsonc y `ocu doctor` en verde (en macOS: Accessibility + Screen Recording concedidos a la app terminal). Si no está instalado, dilo y deja la tarea preparada; no improvises con shell.
 

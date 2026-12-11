@@ -1,14 +1,14 @@
 ---
 name: Launch Playbook
-description: Secuencia de lanzamiento en plataformas tipo Product Hunt (assets, timeline T-7 a T+1, tagline, galería, primer comentario del maker). Úsala para cualquier launch con fecha.
+description: Secuencia de lanzamiento en plataformas tipo Product Hunt (assets, timeline T-7 a T+1, tagline, galería, primer comentario). Úsala para cualquier launch con fecha: una app, un producto, un servicio, un negocio que abre o un evento.
 ---
 
 # Launch Playbook — un lanzamiento es una secuencia, no un post
 
 ## Assets que debe tener el borrador de launch
-- Tagline ≤60 caracteres centrada en beneficio ("X para Y sin Z"), sin nombre de la app si ocupa espacio.
+- Tagline ≤60 caracteres centrada en beneficio ("X para Y sin Z"), sin nombre de la oferta si ocupa espacio.
 - Descripción corta (2-3 líneas, sin humo: skill `human-copy-*`) + descripción larga con problema/solución/diferencial honesto.
-- Galería 3-5 imágenes: 1ª = resultado en uso (no logo), resto = flujos clave con captions de una línea. Si falta material visual, Computer Use puede capturar la app real (skill `computer-use-playbook`).
+- Galería 3-5 imágenes: 1ª = resultado en uso (no logo), resto = lo clave con captions de una línea (flujo de la app, producto en uso, espacio, antes/después). Si falta material visual, Computer Use puede capturar la app/web/tienda real (skill `computer-use-playbook`).
 - Logo cuadrado, video/GIF demo si existe (30-60s), topics/categorías precisos del nicho.
 - Link principal sin tracking raro; UTM solo si la plataforma lo permite.
 

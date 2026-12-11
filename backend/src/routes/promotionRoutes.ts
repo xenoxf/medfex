@@ -11,7 +11,7 @@ export function promotionRoutes(c: AppContainer): Route[] {
   }
   return [
     { method: "GET", pattern: "/api/promotion/channels", handler: ({ query }) => channels.list((query.get("kind") as never) ?? undefined) },
-    { method: "GET", pattern: "/api/promotion/channels/recommended", handler: ({ query }) => promotion.recommendChannels({ prompt: query.get("prompt") ?? "", audienceHint: query.get("audience") ?? undefined, tagline: query.get("tagline") ?? undefined, appName: query.get("app") ?? undefined }, qnum(query.get("limit"), 6)) },
+    { method: "GET", pattern: "/api/promotion/channels/recommended", handler: ({ query }) => promotion.recommendChannels({ prompt: query.get("prompt") ?? "", audienceHint: query.get("audience") ?? undefined, tagline: query.get("tagline") ?? undefined, appName: query.get("app") ?? undefined, targetName: query.get("name") ?? query.get("target") ?? undefined, targetUrl: query.get("url") ?? query.get("targetUrl") ?? undefined, targetCategory: query.get("targetCategory") ?? undefined, category: (query.get("category") as never) ?? undefined, goal: (query.get("goal") as never) ?? undefined, location: query.get("location") ?? undefined }, qnum(query.get("limit"), 6)) },
     { method: "GET", pattern: "/api/promotion/channels/health", handler: ({ query }) => catalogHealth.check(query.get("refresh") === "true") },
     { method: "GET", pattern: "/api/promotion/channels/:channelID", handler: ({ params }) => { const channel = channels.get(params.channelID!); if (!channel) throw notFound(`Canal ${params.channelID}`); return channel } },
 

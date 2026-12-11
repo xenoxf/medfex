@@ -2,6 +2,10 @@ export type ResourceKind = "url" | "githubRepo" | "markdown" | "text" | "image" 
 
 export type WebsiteMode = "none" | "create" | "existing"
 
+export type PromotionCategory = "technology" | "business" | "product-for-sale" | "freelance" | "professional-services" | "education" | "creators" | "real-estate" | "employment" | "events" | "custom"
+
+export type PromotionGoal = "customers" | "sales" | "clients" | "freelance-contracts" | "employment" | "leads" | "traffic" | "audience" | "awareness" | "signups" | "launch" | "partners" | "investors" | "subscribers" | "local-visibility" | "reputation" | "bookings" | "visibility" | "collaborators" | "custom"
+
 export interface AppResource {
   kind: ResourceKind
   label?: string
@@ -15,11 +19,24 @@ export interface AppResource {
   mime?: string
 }
 
+export type PromotionResource = AppResource
+
 export interface PromotionInput {
 
   prompt: string
 
   autonomous?: boolean
+  targetName?: string
+  targetUrl?: string
+  targetCategory?: string
+  category?: PromotionCategory
+  goal?: PromotionGoal
+  location?: string
+  objective?: string
+  services?: string[]
+  skills?: string[]
+  availability?: string
+  priceInfo?: string
   appName?: string
   appUrl?: string
   githubRepo?: string
@@ -62,8 +79,13 @@ export interface Campaign {
 
 export type LoginTier = "none" | "agent-account" | "user-login"
 
-export type ChannelKind = "launch" | "community" | "directory" | "social" | "marketplace"
+export type ChannelKind = "launch" | "community" | "directory" | "social" | "marketplace" | "jobs" | "events" | "content"
+
 export type AutomationMode = "api" | "browser" | "computer_use" | "manual"
+
+export type ChannelAccess = "no-account" | "free-account" | "paid-account" | "manual-submission" | "api-supported"
+
+export type ChannelCostTier = "free" | "freemium" | "paid"
 
 export interface PromotionChannel {
   id: string
@@ -74,9 +96,13 @@ export interface PromotionChannel {
   automation: AutomationMode
   needsAccount: boolean
   loginTier?: LoginTier
+  access?: ChannelAccess
+  costTier?: ChannelCostTier
 
   riskLevel: "low" | "medium" | "high"
   bestFor: string[]
+  categories?: PromotionCategory[]
+  goals?: PromotionGoal[]
   rulesUrl?: string
   notes: string
 }

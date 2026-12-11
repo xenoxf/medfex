@@ -10,6 +10,7 @@ import type { ConnectorService } from "./ConnectorService.js"
 import { readJsonValue, writeFileAtomicSync } from "../jsonStore.js"
 import { createLogger, errorMessage } from "../logger.js"
 import { resolveWebsiteMode } from "../promotion/websiteMode.js"
+import { primaryLinkOf, targetNameOf } from "../promotion/promotionTarget.js"
 
 const landingLog = createLogger("landing")
 
@@ -128,9 +129,9 @@ export class LandingService {
 
   private template(campaign: Campaign): string {
     const { input } = campaign
-    const name = esc(input.appName ?? campaign.slug)
+    const name = esc(targetNameOf(input) ?? campaign.slug)
     const tagline = esc(input.tagline ?? input.prompt)
-    const cta = safeCtaUrl(input.appUrl) ?? safeCtaUrl(input.githubRepo) ?? "#"
+    const cta = safeCtaUrl(primaryLinkOf(input)) ?? "#"
     const features = (input.resources ?? [])
       .filter((r: AppResource) => r.label)
       .map((r: AppResource) => `        <li>${esc(r.label!)}</li>`)

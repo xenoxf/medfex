@@ -120,12 +120,12 @@ test("VaultService rechaza una clave corrupta/corta al cargar (no al cifrar)", (
 
 test("ChannelCatalogService: 'available'/'capital' no puntúan como IA/devtools", () => {
   const catalog = new ChannelCatalogService()
-  const base = new Map(catalog.recommend({ prompt: "una herramienta neutra" }, 31).map((c) => [c.id, c.score]))
-  const noisy = new Map(catalog.recommend({ prompt: "a tool available for teams, needs capital letters" }, 31).map((c) => [c.id, c.score]))
+  const base = new Map(catalog.recommend({ prompt: "una herramienta neutra" }, 999).map((c) => [c.id, c.score]))
+  const noisy = new Map(catalog.recommend({ prompt: "a tool available for teams, needs capital letters" }, 999).map((c) => [c.id, c.score]))
   for (const id of ["futurepedia", "theresanaiforthat", "hacker-news", "devhunt"]) {
     assert.equal(noisy.get(id), base.get(id), `${id} no debería subir sin mención real`)
   }
-  const ai = new Map(catalog.recommend({ prompt: "una app de IA generativa" }, 31).map((c) => [c.id, c.score]))
+  const ai = new Map(catalog.recommend({ prompt: "una app de IA generativa" }, 999).map((c) => [c.id, c.score]))
   assert.ok((ai.get("futurepedia") ?? 0) > (base.get("futurepedia") ?? 0))
 })
 

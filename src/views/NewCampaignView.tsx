@@ -8,14 +8,14 @@ import { useI18n, type Dict } from "../i18n"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
 import { useAppStore } from "../store"
-import type { AppResource, WebsiteMode } from "../types/promotion"
+import type { AppResource, PromotionCategory, PromotionGoal, WebsiteMode } from "../types/promotion"
 
 interface AttachedFile { name: string; isImage: boolean; isVideo?: boolean; base64?: string; content?: string; mime?: string; previewUrl?: string }
 interface ResourceModule { id: string; title: string; text: string; files: AttachedFile[] }
 
 const PRESETS: Array<{ title: string; icon: typeof Fingerprint; labelKey: keyof Dict; hintKey: keyof Dict }> = [
   { title: "Identidad", icon: Fingerprint, labelKey: "presetIdentity", hintKey: "hintIdentity" },
-  { title: "Imágenes del producto", icon: ImageIcon, labelKey: "presetImages", hintKey: "hintImages" },
+  { title: "Fotos y material", icon: ImageIcon, labelKey: "presetImages", hintKey: "hintImages" },
   { title: "Enlaces", icon: Link2, labelKey: "presetLinks", hintKey: "hintLinks" },
   { title: "Documentos", icon: FileText, labelKey: "presetDocuments", hintKey: "hintDocuments" },
   { title: "Notas sueltas", icon: StickyNote, labelKey: "presetNotes", hintKey: "hintNotes" },
@@ -45,10 +45,11 @@ async function readFile(file: File): Promise<AttachedFile> {
 function extractMeta(allText: string) {
   const urls = allText.match(/https?:\/\/[^\s)"'\]]+/g) ?? []
   const github = urls.find((u) => /github\.com/.test(u))
-  const appUrl = urls.find((u) => u !== github)
+  const targetUrl = urls.find((u) => u !== github)
   const email = allText.match(/[\w.+-]+@[\w-]+\.[\w.]+/)?.[0]
-  const nameMatch = allText.match(/(?:nombre|app|producto|name)[:=]\s*([^\n]{2,60})/i)
-  return { githubRepo: github, appUrl, contactEmail: email, appName: nameMatch?.[1]?.trim() }
+  const nameMatch = allText.match(/(?:nombre|name|producto|negocio|marca|tienda|perfil|app)[:=]\s*([^\n]{2,60})/i)
+  const locationMatch = allText.match(/(?:ubicación|ubicacion|zona|location|ciudad)[:=]\s*([^\n]{2,60})/i)
+  return { githubRepo: github, targetUrl, contactEmail: email, targetName: nameMatch?.[1]?.trim(), location: locationMatch?.[1]?.trim() }
 }
 
 export default function NewCampaignView() {
@@ -57,6 +58,8 @@ export default function NewCampaignView() {
   const { t } = useI18n()
 
   const [prompt, setPrompt] = useState("")
+  const [categorySel, setCategorySel] = useState<PromotionCategory | "">("")
+  const [goalSel, setGoalSel] = useState<PromotionGoal | "">("")
   const [websiteMode, setWebsiteMode] = useState<WebsiteMode>("none")
   const [websiteTouched, setWebsiteTouched] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -178,16 +181,19 @@ export default function NewCampaignView() {
       return
     }
     const meta = extractMeta([prompt, ...modules.map((m) => m.text)].join("\n"))
-    const effectiveWebsiteMode: WebsiteMode = websiteTouched ? websiteMode : meta.appUrl || meta.githubRepo ? "existing" : "none"
+    const effectiveWebsiteMode: WebsiteMode = websiteTouched ? websiteMode : meta.targetUrl || meta.githubRepo ? "existing" : "none"
 
-    newCampaignLog.info(`creando campaña: prompt=${finalPrompt.length} chars módulos=${modules.length} recursos=${resources.length} canales=auto (los elige el agente) autónoma=true app=${meta.appName ?? "sin nombre"} url=${meta.appUrl ?? "sin url"} websiteMode=${effectiveWebsiteMode}`)
+    newCampaignLog.info(`creando campaña: prompt=${finalPrompt.length} chars módulos=${modules.length} recursos=${resources.length} canales=auto (los elige el agente) autónoma=true nombre=${meta.targetName ?? "sin nombre"} url=${meta.targetUrl ?? "sin url"} categoría=${categorySel || "auto"} objetivo=${goalSel || "auto"} websiteMode=${effectiveWebsiteMode}`)
     setCreating(true)
     try {
       const campaign = await medfex.promotion.startCampaign({
         prompt: finalPrompt,
         autonomous: true,
-        appName: meta.appName,
-        appUrl: meta.appUrl,
+        targetName: meta.targetName,
+        targetUrl: meta.targetUrl,
+        category: categorySel || undefined,
+        goal: goalSel || undefined,
+        location: meta.location,
         githubRepo: meta.githubRepo,
         contactEmail: meta.contactEmail,
         websiteMode: effectiveWebsiteMode,
@@ -204,7 +210,37 @@ export default function NewCampaignView() {
   }
 
   const previewMeta = extractMeta([prompt, ...modules.map((m) => m.text)].join("\n"))
-  const effectiveWebsiteMode: WebsiteMode = websiteTouched ? websiteMode : previewMeta.appUrl || previewMeta.githubRepo ? "existing" : "none"
+  const effectiveWebsiteMode: WebsiteMode = websiteTouched ? websiteMode : previewMeta.targetUrl || previewMeta.githubRepo ? "existing" : "none"
+  const categoryOptions: Array<{ value: PromotionCategory | ""; label: string }> = [
+    { value: "", label: t.targetKindAuto },
+    { value: "product-for-sale", label: t.kindOptProduct },
+    { value: "business", label: t.kindOptBusiness },
+    { value: "freelance", label: t.kindOptFreelance },
+    { value: "professional-services", label: t.kindOptServices },
+    { value: "technology", label: t.kindOptTechnology },
+    { value: "education", label: t.kindOptEducation },
+    { value: "creators", label: t.kindOptCreators },
+    { value: "real-estate", label: t.kindOptRealEstate },
+    { value: "employment", label: t.kindOptEmployment },
+    { value: "events", label: t.kindOptEvents },
+    { value: "custom", label: t.kindOptCustom },
+  ]
+  const goalOptions: Array<{ value: PromotionGoal | ""; label: string }> = [
+    { value: "", label: t.goalAuto },
+    { value: "clients", label: t.goalOptCustomers },
+    { value: "sales", label: t.goalOptSales },
+    { value: "freelance-contracts", label: t.goalOptFreelance },
+    { value: "employment", label: t.goalOptEmployment },
+    { value: "bookings", label: t.goalOptBookings },
+    { value: "audience", label: t.goalOptAudience },
+    { value: "signups", label: t.goalOptSignups },
+    { value: "traffic", label: t.goalOptTraffic },
+    { value: "launch", label: t.goalOptLaunch },
+    { value: "leads", label: t.goalOptLeads },
+    { value: "local-visibility", label: t.goalOptLocal },
+    { value: "partners", label: t.goalOptPartners },
+    { value: "investors", label: t.goalOptInvestors },
+  ]
   const websiteOptions: Array<{ mode: WebsiteMode; label: string; desc: string }> = [
     { mode: "none", label: t.websiteNone, desc: t.websiteNoneDesc },
     { mode: "existing", label: t.websiteExisting, desc: t.websiteExistingDesc },
@@ -252,6 +288,39 @@ export default function NewCampaignView() {
             <span className="spacer" />
           </div>
           <p className="muted" style={{ margin: "10px 0 0", fontSize: 13, lineHeight: 1.5 }}>{t.afterSubmitHint}</p>
+        </section>
+
+        <section className="card" style={{ padding: 14, marginTop: 16 }} aria-label={t.targetKindTitle}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+            <div>
+              <label className="field-label" htmlFor="target-kind">{t.targetKindTitle}</label>
+              <select
+                id="target-kind"
+                className="select"
+                style={{ width: "100%" }}
+                value={categorySel}
+                onChange={(e) => { setCategorySel(e.target.value as PromotionCategory | ""); newCampaignLog.info(`persona eligió qué es: ${e.target.value || "auto"}`) }}
+              >
+                {categoryOptions.map((option) => (
+                  <option key={option.value || "auto"} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="field-label" htmlFor="target-goal">{t.goalTitle}</label>
+              <select
+                id="target-goal"
+                className="select"
+                style={{ width: "100%" }}
+                value={goalSel}
+                onChange={(e) => { setGoalSel(e.target.value as PromotionGoal | ""); newCampaignLog.info(`persona eligió objetivo: ${e.target.value || "auto"}`) }}
+              >
+                {goalOptions.map((option) => (
+                  <option key={option.value || "auto"} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
         </section>
 
         <section className="card" style={{ padding: 14, marginTop: 16 }} aria-label={t.websiteTitle}>
@@ -334,7 +403,7 @@ export default function NewCampaignView() {
                   <div>
                     <label className="btn btn-sm" style={{ cursor: "pointer" }}>
                       <Plus size={13} /> {t.attachFiles}
-                      <input type="file" multiple hidden accept={mod.title === "Imágenes del producto" ? "image/*,video/*" : undefined} onChange={(e) => { void onAttach(mod.id, e.target.files); e.target.value = "" }} />
+                      <input type="file" multiple hidden accept={mod.title === "Fotos y material" ? "image/*,video/*" : undefined} onChange={(e) => { void onAttach(mod.id, e.target.files); e.target.value = "" }} />
                     </label>
                   </div>
                 </div>

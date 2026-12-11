@@ -16,7 +16,8 @@ import type { DraftService } from "./DraftService.js"
 import type { ChannelMetricsService } from "./GrowthServices.js"
 import { createLogger, errorMessage } from "../logger.js"
 import { detectWebsiteMode, resolveWebsiteMode, websiteModeInstruction } from "./websiteMode.js"
-import { loginTierOf, sortByLoginTier, sortChannelIDsByLoginTier } from "./ChannelCatalogService.js"
+import { accessOf, costTierOf, loginTierOf, sortByLoginTier, sortChannelIDsByLoginTier } from "./ChannelCatalogService.js"
+import { CATEGORY_LABELS_ES, GOAL_LABELS_ES, classifyPromotion, targetNameOf } from "./promotionTarget.js"
 
 const promotionLog = createLogger("promotion")
 
@@ -46,7 +47,7 @@ export class PromotionService {
 
   async startCampaign(input: PromotionInput): Promise<Campaign> {
     input.websiteMode = resolveWebsiteMode(input)
-    promotionLog.info(`startCampaign: nombre=${input.appName ?? "sin nombre"} autónoma=${input.autonomous !== false} recursos=${input.resources?.length ?? 0} canalesPedidos=${input.channelIDs?.join(",") || "auto"} websiteMode=${input.websiteMode}`)
+    promotionLog.info(`startCampaign: nombre=${targetNameOf(input) ?? "sin nombre"} categoría=${classifyPromotion(input).category} objetivo=${classifyPromotion(input).goal} autónoma=${input.autonomous !== false} recursos=${input.resources?.length ?? 0} canalesPedidos=${input.channelIDs?.join(",") || "auto"} websiteMode=${input.websiteMode}`)
     const campaign = this.deps.workspaces.createWorkspace(input)
     promotionLog.info(`campaña ${campaign.id} (${campaign.slug}) creada en ${campaign.workspaceDir}`)
     this.deps.campaignsStore.save(campaign)
@@ -60,7 +61,7 @@ export class PromotionService {
 
     const session = await this.deps.sessions.create({
       directory: campaign.workspaceDir,
-      title: `Promoción: ${input.appName ?? campaign.slug}`,
+      title: `Promoción: ${targetNameOf(input) ?? campaign.slug}`,
       agent: PromotionService.AGENT,
       model: this.deps.config.defaultModel
         ? (() => { const [providerID, ...rest] = this.deps.config.defaultModel.split("/"); return { providerID, id: rest.join("/") } })()
@@ -84,20 +85,23 @@ export class PromotionService {
 
   buildKickoffPrompt(campaign: Campaign): string {
     const websiteMode = resolveWebsiteMode(campaign.input)
+    const profile = classifyPromotion(campaign.input ?? ({ prompt: "" } as PromotionInput))
     const landingExample = websiteMode === "create" ? "», «Tu página ya está en vivo en Netlify: <url>" : ""
     const tierLabel = (tier: string) => tier === "none" ? "sin cuenta" : tier === "user-login" ? "sesión de la persona (solo al final)" : "cuenta del producto (la crea la app)"
     const channels = sortByLoginTier(campaign.channelIDs.map((id) => this.deps.channels.get(id)).filter((c): c is PromotionChannel => Boolean(c)))
-      .map((c) => `- [${tierLabel(loginTierOf(c))}] ${c.name} (${c.id}, ${c.kind}, vía ${c.automation}, riesgo ${c.riskLevel}): ${c.notes}`)
+      .map((c) => `- [${tierLabel(loginTierOf(c))}] ${c.name} (${c.id}, ${c.kind}, vía ${c.automation}, acceso ${accessOf(c)}/coste ${costTierOf(c)}, riesgo ${c.riskLevel})${c.categories?.length ? ` [categorías: ${c.categories.join(", ")}]` : ""}${c.goals?.length ? ` [objetivos: ${c.goals.join(", ")}]` : ""}: ${c.notes}`)
       .join("\n")
     return [
       `Trabaja en la campaña ${campaign.id}. Lee primero brief.md y resources/.`,
       "Carga las skills: app-promoter, channel-research, human-copy-es (o human-copy-en según el idioma del brief), community-posting, browser-publishing.",
       "",
+      `QUÉ SE PROMOCIONA AQUÍ: categoría=${profile.category} (${CATEGORY_LABELS_ES[profile.category]}); objetivo=${profile.goal} (${GOAL_LABELS_ES[profile.goal]}). Esto puede ser una app, un producto a la venta, un servicio, un perfil freelance o creador, un negocio local, un curso, un inmueble, un evento, una vacante o algo a medida que no encaja en ninguna categoría: trabaja sobre el objetivo declarado y el enlace principal del brief, y nunca fuerces a tratarlo como una app de software si no lo es.`,
+      "",
       "AUTORIZACIÓN TOTAL: la instrucción inicial de la persona autoriza esta campaña completa sin pedir aprobación por borrador. Actúa por tu cuenta hasta publicar y verificar.",
       "",
       websiteModeInstruction(websiteMode),
       "",
-      `LA PERSONA SOLO VE UN CHAT: no hay paneles, pestañas ni ajustes para ella; todo ocurre en esta conversación. Cada vez que completes algo, escribe en el chat un mensaje corto y llano, en primera persona, con el resultado: «Subí tu app a Product Hunt: <url>», «Creé tu cuenta en DevHunt como …${landingExample}». Nada de nombres de herramientas, comandos ni jerga técnica en el chat.`,
+      `LA PERSONA SOLO VE UN CHAT: no hay paneles, pestañas ni ajustes para ella; todo ocurre en esta conversación. Cada vez que completes algo, escribe en el chat un mensaje corto y llano, en primera persona, con el resultado: «Publiqué tu oferta en Product Hunt: <url>», «Subí tu app a DevHunt: <url>», «Creé tu cuenta en DevHunt como …${landingExample}». Nada de nombres de herramientas, comandos ni jerga técnica en el chat.`,
       "Si necesitas que la persona inicie sesión (una cuenta que es suya, el OAuth de una plataforma de hosting, un login que el navegador no puede resolver por ti), PARA ese canal, escribe en el chat un mensaje breve explicando para qué y seguido EXACTAMENTE de este bloque (la app lo convierte en un botón que abre el login; al pulsar «Ya inicié sesión, continuar» recibirás un mensaje en esta misma sesión):",
       "```medfex-login",
       `{"platform":"netlify","reason":"Necesito tu sesión en Netlify para publicar tu página"}`,
@@ -108,13 +112,13 @@ export class PromotionService {
       "FASE 1 — CERO CLICS: publica primero TODO lo que no necesita a la persona: los canales marcados [sin cuenta] y [cuenta del producto], creando tú las cuentas del producto con el email del brief cuando hagan falta. Ve canal a canal publicando y verificando hasta agotar la Fase 1 (publicado o bloqueado documentado en RESUMEN.md). Durante la Fase 1 está prohibido emitir bloques medfex-login y prohibido pedirle a la persona que inicie sesión en nada.",
       "FASE 2 — SESIÓN DE LA PERSONA, SOLO AL FINAL: cuando la Fase 1 esté completa, si quedan canales que exigen su cuenta personal u OAuth, envía entonces UN solo mensaje agrupando esos inicios de sesión (un bloque medfex-login por plataforma que lo necesite) y explicando que el resto ya está publicado. Nunca pidas sesión al principio de la campaña ni intercalada entre canales que la app puede publicar sola. Las cuentas del producto que creas tú no son «iniciar sesión»: no cuentan para la Fase 2.",
       "",
-      "Objetivo: conseguir los primeros usuarios reales de esta app ejecutando la promoción canal por canal, de principio a fin:",
-      "1. Perfila el producto (web + repo) y completa la ficha sin inventar datos.",
-      "2. Investiga canales, elige los mejores para ESTA app (los preseleccionados son el punto de partida, puedes añadir más) y verifica sus reglas.",
-      "3. Crea los assets que falten: imágenes (herramienta de generación de imagen si tu modelo la tiene, o capturas reales de la app), y video corto si el modelo/herramientas lo permiten (generación de video o grabar el flujo con Computer Use). Guárdalos en resources/ y úsalos en los posts.",
-      "4. Crea las cuentas del producto donde haga falta (con la identidad del brief: nombre del producto y email de contacto si viene dado), registra cada una en .accounts.json (o vía API de la campaña) y reutilízalas. Nunca crees identidades personales falsas ni cuentas de otras personas.",
-      "5. Redacta un texto distinto y humano por canal (skills de copy) y PUBLICA directamente: primero navegador/MCPs de publicación, Computer Use solo si el navegador no llega. Sube los assets generados en cada post.",
-      "6. Verifica cada publicación (URL/captura) y responde los primeros comentarios. Actualiza RESUMEN.md con todo: ficha, canales, cuentas creadas, URLs publicadas y cualquier bloqueo técnico.",
+      `Objetivo: ${GOAL_LABELS_ES[profile.goal]} con lo que se promociona en esta campaña, ejecutando la promoción canal por canal, de principio a fin:`,
+      "1. Perfila la oferta (enlace principal, web/repo/perfil si existe, qué es u ofrece, para quién, ubicación, precio/servicios/disponibilidad solo si están en el brief) y completa la ficha sin inventar datos.",
+      "2. Investiga canales, elige los mejores para ESTE objetivo y ESTA categoría (los preseleccionados son el punto de partida, puedes añadir más: directorios del nicho o del país, marketplaces, comunidades y plataformas donde tu público ya busca esto) y verifica sus reglas y su acceso real (sin cuenta, cuenta gratis, pago, envío manual o API).",
+      "3. Crea los assets que falten: imágenes (herramienta de generación de imagen si tu modelo la tiene, fotos del producto/servicio o capturas reales de la web/tienda/perfil/app), y video corto si el modelo/herramientas lo permiten (generación de video o grabar el producto/servicio/flujo con Computer Use). Guárdalos en resources/ y úsalos en los posts.",
+      "4. Crea las cuentas del producto/negocio/perfil donde haga falta (con la identidad del brief: nombre y email de contacto si viene dado), registra cada una en .accounts.json (o vía API de la campaña) y reutilízalas. Nunca crees identidades personales falsas ni cuentas de otras personas.",
+      "5. Redacta un texto distinto y humano por canal (skills de copy; CTA acorde al objetivo: contratar, reservar, comprar, seguir el canal, apuntarse…) y PUBLICA directamente: primero navegador/MCPs de publicación, Computer Use solo si el navegador no llega. Sube los assets generados en cada post.",
+      "6. Verifica cada publicación (URL/captura) y responde los primeros comentarios. No digas «publicado» si no se publicó de verdad. Actualiza RESUMEN.md con todo: ficha, canales, cuentas creadas, URLs publicadas y cualquier bloqueo técnico.",
       "",
       "Canales preseleccionados:",
       channels || "- (ninguno preseleccionado: recomienda con channel-research)",
@@ -162,7 +166,7 @@ export class PromotionService {
     if (websiteModeChanged && detectedWebsiteMode) {
       const reminder = detectedWebsiteMode === "create"
         ? "Nota interna de la app para el agente (la persona no la ve): la persona acaba de pedir crear una página web para esta campaña. Desde ahora websiteMode=create en el brief: genera la landing y publícala siguiendo la skill landing-and-connectors."
-        : "Nota interna de la app para el agente (la persona no la ve): la persona acaba de decir que NO se cree ningún sitio web nuevo (o que use su web actual tal cual). Desde ahora websiteMode=" + detectedWebsiteMode + " en el brief: está prohibido generar/publicar landing y prohibido pedir sesión en Netlify/Vercel/Wix; ignora cualquier skill que te empuje a hacerlo y usa el enlace/repo del brief."
+        : "Nota interna de la app para el agente (la persona no la ve): la persona acaba de decir que NO se cree ningún sitio web nuevo (o que use su enlace actual tal cual). Desde ahora websiteMode=" + detectedWebsiteMode + " en el brief: está prohibido generar/publicar landing y prohibido pedir sesión en Netlify/Vercel/Wix; ignora cualquier skill que te empuje a hacerlo y usa el enlace principal del brief."
       try {
         await this.deps.sessions.synthetic(campaign.sessionID, reminder, "medfex-website-mode")
         promotionLog.info(`recordatorio interno de página web enviado a la sesión ${campaign.sessionID} tras el cambio a ${detectedWebsiteMode}`)

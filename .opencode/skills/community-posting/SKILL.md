@@ -14,7 +14,8 @@ description: Publicar en foros y comunidades (Reddit, Indie Hackers, HN, Discour
 - **Show HN**: título `Show HN: X – diferencial llano`. Texto: qué es, por qué existe, cómo está hecho, link funcional sin registro. Cero marketing.
 - **Reddit**: empieza por el problema/historia, el link llega al final y natural. Título = el problema, no la marca.
 - **Indie Hackers**: progreso con números y aprendizajes. El "lancé y esto pasó" rinde más que el anuncio.
-- **Discourse/foros nicho**: preséntate, participa en hilos ajenos primero, responde preguntas. El post de "mi app" sin historial se borra solo.
+- **Discourse/foros nicho**: preséntate, participa en hilos ajenos primero, responde preguntas. El post de "mi oferta" sin historial se borra solo.
+- **Marketplaces y fichas (Etsy, Yelp, Contra, directorios locales)**: aquí no hay comunidad que conquistar, hay una ficha que leer como la lee un cliente: título claro con lo que es, fotos reales, categoría exacta y contacto/enlace visible. Nada de texto de comunidad pegado en una ficha.
 - **DEV.to/Hashnode**: artículo útil primero (el cómo), producto al final.
 
 ## El borrador debe incluir
@@ -26,4 +27,4 @@ description: Publicar en foros y comunidades (Reddit, Indie Hackers, HN, Discour
 ## Al publicar y responder
 - Publica en horario de la comunidad (revisa cuándo se concentran los votos/comentarios) y quédate la primera hora respondiendo.
 - Responde con datos y sin vender: reconoce lo que sea cierto, corrige lo falso con evidencia (docs/repo), nunca entres en guerras.
-- Si no hay cuenta: en campaña autónoma créala como cuenta del producto (identidad del brief), completa el perfil mínimo y regístrala en `.accounts.json`. Si el alta queda bloqueada (verificación/captcha), apúntalo en RESUMEN.md y sigue con otro canal.
+- Si no hay cuenta: en campaña autónoma créala como cuenta del producto/negocio/perfil (identidad del brief), completa el perfil mínimo (servicios, zona, disponibilidad, portfolio si aplica) y regístrala en `.accounts.json`. Si el alta queda bloqueada (verificación/captcha), apúntalo en RESUMEN.md y sigue con otro canal.
