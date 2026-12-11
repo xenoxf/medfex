@@ -3,10 +3,11 @@ import type { Readable, Writable } from "node:stream"
 import type { EventService } from "../services/opencode/EventService.js"
 import type { RequestDispatcher } from "./RequestDispatcher.js"
 import { createLogger } from "../services/logger.js"
+import { MAX_IPC_FRAME_CHARS, megabytesOf } from "./limits.js"
 
 const ipcLog = createLogger("ipc")
 
-const MAX_FRAME_CHARS = 48 * 1024 * 1024
+export interface IpcServerOptions { maxFrameChars?: number }
 
 export interface IpcRequestFrame {
   id: number
@@ -26,7 +27,12 @@ export class IpcServer {
     private readonly onShutdown: () => void | Promise<void>,
     private readonly input: Readable = process.stdin,
     private readonly output: Writable = process.stdout,
-  ) {}
+    options: IpcServerOptions = {},
+  ) {
+    this.maxFrameChars = options.maxFrameChars ?? MAX_IPC_FRAME_CHARS
+  }
+
+  private readonly maxFrameChars: number
 
   async start(): Promise<void> {
     console.log = (...args: unknown[]) => console.error(...args)
@@ -84,9 +90,9 @@ export class IpcServer {
       ipcLog.warn("frame IPC sin id/method/path, ignorado")
       return
     }
-    if (trimmed.length > MAX_FRAME_CHARS) {
-      ipcLog.warn(`frame IPC ${id} demasiado grande (${trimmed.length} chars): respondo 413`)
-      this.write({ id, status: 413, payload: { error: { code: "PAYLOAD_TOO_LARGE", message: "Frame IPC demasiado grande" } } })
+    if (trimmed.length > this.maxFrameChars) {
+      ipcLog.warn(`frame IPC ${id} demasiado grande (${trimmed.length} chars, máx ${this.maxFrameChars}): respondo 413`)
+      this.write({ id, status: 413, payload: { error: { code: "PAYLOAD_TOO_LARGE", message: `La petición es demasiado grande (máx ${megabytesOf(this.maxFrameChars)} MB): reduce los archivos adjuntos o adjúntalos por separado` } } })
       return
     }
     ipcLog.debug(`frame ${id} recibido: ${frame.method} ${frame.path}`)

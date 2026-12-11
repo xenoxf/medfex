@@ -14,6 +14,7 @@ export class AppError extends Error {
 
 export const notFound = (what: string) => new AppError("NOT_FOUND", 404, `${what} no encontrado`)
 export const badRequest = (message: string) => new AppError("BAD_REQUEST", 400, message)
+export const payloadTooLarge = (message: string) => new AppError("PAYLOAD_TOO_LARGE", 413, message)
 export const notReady = (message = "El host de OpenCode todavía no está listo") =>
   new AppError("NOT_READY", 503, message)
 

@@ -1,16 +1,17 @@
 import { timingSafeEqual } from "node:crypto"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import type { BackendConfig } from "../types/config.js"
-import { badRequest, toAppError, toJsonSafe } from "../services/errors.js"
+import { badRequest, payloadTooLarge, toAppError, toJsonSafe } from "../services/errors.js"
 import type { EventService } from "../services/opencode/EventService.js"
 import { RequestDispatcher, type Route } from "../transport/RequestDispatcher.js"
+import { MAX_BODY_BYTES, megabytesOf } from "../transport/limits.js"
 import { createLogger, errorMessage } from "../services/logger.js"
 
 const httpLog = createLogger("http")
 
 export type { Route, RouteContext, RouteHandler } from "../transport/RequestDispatcher.js"
 
-const MAX_BODY_BYTES = 32 * 1024 * 1024
+export interface ApiServerOptions { maxBodyBytes?: number }
 
 export class ApiServer {
   private server: Server | null = null
@@ -21,9 +22,13 @@ export class ApiServer {
     private readonly config: BackendConfig,
     routes: Route[],
     private readonly events: EventService,
+    options: ApiServerOptions = {},
   ) {
     this.dispatcher = new RequestDispatcher(config, routes)
+    this.maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES
   }
+
+  private readonly maxBodyBytes: number
 
   get url(): string {
     return `http://${this.config.host}:${this.config.port}`
@@ -77,11 +82,13 @@ export class ApiServer {
   private async readBody(req: IncomingMessage): Promise<any> {
     const chunks: Buffer[] = []
     let size = 0
+    let tooLarge = false
     for await (const chunk of req) {
       size += (chunk as Buffer).length
-      if (size > MAX_BODY_BYTES) throw badRequest("Body demasiado grande (máx 32MB)")
-      chunks.push(chunk as Buffer)
+      if (size > this.maxBodyBytes) tooLarge = true
+      if (!tooLarge) chunks.push(chunk as Buffer)
     }
+    if (tooLarge) throw payloadTooLarge(`Body demasiado grande (máx ${megabytesOf(this.maxBodyBytes)} MB): reduce los archivos adjuntos o adjúntalos por separado`)
     if (size === 0) return {}
     const text = Buffer.concat(chunks).toString("utf8")
     try {

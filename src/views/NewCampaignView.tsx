@@ -169,6 +169,12 @@ export default function NewCampaignView() {
         else if (file.base64) resources.push({ kind: "file", label: `${mod.title} · ${file.name}`, path: file.name, base64: file.base64, mime: file.mime })
       }
     }
+    const totalBytes = resources.reduce((sum, r) => sum + (r.base64 ? Math.floor(r.base64.length * 3 / 4) : r.content ? r.content.length : 0), 0)
+    if (totalBytes > 120 * 1024 * 1024) {
+      newCampaignLog.warn(`crear campaña abortado: los adjuntos suman ~${Math.round(totalBytes / 1024 / 1024)} MB (máx. 120 MB en total)`)
+      setError(t.resourceTotalTooLarge)
+      return
+    }
     const meta = extractMeta([prompt, ...modules.map((m) => m.text)].join("\n"))
 
     newCampaignLog.info(`creando campaña: prompt=${finalPrompt.length} chars módulos=${modules.length} recursos=${resources.length} canales=auto (los elige el agente) autónoma=true app=${meta.appName ?? "sin nombre"} url=${meta.appUrl ?? "sin url"}`)

@@ -351,6 +351,7 @@ const es = {
   attachmentTooLarge: "Ese archivo es demasiado grande (máximo 20 MB).",
   dropFilesHint: "Suelta aquí para adjuntar",
   resourceTooLarge: "Ese archivo es demasiado grande (máximo 50 MB).",
+  resourceTotalTooLarge: "Los archivos juntos pesan demasiado (máximo 120 MB en total): quita alguno o adjúntalo luego en el chat.",
 }
 
 export type Dict = typeof es
@@ -705,6 +706,7 @@ const en: Dict = {
   attachmentTooLarge: "That file is too large (20 MB max).",
   dropFilesHint: "Drop here to attach",
   resourceTooLarge: "That file is too large (50 MB max).",
+  resourceTotalTooLarge: "The files together are too large (120 MB total max): remove one or attach it later in the chat.",
 }
 
 const DICTS: Record<Lang, Dict> = { es, en }

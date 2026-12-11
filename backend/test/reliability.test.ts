@@ -20,6 +20,11 @@ import { ScheduleService } from "../src/services/promotion/ScheduleService.js"
 import { NotificationService } from "../src/services/promotion/NotificationService.js"
 import { LandingService } from "../src/services/landing/LandingService.js"
 import { ConnectorService } from "../src/services/landing/ConnectorService.js"
+import { ApiServer } from "../src/http/ApiServer.js"
+import { IpcServer } from "../src/transport/IpcServer.js"
+import { MAX_BODY_BYTES, MAX_IPC_FRAME_CHARS } from "../src/transport/limits.js"
+import { PassThrough } from "node:stream"
+import { createServer, type AddressInfo } from "node:net"
 import type { BackendConfig } from "../src/types/config.js"
 
 const fakeConfig: BackendConfig = {
@@ -314,4 +319,72 @@ test("LandingService.deploy: si el prompt al agente falla, la landing queda en f
   await assert.rejects(() => landing.deploy("c1", "netlify"))
   const stored = JSON.parse(readFileSync(join(workspaceDir, "landing", "landing.json"), "utf8"))
   assert.equal(stored.status, "failed")
+})
+
+async function freePort(): Promise<number> {
+  const server = createServer()
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  const port = (server.address() as AddressInfo).port
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+  return port
+}
+
+test("límites: el máximo admite un adjunto de 50 MB en base64 por HTTP e IPC", () => {
+  const base64Of50mb = Math.ceil((50 * 1024 * 1024 * 4) / 3)
+  assert.ok(MAX_BODY_BYTES > base64Of50mb, "el body HTTP debe admitir un vídeo de 50 MB")
+  assert.ok(MAX_IPC_FRAME_CHARS > base64Of50mb, "el frame IPC debe admitir un vídeo de 50 MB")
+})
+
+test("ApiServer: payload dentro del límite pasa (40 MB) y el excesivo responde 413 PAYLOAD_TOO_LARGE", async () => {
+  const port = await freePort()
+  const eventsStub: any = { on: () => () => {} }
+  const routes = [{ method: "POST", pattern: "/api/promotion/campaigns", handler: ({ body }: any) => ({ recursos: body.resources?.length ?? 0 }) }]
+  const api = new ApiServer({ ...fakeConfig, transport: "http", port, token: "tok" }, routes as never, eventsStub)
+  await api.start()
+  try {
+    const big = JSON.stringify({ prompt: "x", resources: [{ kind: "video", base64: "A".repeat(40 * 1024 * 1024) }] })
+    const ok = await fetch(`http://127.0.0.1:${port}/api/promotion/campaigns`, { method: "POST", headers: { authorization: "Bearer tok", "content-type": "application/json" }, body: big })
+    assert.equal(ok.status, 200)
+    assert.deepEqual(await ok.json(), { recursos: 1 })
+  } finally {
+    await api.stop()
+  }
+
+  const port2 = await freePort()
+  const limited = new ApiServer({ ...fakeConfig, transport: "http", port: port2, token: "tok" }, routes as never, eventsStub, { maxBodyBytes: 4096 })
+  await limited.start()
+  try {
+    const res = await fetch(`http://127.0.0.1:${port2}/api/promotion/campaigns`, { method: "POST", headers: { authorization: "Bearer tok", "content-type": "application/json" }, body: JSON.stringify({ prompt: "x".repeat(8192) }) })
+    assert.equal(res.status, 413)
+    const json = await res.json() as any
+    assert.equal(json.error.code, "PAYLOAD_TOO_LARGE")
+    assert.ok(json.error.message.includes("demasiado grande"))
+  } finally {
+    await limited.stop()
+  }
+})
+
+test("IpcServer: frame sobre el límite responde 413 con código claro y el servidor sigue vivo", async () => {
+  const input = new PassThrough()
+  const output = new PassThrough()
+  const frames: any[] = []
+  let buffer = ""
+  output.on("data", (chunk: Buffer) => {
+    buffer += chunk.toString()
+    const lines = buffer.split("\n")
+    buffer = lines.pop() ?? ""
+    for (const line of lines) if (line.trim()) frames.push(JSON.parse(line))
+  })
+  const eventsStub: any = { on: () => () => {} }
+  const ipc = new IpcServer(new RequestDispatcher(fakeConfig, [{ method: "POST", pattern: "/api/promotion/campaigns", handler: () => ({ ok: true }) }]), eventsStub, () => {}, input, output, { maxFrameChars: 512 })
+  await ipc.start()
+  input.write(`${JSON.stringify({ id: 9, method: "POST", path: "/api/promotion/campaigns", body: { prompt: "x".repeat(4096) } })}\n`)
+  input.write(`${JSON.stringify({ id: 10, method: "POST", path: "/api/promotion/campaigns", body: { prompt: "ok" } })}\n`)
+  await new Promise((r) => setTimeout(r, 120))
+  const big = frames.find((f) => f.id === 9)
+  assert.equal(big.status, 413)
+  assert.equal(big.payload.error.code, "PAYLOAD_TOO_LARGE")
+  const small = frames.find((f) => f.id === 10)
+  assert.equal(small.status, 200)
+  input.end()
 })
