@@ -29,6 +29,7 @@ function statusText(t: Dict, status: CampaignStatus): string {
     case "done": return t.statusDone
     case "failed": return t.statusFailed
     case "archived": return t.statusArchived
+    default: return String(status ?? "")
   }
 }
 
@@ -89,7 +90,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
     )
   }
 
-  const status = { text: statusText(t, campaign.status), cls: STATUS_CLS[campaign.status] }
+  const status = { text: statusText(t, campaign.status), cls: STATUS_CLS[campaign.status] ?? "chip-neutral" }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
@@ -97,7 +98,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
         <button className="btn btn-ghost btn-sm" onClick={backToCampaigns} aria-label={t.backToCampaigns}>
           <ArrowLeft size={14} /> {t.campaigns}
         </button>
-        <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{campaign.input.appName ?? campaign.slug}</h1>
+        <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{campaign.input?.appName ?? campaign.slug}</h1>
         <span className={`chip ${status.cls}`}>{status.text}</span>
         <span className="spacer" />
         <button className="btn btn-primary btn-sm" onClick={() => setView({ kind: "new" })}>

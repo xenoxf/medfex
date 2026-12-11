@@ -5,7 +5,7 @@ const catalogLog = createLogger("catalog")
 import type { AgentDTO, BackendHealth, BackendStatus, McpServerDTO, SkillDTO } from "../types/backend"
 
 export const catalogService = {
-  health: () => api.get<BackendHealth>("/health"),
+  health: (timeoutMs?: number) => api.get<BackendHealth>("/health", { timeoutMs }),
 
   backendStatus: async (): Promise<BackendStatus> => {
     catalogLog.info("pidiendo backend_status a Tauri")

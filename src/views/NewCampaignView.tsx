@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowLeft, FileText, Fingerprint, Image as ImageIcon, Link2, Loader2, Mic, MicOff, Plus,
   Rocket, StickyNote, X,
@@ -94,9 +94,26 @@ export default function NewCampaignView() {
     rec.onerror = (event: any) => { newCampaignLog.warn("error de STT", event?.error ?? "desconocido"); setListening(false) }
     rec.onend = () => setListening(false)
     recognitionRef.current = rec
-    rec.start()
+    try {
+      rec.start()
+    } catch (err) {
+      newCampaignLog.warn("no se pudo iniciar el dictado", errorMessage(err))
+      setListening(false)
+      return
+    }
     setListening(true)
   }
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop()
+      } catch (err) {
+        newCampaignLog.debug("no se pudo parar el dictado al salir de la pantalla", errorMessage(err))
+      }
+      recognitionRef.current = null
+    }
+  }, [])
 
   const addModule = (title: string) => setModules((m) => [...m, { id: uid(), title, text: "", files: [] }])
   const updateModule = (id: string, patch: Partial<ResourceModule>) => setModules((m) => m.map((x) => (x.id === id ? { ...x, ...patch } : x)))
@@ -104,10 +121,24 @@ export default function NewCampaignView() {
 
   async function onAttach(moduleID: string, fileList: FileList | null) {
     if (!fileList?.length) return
-    newCampaignLog.info(`adjuntando ${fileList.length} archivo(s) al módulo ${moduleID}: ${Array.from(fileList).map((f) => f.name).join(", ")}`)
-    const read = await Promise.all(Array.from(fileList).map(readFile))
-    newCampaignLog.info(`archivos leídos: ${read.map((f) => `${f.name} (${f.isImage ? "imagen" : "texto"})`).join(", ")}`)
-    setModules((m) => m.map((x) => (x.id === moduleID ? { ...x, files: [...x.files, ...read] } : x)))
+    const files = Array.from(fileList)
+    newCampaignLog.info(`adjuntando ${files.length} archivo(s) al módulo ${moduleID}: ${files.map((f) => f.name).join(", ")}`)
+    setError(null)
+    const settled = await Promise.allSettled(files.map(readFile))
+    const read: AttachedFile[] = []
+    const failed: string[] = []
+    settled.forEach((result, i) => {
+      if (result.status === "fulfilled") read.push(result.value)
+      else {
+        failed.push(files[i]!.name)
+        newCampaignLog.warn(`no se pudo leer ${files[i]!.name}`, errorMessage(result.reason))
+      }
+    })
+    if (read.length > 0) {
+      newCampaignLog.info(`archivos leídos: ${read.map((f) => `${f.name} (${f.isImage ? "imagen" : "texto"})`).join(", ")}`)
+      setModules((m) => m.map((x) => (x.id === moduleID ? { ...x, files: [...x.files, ...read] } : x)))
+    }
+    if (failed.length > 0) setError(t.attachError.replace("{files}", failed.join(", ")))
   }
 
   async function create() {
@@ -256,7 +287,7 @@ export default function NewCampaignView() {
                   <div>
                     <label className="btn btn-sm" style={{ cursor: "pointer" }}>
                       <Plus size={13} /> {t.attachFiles}
-                      <input type="file" multiple hidden onChange={(e) => void onAttach(mod.id, e.target.files)} />
+                      <input type="file" multiple hidden onChange={(e) => { void onAttach(mod.id, e.target.files); e.target.value = "" }} />
                     </label>
                   </div>
                 </div>

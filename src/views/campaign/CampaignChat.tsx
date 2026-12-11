@@ -76,7 +76,8 @@ function LoginCard({ campaign, spec }: { campaign: Campaign; spec: LoginSpec }) 
         url = channels.find((c) => c.id === platform || c.name.toLowerCase() === platform)?.url
       }
       if (!url) throw new Error("sin url de login")
-      window.open(url, "_blank", "noopener")
+      const popup = window.open(url, "_blank", "noopener")
+      if (!popup) throw new Error("el navegador bloqueó la ventana de acceso")
       setOpened(true)
     } catch (e) {
       chatLog.error("no se pudo abrir la página de inicio de sesión desde la tarjeta del chat", errorMessage(e))
@@ -178,6 +179,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
   const [replies, setReplies] = useState<CampaignReply[]>([])
   const [draftText, setDraftText] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const [permissionBusy, setPermissionBusy] = useState<string[]>([])
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickToBottomRef = useRef(true)
   const recognitionRef = useRef<any>(null)
@@ -193,7 +195,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
       const mapped = data.map((m, i) => ({ id: String(m?.id ?? m?.info?.id ?? i), role: roleOf(m), text: textOf(m), ts: tsOf(m) })).filter((m) => m.text.trim())
       chatLog.debug(`mensajes recargados en sesión ${sessionID}: ${mapped.length}`)
       setMessages(mapped)
-    } catch (e) { chatLog.debug("mensajes no disponibles (el agente aún está despertando)", errorMessage(e)) }
+    } catch (e) { chatLog.warn("mensajes no disponibles (el agente aún está despertando o el backend falló); se conserva lo ya mostrado", errorMessage(e)) }
   }
 
   async function reloadPermissions() {
@@ -214,10 +216,15 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
       medfex.promotion.replies(campaign.id),
     ])
     if (draftList.status === "fulfilled") setDrafts(draftList.value)
+    else chatLog.warn(`no se pudieron recargar los borradores de la campaña ${campaign.id}; se conserva lo ya mostrado`, errorMessage(draftList.reason))
     if (accountList.status === "fulfilled") setAccounts(accountList.value)
+    else chatLog.warn(`no se pudieron recargar las cuentas de la campaña ${campaign.id}; se conserva lo ya mostrado`, errorMessage(accountList.reason))
     if (landingList.status === "fulfilled") setLandings(landingList.value)
+    else chatLog.warn(`no se pudieron recargar las landings de la campaña ${campaign.id}; se conserva lo ya mostrado`, errorMessage(landingList.reason))
     if (notificationList.status === "fulfilled") setNotifications(notificationList.value)
+    else chatLog.warn(`no se pudieron recargar las notificaciones de la campaña ${campaign.id}; se conserva lo ya mostrado`, errorMessage(notificationList.reason))
     if (replyList.status === "fulfilled") setReplies(replyList.value)
+    else chatLog.warn(`no se pudieron recargar los comentarios de la campaña ${campaign.id}; se conserva lo ya mostrado`, errorMessage(replyList.reason))
     chatLog.debug(`progreso recargado en campaña ${campaign.id}: borradores=${draftList.status === "fulfilled" ? draftList.value.length : "?"} cuentas=${accountList.status === "fulfilled" ? accountList.value.length : "?"}`)
   }
 
@@ -242,7 +249,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
       if (type && type !== "session.text.delta") chatLog.debug(`evento ${type} en sesión ${sessionID}`)
       if (type === "session.text.delta") {
         setBusy(true)
-        setStreaming((s) => s + String(data.delta ?? ""))
+        if (typeof data.delta === "string" && data.delta) setStreaming((s) => s + data.delta)
       } else if (type.includes("tool.called") || type.includes("tool.started") || type === "session.step.started") {
         setBusy(true)
         chatLog.debug(`el agente está usando ${String(data.tool ?? data.name ?? data.toolName ?? "una herramienta")} (no se muestra a la persona)`)
@@ -258,6 +265,17 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     }).then((fn) => { if (cancelled) fn(); else unlisten = fn }).catch((e) => chatLog.warn("no se pudo suscribir a eventos del chat", errorMessage(e)))
     return () => { chatLog.debug(`desuscribiendo el chat de la sesión ${sessionID}`); cancelled = true; clearInterval(progressTimer); unlisten?.() }
   }, [sessionID, campaign.id])
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop()
+      } catch (e) {
+        chatLog.debug("no se pudo parar el dictado al salir del chat", errorMessage(e))
+      }
+      recognitionRef.current = null
+    }
+  }, [])
 
   useEffect(() => {
     const el = scrollRef.current
@@ -314,11 +332,12 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
       })
     }
     for (const r of replies) {
+      const replyText = typeof r.text === "string" ? r.text : ""
       items.push({
         id: `reply:${r.id}`,
         ts: r.createdAt,
         title: t.newCommentLine.replace("{channel}", r.channelID),
-        body: `${r.author ? `${r.author}: ` : ""}${r.text.length > 220 ? `${r.text.slice(0, 220)}…` : r.text}`,
+        body: `${r.author ? `${r.author}: ` : ""}${replyText.length > 220 ? `${replyText.slice(0, 220)}…` : replyText}`,
         url: r.url,
         linkLabel: r.url ? t.viewComment : undefined,
         tone: "ok",
@@ -351,6 +370,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     } catch (err) {
       chatLog.error("no se pudo enviar el mensaje al agente", errorMessage(err))
       setError(err instanceof Error ? err.message : t.sendMessageError)
+      setDraftText((current) => (current ? current : text))
       setBusy(false)
     }
   }
@@ -358,8 +378,14 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
   async function stop() {
     if (!sessionID) return
     chatLog.info(`interrumpiendo la ejecución en sesión ${sessionID}`)
-    try { await medfex.sessions.interrupt(sessionID) } catch (e) { chatLog.warn("falló la interrupción de la sesión", errorMessage(e)) }
-    setBusy(false)
+    try {
+      await medfex.sessions.interrupt(sessionID)
+      setBusy(false)
+      setStreaming("")
+    } catch (e) {
+      chatLog.warn("falló la interrupción de la sesión; dejo el estado «trabajando» para que se refleje el fallo", errorMessage(e))
+      setError(e instanceof Error ? e.message : t.interruptError)
+    }
   }
 
   function toggleMic() {
@@ -379,14 +405,30 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     rec.onerror = (event: any) => { chatLog.warn("error de STT en el chat", event?.error ?? "desconocido"); setListening(false) }
     rec.onend = () => setListening(false)
     recognitionRef.current = rec
-    rec.start()
+    try {
+      rec.start()
+    } catch (e) {
+      chatLog.warn("no se pudo iniciar el dictado en el chat", errorMessage(e))
+      setListening(false)
+      return
+    }
     setListening(true)
   }
 
   async function replyPermission(p: PermissionRequestDTO, decision: "once" | "reject") {
+    if (permissionBusy.includes(p.id)) return
     chatLog.info(`respondiendo permiso ${p.id} (${p.action}) -> ${decision}`)
-    await medfex.sessions.replyPermission(p.sessionID, p.id, decision)
-    void reloadPermissions()
+    setPermissionBusy((busy) => [...busy, p.id])
+    setError(null)
+    try {
+      await medfex.sessions.replyPermission(p.sessionID, p.id, decision)
+      void reloadPermissions()
+    } catch (err) {
+      chatLog.error(`no se pudo responder el permiso ${p.id}`, errorMessage(err))
+      setError(err instanceof Error ? err.message : t.permissionError)
+    } finally {
+      setPermissionBusy((busy) => busy.filter((id) => id !== p.id))
+    }
   }
 
   if (!sessionID) {
@@ -431,8 +473,8 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
                 {!p.message && (p.resources ?? []).length > 0 && <div className="mono" style={{ marginTop: 4, wordBreak: "break-all" }}>{(p.resources ?? []).join(" · ")}</div>}
               </div>
               <div className="toolbar">
-                <button className="btn btn-sm btn-primary" onClick={() => void replyPermission(p, "once")}><Check size={13} /> {t.allowOnce}</button>
-                <button className="btn btn-sm" onClick={() => void replyPermission(p, "reject")}><X size={13} /> {t.reject}</button>
+                <button className="btn btn-sm btn-primary" onClick={() => void replyPermission(p, "once")} disabled={permissionBusy.includes(p.id)}>{permissionBusy.includes(p.id) ? <Loader2 size={13} className="spin" /> : <Check size={13} />} {t.allowOnce}</button>
+                <button className="btn btn-sm" onClick={() => void replyPermission(p, "reject")} disabled={permissionBusy.includes(p.id)}><X size={13} /> {t.reject}</button>
               </div>
             </div>
           ))}

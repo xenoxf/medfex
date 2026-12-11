@@ -27,6 +27,7 @@ function statusText(t: Dict, status: CampaignStatus): string {
     case "done": return t.statusDone
     case "failed": return t.statusFailed
     case "archived": return t.statusArchived
+    default: return String(status ?? "")
   }
 }
 
@@ -35,10 +36,10 @@ function fmtDate(ts: number, locale: string): string {
 }
 
 function PaperCard({ campaign, index, onOpen }: { campaign: Campaign; index: number; onOpen: () => void }) {
-  const title = campaign.input.appName ?? campaign.slug
-  const desc = campaign.input.tagline ?? campaign.input.prompt
+  const title = campaign.input?.appName ?? campaign.slug
+  const desc = campaign.input?.tagline ?? campaign.input?.prompt ?? ""
   const { t, locale } = useI18n()
-  const status = { text: statusText(t, campaign.status), cls: STATUS_CLS[campaign.status] }
+  const status = { text: statusText(t, campaign.status), cls: STATUS_CLS[campaign.status] ?? "chip-neutral" }
   const rotate = [-0.8, 0.6, -0.4, 0.9, -0.6][index % 5]
   return (
     <button className="paper-note" style={{ ["--tilt" as string]: `${rotate}deg` }} onClick={onOpen} title={desc}>
@@ -49,7 +50,7 @@ function PaperCard({ campaign, index, onOpen }: { campaign: Campaign; index: num
       </div>
       <span className="paper-title">{title}</span>
       <p className="desc">{desc}</p>
-      {campaign.input.appUrl && (
+      {campaign.input?.appUrl && (
         <div className="meta">
           <span className="mono">{campaign.input.appUrl.replace(/^https?:\/\//, "").slice(0, 28)}</span>
         </div>
@@ -77,7 +78,7 @@ export default function BoardView() {
     const q = query.trim().toLowerCase()
     if (!q) return campaigns
     return campaigns.filter((c) =>
-      [c.input.appName, c.input.prompt, c.input.tagline, c.slug].some((v) => v?.toLowerCase().includes(q)),
+      [c.input?.appName, c.input?.prompt, c.input?.tagline, c.slug].some((v) => v?.toLowerCase().includes(q)),
     )
   }, [campaigns, query])
 

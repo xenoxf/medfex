@@ -44,7 +44,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (delay > 0) await new Promise((r) => setTimeout(r, delay))
       try {
         storeLog.debug("refreshCampaigns: pidiendo campañas al backend")
-        const list = await medfex.promotion.listCampaigns()
+        const list = await medfex.promotion.listCampaigns(15_000)
         storeLog.info(`refreshCampaigns: ${list.length} campañas, backend OK`)
         set({ campaigns: list, backendOk: true })
         return
@@ -58,7 +58,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   refreshBackend: async () => {
     try {
-      const health = await medfex.catalog.health()
+      const health = await medfex.catalog.health(10_000)
       storeLog.debug(`refreshBackend: health.ok=${Boolean(health.ok)}`)
       set({ backendOk: Boolean(health.ok) })
     } catch (err) {

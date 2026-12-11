@@ -335,6 +335,12 @@ const es = {
   permissionTitle: "Necesito tu permiso",
   permissionFallback: "para seguir trabajando en tu campaña",
   progressBlockedLine: "Se quedó bloqueado en {channel}",
+  crashTitle: "Algo se rompió en esta pantalla",
+  crashDesc: "Tus datos están a salvo; recarga la app para seguir. Si se repite, cuéntame qué estabas haciendo.",
+  crashReload: "Recargar la app",
+  attachError: "No pude leer estos archivos: {files}. El resto sí se adjuntó.",
+  permissionError: "No se pudo responder ese permiso; inténtalo otra vez.",
+  interruptError: "No pude detener al agente; puede que siga trabajando.",
 }
 
 export type Dict = typeof es
@@ -673,6 +679,12 @@ const en: Dict = {
   permissionTitle: "I need your permission",
   permissionFallback: "to keep working on your campaign",
   progressBlockedLine: "Got stuck on {channel}",
+  crashTitle: "Something broke on this screen",
+  crashDesc: "Your data is safe; reload the app to continue. If it keeps happening, tell me what you were doing.",
+  crashReload: "Reload the app",
+  attachError: "I couldn't read these files: {files}. The rest was attached.",
+  permissionError: "That permission couldn't be answered; try again.",
+  interruptError: "I couldn't stop the agent; it may still be working.",
 }
 
 const DICTS: Record<Lang, Dict> = { es, en }

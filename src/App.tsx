@@ -1,18 +1,49 @@
-import { useEffect } from "react"
+import { Component, useEffect, type ReactNode } from "react"
 import { useAppStore } from "./store"
-import { createLogger } from "./services/logger"
+import { createLogger, errorMessage } from "./services/logger"
 import { applyPreferences } from "./preferences"
+import { useI18n } from "./i18n"
+import { EmptyState } from "./components/primitives"
 import BoardView from "./views/BoardView"
 import NewCampaignView from "./views/NewCampaignView"
 import CampaignView from "./views/CampaignView"
 
 const appLog = createLogger("app-shell")
 
+class ViewErrorBoundary extends Component<{ title: string; desc: string; reloadLabel: string; children: ReactNode }, { crashed: boolean }> {
+  state = { crashed: false }
+
+  static getDerivedStateFromError(): { crashed: boolean } {
+    return { crashed: true }
+  }
+
+  componentDidCatch(error: unknown): void {
+    appLog.error("una vista se rompió renderizando; muestro la tarjeta de recuperación en vez de la pantalla en blanco", errorMessage(error))
+  }
+
+  render(): ReactNode {
+    if (this.state.crashed) {
+      return (
+        <div className="pad">
+          <EmptyState
+            title={this.props.title}
+            action={<button className="btn btn-primary" onClick={() => window.location.reload()}>{this.props.reloadLabel}</button>}
+          >
+            <p>{this.props.desc}</p>
+          </EmptyState>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
 export default function App() {
   const view = useAppStore((s) => s.view)
   const refreshBackend = useAppStore((s) => s.refreshBackend)
   const refreshCampaigns = useAppStore((s) => s.refreshCampaigns)
   const prefs = useAppStore((s) => s.prefs)
+  const { t } = useI18n()
   useEffect(() => {
     applyPreferences(prefs)
     appLog.debug(`preferencias aplicadas lang=${prefs.lang} theme=${prefs.theme} accent=${prefs.accent} density=${prefs.density}`)
@@ -33,9 +64,11 @@ export default function App() {
   return (
     <div className="app-shell">
       <main className="central">
-        {view.kind === "board" && <BoardView />}
-        {view.kind === "new" && <NewCampaignView />}
-        {view.kind === "campaign" && <CampaignView campaignID={view.id} />}
+        <ViewErrorBoundary key={view.kind === "campaign" ? `campaign:${view.id}` : view.kind} title={t.crashTitle} desc={t.crashDesc} reloadLabel={t.crashReload}>
+          {view.kind === "board" && <BoardView />}
+          {view.kind === "new" && <NewCampaignView />}
+          {view.kind === "campaign" && <CampaignView campaignID={view.id} />}
+        </ViewErrorBoundary>
       </main>
     </div>
   )

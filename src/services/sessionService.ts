@@ -9,22 +9,22 @@ export const sessionService = {
   list: (params: { archived?: boolean; search?: string } = {}) =>
     api.get<BackendSession[]>(`/api/sessions?archived=${params.archived ? "true" : "false"}${params.search ? `&search=${encodeURIComponent(params.search)}` : ""}`),
 
-  get: (sessionID: string) => api.get<BackendSession>(`/api/sessions/${sessionID}`),
+  get: (sessionID: string) => api.get<BackendSession>(`/api/sessions/${encodeURIComponent(sessionID)}`),
 
   create: (input: { directory: string; title?: string; agent?: string }) => api.post<BackendSession>("/api/sessions", input),
 
-  prompt: (sessionID: string, text: string) => api.post(`/api/sessions/${sessionID}/prompt`, { text }),
+  prompt: (sessionID: string, text: string) => api.post(`/api/sessions/${encodeURIComponent(sessionID)}/prompt`, { text }),
 
-  interrupt: (sessionID: string) => api.post(`/api/sessions/${sessionID}/interrupt`, {}),
+  interrupt: (sessionID: string) => api.post(`/api/sessions/${encodeURIComponent(sessionID)}/interrupt`, {}),
 
-  remove: (sessionID: string) => api.delete(`/api/sessions/${sessionID}`),
+  remove: (sessionID: string) => api.delete(`/api/sessions/${encodeURIComponent(sessionID)}`),
 
-  messages: (sessionID: string) => api.get<{ data: unknown[] }>(`/api/sessions/${sessionID}/messages?limit=100`),
+  messages: (sessionID: string) => api.get<{ data: unknown[] }>(`/api/sessions/${encodeURIComponent(sessionID)}/messages?limit=100`),
 
-  pendingPermissions: (sessionID: string) => api.get<PermissionRequestDTO[]>(`/api/sessions/${sessionID}/permissions`),
+  pendingPermissions: (sessionID: string) => api.get<PermissionRequestDTO[]>(`/api/sessions/${encodeURIComponent(sessionID)}/permissions`),
 
   replyPermission: (sessionID: string, requestID: string, decision: "once" | "always" | "reject") =>
-    api.post(`/api/sessions/${sessionID}/permissions/${requestID}/reply`, { decision }),
+    api.post(`/api/sessions/${encodeURIComponent(sessionID)}/permissions/${encodeURIComponent(requestID)}/reply`, { decision }),
 
   recentEvents: (limit = 100, since?: number) => api.get<AppEventEnvelope[]>(`/api/events/recent?limit=${limit}${since ? `&since=${since}` : ""}`),
 
