@@ -212,7 +212,7 @@ const es = {
   presetDocuments: "Documentos",
   presetNotes: "Notas sueltas",
   hintIdentity: "Nombre del producto, web, email de contacto, qué hace en una línea…",
-  hintImages: "Adjunta capturas/logo con el botón de abajo, o pega URLs de imágenes…",
+  hintImages: "Adjunta capturas, logo o videos (demo o grabación de tu app) con el botón de abajo, o pega URLs de imágenes o videos…",
   hintLinks: "Web, demo, repo de GitHub, tienda de apps, video…",
   hintDocuments: "Pega el README/markdown clave o adjunta el archivo…",
   hintNotes: "Todo lo demás, sin orden: la app lo interpreta…",
@@ -350,6 +350,7 @@ const es = {
   attachmentOnlyText: "Te envío un archivo adjunto en el chat.",
   attachmentTooLarge: "Ese archivo es demasiado grande (máximo 20 MB).",
   dropFilesHint: "Suelta aquí para adjuntar",
+  resourceTooLarge: "Ese archivo es demasiado grande (máximo 50 MB).",
 }
 
 export type Dict = typeof es
@@ -565,7 +566,7 @@ const en: Dict = {
   presetDocuments: "Documents",
   presetNotes: "Loose notes",
   hintIdentity: "Product name, website, contact email, what it does in one line…",
-  hintImages: "Attach screenshots/logo with the button below, or paste image URLs…",
+  hintImages: "Attach screenshots, logo or videos (demo or a recording of your app) with the button below, or paste image or video URLs…",
   hintLinks: "Website, demo, GitHub repo, app store, video…",
   hintDocuments: "Paste the key README/markdown or attach the file…",
   hintNotes: "Everything else, unordered: the app interprets it…",
@@ -703,6 +704,7 @@ const en: Dict = {
   attachmentOnlyText: "I'm sending an attachment in the chat.",
   attachmentTooLarge: "That file is too large (20 MB max).",
   dropFilesHint: "Drop here to attach",
+  resourceTooLarge: "That file is too large (50 MB max).",
 }
 
 const DICTS: Record<Lang, Dict> = { es, en }

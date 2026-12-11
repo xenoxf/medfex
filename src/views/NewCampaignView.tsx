@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowLeft, FileText, Fingerprint, Image as ImageIcon, Link2, Loader2, Mic, MicOff, Plus,
-  Rocket, StickyNote, X,
+  Rocket, StickyNote, Video, X,
 } from "lucide-react"
 import { Banner } from "../components/primitives"
 import { useI18n, type Dict } from "../i18n"
@@ -10,7 +10,7 @@ import { createLogger, errorMessage } from "../services/logger"
 import { useAppStore } from "../store"
 import type { AppResource } from "../types/promotion"
 
-interface AttachedFile { name: string; isImage: boolean; base64?: string; content?: string; mime?: string; previewUrl?: string }
+interface AttachedFile { name: string; isImage: boolean; isVideo?: boolean; base64?: string; content?: string; mime?: string; previewUrl?: string }
 interface ResourceModule { id: string; title: string; text: string; files: AttachedFile[] }
 
 const PRESETS: Array<{ title: string; icon: typeof Fingerprint; labelKey: keyof Dict; hintKey: keyof Dict }> = [
@@ -24,11 +24,13 @@ const PRESETS: Array<{ title: string; icon: typeof Fingerprint; labelKey: keyof 
 const newCampaignLog = createLogger("new-campaign")
 
 const uid = () => Math.random().toString(36).slice(2, 9)
+const MAX_RESOURCE_BYTES = 50 * 1024 * 1024
 const isTextFile = (name: string) => /\.(md|txt|json|csv|html?|log)$/i.test(name)
 
 async function readFile(file: File): Promise<AttachedFile> {
   const isImage = file.type.startsWith("image/")
-  if (!isImage && isTextFile(file.name)) {
+  const isVideo = file.type.startsWith("video/")
+  if (!isImage && !isVideo && isTextFile(file.name)) {
     return { name: file.name, isImage: false, content: await file.text(), mime: file.type }
   }
   const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -37,7 +39,7 @@ async function readFile(file: File): Promise<AttachedFile> {
     r.onerror = reject
     r.readAsDataURL(file)
   })
-  return { name: file.name, isImage, base64: dataUrl.split(",")[1], mime: file.type, previewUrl: isImage ? dataUrl : undefined }
+  return { name: file.name, isImage, isVideo, base64: dataUrl.split(",")[1], mime: file.type, previewUrl: isImage ? dataUrl : isVideo ? URL.createObjectURL(file) : undefined }
 }
 
 function extractMeta(allText: string) {
@@ -124,18 +126,23 @@ export default function NewCampaignView() {
     const files = Array.from(fileList)
     newCampaignLog.info(`adjuntando ${files.length} archivo(s) al módulo ${moduleID}: ${files.map((f) => f.name).join(", ")}`)
     setError(null)
-    const settled = await Promise.allSettled(files.map(readFile))
+    const accepted = files.filter((f) => f.size <= MAX_RESOURCE_BYTES)
+    if (accepted.length < files.length) {
+      newCampaignLog.warn(`archivos demasiado grandes para los recursos (máx. 50 MB): ${files.filter((f) => f.size > MAX_RESOURCE_BYTES).map((f) => f.name).join(", ")}`)
+      setError(t.resourceTooLarge)
+    }
+    const settled = await Promise.allSettled(accepted.map(readFile))
     const read: AttachedFile[] = []
     const failed: string[] = []
     settled.forEach((result, i) => {
       if (result.status === "fulfilled") read.push(result.value)
       else {
-        failed.push(files[i]!.name)
-        newCampaignLog.warn(`no se pudo leer ${files[i]!.name}`, errorMessage(result.reason))
+        failed.push(accepted[i]!.name)
+        newCampaignLog.warn(`no se pudo leer ${accepted[i]!.name}`, errorMessage(result.reason))
       }
     })
     if (read.length > 0) {
-      newCampaignLog.info(`archivos leídos: ${read.map((f) => `${f.name} (${f.isImage ? "imagen" : "texto"})`).join(", ")}`)
+      newCampaignLog.info(`archivos leídos: ${read.map((f) => `${f.name} (${f.isImage ? "imagen" : f.isVideo ? "video" : "texto"})`).join(", ")}`)
       setModules((m) => m.map((x) => (x.id === moduleID ? { ...x, files: [...x.files, ...read] } : x)))
     }
     if (failed.length > 0) setError(t.attachError.replace("{files}", failed.join(", ")))
@@ -157,6 +164,7 @@ export default function NewCampaignView() {
       }
       for (const file of mod.files) {
         if (file.isImage && file.base64) resources.push({ kind: "image", label: `${mod.title} · ${file.name}`, path: file.name, base64: file.base64, mime: file.mime })
+        else if (file.isVideo && file.base64) resources.push({ kind: "video", label: `${mod.title} · ${file.name}`, path: file.name, base64: file.base64, mime: file.mime })
         else if (file.content) resources.push({ kind: "text", label: `${mod.title} · ${file.name}`, path: file.name, content: file.content })
         else if (file.base64) resources.push({ kind: "file", label: `${mod.title} · ${file.name}`, path: file.name, base64: file.base64, mime: file.mime })
       }
@@ -243,7 +251,7 @@ export default function NewCampaignView() {
 
         <div className="modules-grid">
           {modules.map((mod) => {
-            const Icon = mod.files.some((f) => f.isImage) ? ImageIcon : iconFor(mod.title)
+            const Icon = mod.files.some((f) => f.isVideo) ? Video : mod.files.some((f) => f.isImage) ? ImageIcon : iconFor(mod.title)
             return (
               <article key={mod.id} className="card module-card">
                 <header className="module-head">
@@ -273,9 +281,11 @@ export default function NewCampaignView() {
                     <div className="toolbar" style={{ gap: 8 }}>
                       {mod.files.map((f, i) => (
                         <span key={`${f.name}-${i}`} className="attach-chip">
-                          {f.previewUrl
-                            ? <img src={f.previewUrl} alt="" style={{ width: 26, height: 26, objectFit: "cover", borderRadius: 5 }} />
-                            : <FileText size={13} style={{ color: "var(--text-2)" }} />}
+                          {f.isVideo && f.previewUrl
+                            ? <video src={f.previewUrl} muted preload="metadata" style={{ width: 40, height: 26, objectFit: "cover", borderRadius: 5 }} />
+                            : f.previewUrl
+                              ? <img src={f.previewUrl} alt="" style={{ width: 26, height: 26, objectFit: "cover", borderRadius: 5 }} />
+                              : <FileText size={13} style={{ color: "var(--text-2)" }} />}
                           <span style={{ maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</span>
                           <button onClick={() => updateModule(mod.id, { files: mod.files.filter((_, j) => j !== i) })} title={t.removeFile} aria-label={`${t.removeFile} ${f.name}`}>
                             <X size={12} />
@@ -287,7 +297,7 @@ export default function NewCampaignView() {
                   <div>
                     <label className="btn btn-sm" style={{ cursor: "pointer" }}>
                       <Plus size={13} /> {t.attachFiles}
-                      <input type="file" multiple hidden onChange={(e) => { void onAttach(mod.id, e.target.files); e.target.value = "" }} />
+                      <input type="file" multiple hidden accept={mod.title === "Imágenes del producto" ? "image/*,video/*" : undefined} onChange={(e) => { void onAttach(mod.id, e.target.files); e.target.value = "" }} />
                     </label>
                   </div>
                 </div>

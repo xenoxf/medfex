@@ -28,15 +28,19 @@ test("WorkspaceService crea brief.md y copia recursos", () => {
       { kind: "markdown", label: "README", content: "# Hola", path: "README.md" },
       { kind: "url", url: "https://example.com/demo" },
       { kind: "image", label: "shot", mime: "image/png", base64: Buffer.from("png-bytes").toString("base64"), path: "shot.png" },
+      { kind: "video", label: "demo", mime: "video/mp4", base64: Buffer.from("mp4-bytes").toString("base64"), path: "demo.mp4" },
     ],
   })
   assert.ok(existsSync(campaign.briefPath))
   const brief = readFileSync(campaign.briefPath, "utf8")
   assert.match(brief, /quiero que promociones mi app/)
   assert.match(brief, /github\.com\/x\/y/)
+  assert.match(brief, /\[video\].*demo\.mp4/)
   assert.ok(existsSync(join(campaign.workspaceDir, "resources", "README.md")))
   assert.ok(existsSync(join(campaign.workspaceDir, "resources", "shot.png")))
   assert.equal(readFileSync(join(campaign.workspaceDir, "resources", "shot.png"), "utf8"), "png-bytes")
+  assert.ok(existsSync(join(campaign.workspaceDir, "resources", "demo.mp4")))
+  assert.equal(readFileSync(join(campaign.workspaceDir, "resources", "demo.mp4"), "utf8"), "mp4-bytes")
 })
 
 test("WorkspaceService instala la plantilla OpenCode en la campaña", () => {

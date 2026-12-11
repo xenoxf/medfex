@@ -1,4 +1,4 @@
-export type ResourceKind = "url" | "githubRepo" | "markdown" | "text" | "image" | "file"
+export type ResourceKind = "url" | "githubRepo" | "markdown" | "text" | "image" | "video" | "file"
 
 export interface AppResource {
   kind: ResourceKind
