@@ -2,7 +2,7 @@ import { api } from "./transport"
 import { createLogger } from "./logger"
 
 const promotionLog = createLogger("promotion")
-import type { AppNotification, AssetTask, Campaign, CampaignBudget, CampaignReply, ChannelMetric, ConnectIntent, ConnectorPlatform, CopyWinner, Draft, HostingPlatformId, LandingSite, PromotionChannel, PromotionInput, ScheduledJob, ToolchainReport } from "../types/promotion"
+import type { AppNotification, AppResource, AssetTask, Campaign, CampaignBudget, CampaignReply, ChannelMetric, ConnectIntent, ConnectorPlatform, CopyWinner, Draft, HostingPlatformId, LandingSite, PromotionChannel, PromotionInput, ScheduledJob, ToolchainReport } from "../types/promotion"
 
 export const promotionService = {
   startCampaign: (input: PromotionInput) => {
@@ -19,7 +19,15 @@ export const promotionService = {
     return api.post<{ sessionID: string }>(`/api/promotion/campaigns/${encodeURIComponent(campaignID)}/prompt`, text ? { text } : {})
   },
 
-  sendMessage: (campaignID: string, text: string) => api.post(`/api/promotion/campaigns/${encodeURIComponent(campaignID)}/prompt`, { text }),
+  sendMessage: (campaignID: string, text: string, attachments?: AppResource[]) => {
+    if (attachments?.length) promotionLog.info(`sendMessage campaña=${campaignID} con ${attachments.length} adjunto(s): ${attachments.map((a) => a.path ?? a.label ?? "?").join(", ")}`)
+    return api.post(`/api/promotion/campaigns/${encodeURIComponent(campaignID)}/prompt`, { text, attachments: attachments?.length ? attachments : undefined })
+  },
+
+  deleteCampaign: (campaignID: string) => {
+    promotionLog.info(`deleteCampaign campaña=${campaignID}`)
+    return api.delete<{ ok: true; id: string }>(`/api/promotion/campaigns/${encodeURIComponent(campaignID)}`)
+  },
 
   listChannels: () => api.get<PromotionChannel[]>("/api/promotion/channels"),
 

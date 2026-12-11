@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react"
-import { Plus } from "lucide-react"
+import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react"
+import { Plus, Trash2 } from "lucide-react"
 import { Banner, EmptyState, SearchField } from "../components/primitives"
 import { useI18n, type Dict } from "../i18n"
 import { useAppStore } from "../store"
-import { createLogger } from "../services/logger"
+import { medfex } from "../services"
+import { createLogger, errorMessage } from "../services/logger"
 import type { Campaign, CampaignStatus } from "../types/promotion"
 
 const STATUS_CLS: Record<CampaignStatus, string> = {
@@ -35,27 +36,66 @@ function fmtDate(ts: number, locale: string): string {
   return new Date(ts).toLocaleDateString(locale, { day: "numeric", month: "short" })
 }
 
-function PaperCard({ campaign, index, onOpen }: { campaign: Campaign; index: number; onOpen: () => void }) {
+function PaperCard({ campaign, index, onOpen, onDelete }: { campaign: Campaign; index: number; onOpen: () => void; onDelete: () => void }) {
   const title = campaign.input?.appName ?? campaign.slug
   const desc = campaign.input?.tagline ?? campaign.input?.prompt ?? ""
   const { t, locale } = useI18n()
+  const [confirming, setConfirming] = useState(false)
   const status = { text: statusText(t, campaign.status), cls: STATUS_CLS[campaign.status] ?? "chip-neutral" }
   const rotate = [-0.8, 0.6, -0.4, 0.9, -0.6][index % 5]
+
+  function stop(e: ReactMouseEvent) {
+    e.stopPropagation()
+  }
+
+  function onCardKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (confirming) return
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault()
+      onOpen()
+    }
+  }
+
   return (
-    <button className="paper-note" style={{ ["--tilt" as string]: `${rotate}deg` }} onClick={onOpen} title={desc}>
+    <div
+      className="paper-note"
+      style={{ ["--tilt" as string]: `${rotate}deg` }}
+      role="button"
+      tabIndex={0}
+      aria-label={title}
+      onClick={onOpen}
+      onKeyDown={onCardKeyDown}
+      title={desc}
+    >
       <div className="toolbar" style={{ gap: 6 }}>
         <span className={`chip ${status.cls}`}>{status.text}</span>
         <span className="spacer" />
         <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{fmtDate(campaign.createdAt, locale)}</span>
+        {!confirming && (
+          <button
+            className="btn btn-ghost btn-sm btn-icon"
+            aria-label={t.deleteCampaignAria.replace("{name}", title)}
+            title={t.deleteCampaign}
+            onClick={(e) => { stop(e); setConfirming(true) }}
+          >
+            <Trash2 size={14} />
+          </button>
+        )}
       </div>
       <span className="paper-title">{title}</span>
       <p className="desc">{desc}</p>
-      {campaign.input?.appUrl && (
+      {confirming ? (
+        <div className="delete-confirm" role="group" aria-label={t.deleteCampaignConfirm} onClick={stop}>
+          <span>{t.deleteCampaignConfirm}</span>
+          <button className="btn btn-sm btn-primary" onClick={(e) => { stop(e); onDelete() }}>{t.deleteYes}</button>
+          <button className="btn btn-sm" onClick={(e) => { stop(e); setConfirming(false) }}>{t.cancel}</button>
+        </div>
+      ) : campaign.input?.appUrl ? (
         <div className="meta">
           <span className="mono">{campaign.input.appUrl.replace(/^https?:\/\//, "").slice(0, 28)}</span>
         </div>
-      )}
-    </button>
+      ) : null}
+    </div>
   )
 }
 
@@ -67,7 +107,22 @@ export default function BoardView() {
   const refreshCampaigns = useAppStore((s) => s.refreshCampaigns)
   const setView = useAppStore((s) => s.setView)
   const [query, setQuery] = useState("")
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const { t } = useI18n()
+
+  async function removeCampaign(campaign: Campaign) {
+    const name = campaign.input?.appName ?? campaign.slug
+    boardLog.info(`borrando campaña ${campaign.id} (${name}) desde el tablero`)
+    setDeleteError(null)
+    try {
+      await medfex.promotion.deleteCampaign(campaign.id)
+      boardLog.info(`campaña ${campaign.id} (${name}) borrada`)
+      await refreshCampaigns()
+    } catch (err) {
+      boardLog.error(`no se pudo borrar la campaña ${campaign.id} (${name})`, errorMessage(err))
+      setDeleteError(err instanceof Error ? err.message : t.deleteCampaignError)
+    }
+  }
 
   useEffect(() => {
     boardLog.debug("montando tablero: refresco de campañas")
@@ -101,6 +156,12 @@ export default function BoardView() {
           <Plus size={15} /> {t.newCampaign}
         </button>
       </div>
+
+      {deleteError && (
+        <div style={{ padding: "8px var(--gutter) 0" }}>
+          <Banner tone="err">{deleteError}</Banner>
+        </div>
+      )}
 
       {backendOk === false && (
         <div style={{ padding: "0 var(--gutter)" }}>
@@ -148,7 +209,7 @@ export default function BoardView() {
       ) : (
         <div className="notes-grid">
           {filtered.map((c, i) => (
-            <PaperCard key={c.id} campaign={c} index={i} onOpen={() => setView({ kind: "campaign", id: c.id })} />
+            <PaperCard key={c.id} campaign={c} index={i} onOpen={() => setView({ kind: "campaign", id: c.id })} onDelete={() => void removeCampaign(c)} />
           ))}
         </div>
       )}

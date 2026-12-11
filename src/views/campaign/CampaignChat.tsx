@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { Check, Loader2, LogIn, Mic, MicOff, SendHorizonal, Square, X } from "lucide-react"
+import { Check, FileText, Loader2, LogIn, Mic, MicOff, Paperclip, SendHorizonal, Square, X } from "lucide-react"
 import { Banner, EmptyState } from "../../components/primitives"
 import { useI18n, type Dict } from "../../i18n"
 import { medfex } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
-import type { AppNotification, Campaign, CampaignReply, Draft, HostingPlatformId, LandingSite } from "../../types/promotion"
+import type { AppNotification, AppResource, Campaign, CampaignReply, Draft, HostingPlatformId, LandingSite } from "../../types/promotion"
 import type { PermissionRequestDTO } from "../../types/backend"
 import { parseChatSegments, type LoginSpec } from "./loginBlock"
 
@@ -13,6 +13,24 @@ const chatLog = createLogger("chat")
 interface ChatMessage { id: string; role: "user" | "assistant"; text: string; ts: number }
 interface AccountRow { channelID: string; username: string; email?: string; profileUrl?: string; passwordSet: boolean; createdAt: number }
 interface ProgressItem { id: string; ts: number; title: string; body?: string; url?: string; linkLabel?: string; tone: "ok" | "warn" }
+interface AttachedFile { name: string; isImage: boolean; base64?: string; content?: string; mime?: string; previewUrl?: string }
+
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
+const isTextFile = (name: string) => /\.(md|txt|json|csv|html?|log)$/i.test(name)
+
+async function readChatFile(file: File): Promise<AttachedFile> {
+  const isImage = file.type.startsWith("image/")
+  if (!isImage && isTextFile(file.name)) {
+    return { name: file.name, isImage: false, content: await file.text(), mime: file.type }
+  }
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error ?? new Error("no se pudo leer el archivo"))
+    reader.readAsDataURL(file)
+  })
+  return { name: file.name, isImage, base64: dataUrl.split(",")[1], mime: file.type, previewUrl: isImage ? dataUrl : undefined }
+}
 
 const HOSTING_PLATFORMS: HostingPlatformId[] = ["netlify", "vercel", "wix"]
 const PLATFORM_NAMES: Record<string, string> = { netlify: "Netlify", vercel: "Vercel", wix: "Wix" }
@@ -178,6 +196,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
   const [notifications, setNotifications] = useState<AppNotification[]>([])
   const [replies, setReplies] = useState<CampaignReply[]>([])
   const [draftText, setDraftText] = useState("")
+  const [attachments, setAttachments] = useState<AttachedFile[]>([])
   const [error, setError] = useState<string | null>(null)
   const [permissionBusy, setPermissionBusy] = useState<string[]>([])
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -355,22 +374,59 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     return items.sort((a, b) => (a.sortTs - b.sortTs) || (a.order - b.order))
   }, [messages, progressItems])
 
+  async function onAttach(fileList: FileList | null) {
+    if (!fileList?.length) return
+    const files = Array.from(fileList)
+    chatLog.info(`adjuntando ${files.length} archivo(s) al chat: ${files.map((f) => f.name).join(", ")}`)
+    setError(null)
+    const accepted = files.filter((f) => f.size <= MAX_ATTACHMENT_BYTES)
+    if (accepted.length < files.length) {
+      chatLog.warn(`archivos demasiado grandes para el chat (máx. 20 MB): ${files.filter((f) => f.size > MAX_ATTACHMENT_BYTES).map((f) => f.name).join(", ")}`)
+      setError(t.attachmentTooLarge)
+    }
+    const settled = await Promise.allSettled(accepted.map(readChatFile))
+    const read: AttachedFile[] = []
+    const failed: string[] = []
+    settled.forEach((result, i) => {
+      if (result.status === "fulfilled") read.push(result.value)
+      else {
+        failed.push(accepted[i]!.name)
+        chatLog.warn(`no se pudo leer ${accepted[i]!.name} para adjuntar al chat`, errorMessage(result.reason))
+      }
+    })
+    if (read.length > 0) {
+      chatLog.info(`adjuntos listos para enviar al agente: ${read.map((f) => `${f.name} (${f.isImage ? "imagen" : "archivo"})`).join(", ")}`)
+      setAttachments((a) => [...a, ...read])
+    }
+    if (failed.length > 0) setError(t.attachError.replace("{files}", failed.join(", ")))
+  }
+
   async function send() {
     const text = draftText.trim()
-    if (!text || !sessionID) return
-    chatLog.info(`enviando mensaje al agente en sesión ${sessionID}: ${text.length} chars`)
+    if ((!text && attachments.length === 0) || !sessionID) return
+    const payloadText = text || t.attachmentOnlyText
+    const payloadAttachments: AppResource[] = attachments.map((file) =>
+      file.isImage && file.base64
+        ? { kind: "image", label: file.name, path: file.name, base64: file.base64, mime: file.mime }
+        : file.content
+          ? { kind: "text", label: file.name, path: file.name, content: file.content }
+          : { kind: "file", label: file.name, path: file.name, base64: file.base64, mime: file.mime },
+    )
+    chatLog.info(`enviando mensaje al agente en sesión ${sessionID}: ${payloadText.length} chars, ${payloadAttachments.length} adjunto(s)`)
     setError(null)
     setDraftText("")
+    setAttachments([])
     stickToBottomRef.current = true
     setBusy(true)
     try {
-      await medfex.promotion.sendMessage(campaign.id, text)
-      chatLog.info(`mensaje entregado a la sesión ${sessionID}`)
+      await medfex.promotion.sendMessage(campaign.id, payloadText, payloadAttachments.length ? payloadAttachments : undefined)
+      chatLog.info(`mensaje entregado a la sesión ${sessionID}${payloadAttachments.length ? ` con ${payloadAttachments.length} adjunto(s)` : ""}`)
       void reloadMessages()
     } catch (err) {
       chatLog.error("no se pudo enviar el mensaje al agente", errorMessage(err))
       setError(err instanceof Error ? err.message : t.sendMessageError)
       setDraftText((current) => (current ? current : text))
+      if (payloadAttachments.length) setAttachments(attachments)
       setBusy(false)
     }
   }
@@ -496,7 +552,26 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
             onChange={(e) => setDraftText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send() } }}
           />
+          {attachments.length > 0 && (
+            <div className="toolbar" style={{ gap: 8, padding: "2px 4px" }}>
+              {attachments.map((file, i) => (
+                <span key={`${file.name}-${i}`} className="attach-chip">
+                  {file.previewUrl
+                    ? <img src={file.previewUrl} alt="" style={{ width: 26, height: 26, objectFit: "cover", borderRadius: 5 }} />
+                    : <FileText size={13} style={{ color: "var(--text-2)" }} />}
+                  <span style={{ maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file.name}</span>
+                  <button onClick={() => setAttachments((a) => a.filter((_, j) => j !== i))} title={t.removeFile} aria-label={`${t.removeFile} ${file.name}`}>
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <div className="composer-row">
+            <label className="btn btn-icon" style={{ cursor: "pointer" }} title={t.attachFiles} aria-label={t.attachFiles}>
+              <Paperclip size={15} />
+              <input type="file" multiple hidden onChange={(e) => void onAttach(e.target.files)} />
+            </label>
             <button className={`btn btn-icon${listening ? " mic-on" : ""}`} onClick={toggleMic} disabled={!sttSupported} aria-label={listening ? t.listeningStop : t.dictationStart} aria-pressed={listening} title={sttSupported ? t.dictationStart : t.sttUnavailable}>
               {listening ? <MicOff size={15} /> : <Mic size={15} />}
             </button>
@@ -504,7 +579,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
             {busy && (
               <button className="btn btn-sm" onClick={() => void stop()}><Square size={13} /> {t.stop}</button>
             )}
-            <button className="btn btn-primary btn-sm" onClick={() => void send()} disabled={!draftText.trim()}>
+            <button className="btn btn-primary btn-sm" onClick={() => void send()} disabled={!draftText.trim() && attachments.length === 0}>
               <SendHorizonal size={14} /> {t.send}
             </button>
           </div>

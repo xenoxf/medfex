@@ -119,3 +119,80 @@ test("ApprovalGateService degrada always->once al publicar y audita", async () =
   assert.throws(() => gate.assertDraftPublishable({ status: "draft" }), /aprobación humana/)
   gate.assertDraftPublishable({ status: "approved" })
 })
+
+test("saveAttachments guarda en resources/attachments, deduplica nombres y neutraliza rutas", () => {
+  const dir = tmp()
+  const ws = new WorkspaceService(join(dir, "campaigns"))
+  const campaign = ws.createWorkspace({ prompt: "promociona mi app", appName: "AdjTest" })
+  const saved = ws.saveAttachments(campaign, [
+    { kind: "text", path: "notas.txt", content: "hola" },
+    { kind: "text", path: "notas.txt", content: "otra vez" },
+    { kind: "image", path: "../../fuera.png", mime: "image/png", base64: Buffer.from("png").toString("base64") },
+    { kind: "file", path: "vacio.bin" },
+  ])
+  assert.deepEqual(saved, [
+    "resources/attachments/notas.txt",
+    "resources/attachments/notas-2.txt",
+    "resources/attachments/fuera.png",
+  ])
+  assert.equal(readFileSync(join(campaign.workspaceDir, "resources", "attachments", "notas.txt"), "utf8"), "hola")
+  assert.equal(readFileSync(join(campaign.workspaceDir, "resources", "attachments", "notas-2.txt"), "utf8"), "otra vez")
+  assert.ok(existsSync(join(campaign.workspaceDir, "resources", "attachments", "fuera.png")))
+  assert.equal(existsSync(join(dir, "fuera.png")), false)
+})
+
+test("promptCampaign con adjuntos guarda los archivos y se los menciona al agente", async () => {
+  const dir = tmp()
+  const campaignsDir = join(dir, "campaigns")
+  const ws = new WorkspaceService(campaignsDir)
+  const store = new CampaignStore(campaignsDir)
+  const campaign = store.save(ws.createWorkspace({ prompt: "promociona mi app", appName: "AdjPrompt" }))
+  store.update(campaign.id, { sessionID: "ses_adj" })
+  let promptedText = ""
+  const fakeSessions = { prompt: async (_id: string, input: { text: string }) => { promptedText = input.text } }
+  const promotion = new PromotionService({
+    campaignsStore: store,
+    workspaces: ws,
+    sessions: fakeSessions,
+    audit: { record: () => {} },
+  } as never)
+  await promotion.promptCampaign(campaign.id, "mira esto que te adjunto", [
+    { kind: "text", path: "captura.txt", content: "contenido adjunto" },
+  ])
+  assert.match(promptedText, /mira esto que te adjunto/)
+  assert.match(promptedText, /resources\/attachments\/captura\.txt/)
+  assert.equal(readFileSync(join(campaign.workspaceDir, "resources", "attachments", "captura.txt"), "utf8"), "contenido adjunto")
+})
+
+test("deleteCampaign borra la carpeta, elimina la sesión y cancela tareas pendientes", async () => {
+  const dir = tmp()
+  const campaignsDir = join(dir, "campaigns")
+  const ws = new WorkspaceService(campaignsDir)
+  const store = new CampaignStore(campaignsDir)
+  const campaign = store.save(ws.createWorkspace({ prompt: "promociona mi app", appName: "BorrarTest" }))
+  store.update(campaign.id, { sessionID: "ses_borrar" })
+  let removedSession = ""
+  const cancelled: string[] = []
+  const fakeSessions = { remove: async (id: string) => { removedSession = id } }
+  const fakeSchedules = {
+    list: () => [
+      { id: "job1", campaignID: campaign.id, kind: "weekly_review", status: "pending" },
+      { id: "job2", campaignID: campaign.id, kind: "custom", status: "done" },
+    ],
+    cancel: (id: string) => { cancelled.push(id); return { id } },
+  }
+  const promotion = new PromotionService({
+    campaignsStore: store,
+    workspaces: ws,
+    sessions: fakeSessions,
+    schedules: fakeSchedules,
+    audit: { record: () => {} },
+  } as never)
+  const result = await promotion.deleteCampaign(campaign.id)
+  assert.equal(result.ok, true)
+  assert.equal(removedSession, "ses_borrar")
+  assert.deepEqual(cancelled, ["job1"])
+  assert.equal(store.find(campaign.id), null)
+  assert.equal(existsSync(campaign.workspaceDir), false)
+  await assert.rejects(() => promotion.deleteCampaign(campaign.id))
+})

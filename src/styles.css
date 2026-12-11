@@ -261,7 +261,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-vis
   gap: 22px; padding: 22px var(--gutter) 32px;
 }
 .paper-note {
-  position: relative; text-align: left; width: 100%;
+  position: relative; text-align: left; width: 100%; cursor: pointer; font: inherit; color: inherit;
   background: linear-gradient(180deg, var(--paper-1), var(--paper-2));
   border: 1px solid var(--border); border-radius: 4px 14px 6px 14px;
   box-shadow: var(--shadow); padding: 20px 18px 14px; min-height: 172px;
@@ -284,6 +284,10 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-vis
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .paper-note .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11.5px; color: var(--text-3); }
+.delete-confirm {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto;
+  font-size: 12.5px; font-weight: 600; color: var(--err);
+}
 
 .chat-scroll { flex: 1; overflow-y: auto; padding: 20px var(--gutter) 8px; }
 .chat-col { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }

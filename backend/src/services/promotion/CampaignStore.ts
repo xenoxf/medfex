@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import type { Campaign, CampaignStatus } from "../../types/promotion.js"
 import { AppError, badRequest, notFound } from "../errors.js"
@@ -23,10 +23,15 @@ export class CampaignStore {
     return campaign
   }
 
-  get(id: string): Campaign {
+  private dirNameFor(id: string): string {
     if (!id || /[\\/]/.test(id) || id === "." || id === "..") throw notFound(`Campaña ${id}`)
     const dirName = readdirSync(this.campaignsDir).sort().find((d) => d === id || d.startsWith(`${id}-`))
     if (!dirName) throw notFound(`Campaña ${id}`)
+    return dirName
+  }
+
+  get(id: string): Campaign {
+    const dirName = this.dirNameFor(id)
     const path = join(this.campaignsDir, dirName, "manifest.json")
     if (!existsSync(path)) throw notFound(`Campaña ${id}`)
     try {
@@ -78,6 +83,15 @@ export class CampaignStore {
     if (patch.channelIDs) campaign.channelIDs = patch.channelIDs
     if (patch.sessionID) campaign.sessionID = patch.sessionID
     return this.save(campaign)
+  }
+
+  delete(id: string): Campaign {
+    const campaign = this.get(id)
+    const dir = join(this.campaignsDir, this.dirNameFor(id))
+    storeLog.info(`borrando la carpeta de la campaña ${id}: ${dir}`)
+    rmSync(dir, { recursive: true, force: true })
+    storeLog.info(`campaña ${id} borrada: ya no aparece en el listado`)
+    return campaign
   }
 
   addDraft(id: string, draftID: string): Campaign {

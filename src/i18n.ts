@@ -341,6 +341,14 @@ const es = {
   attachError: "No pude leer estos archivos: {files}. El resto sí se adjuntó.",
   permissionError: "No se pudo responder ese permiso; inténtalo otra vez.",
   interruptError: "No pude detener al agente; puede que siga trabajando.",
+  deleteCampaign: "Borrar campaña",
+  deleteCampaignConfirm: "¿Borrar esta campaña?",
+  deleteCampaignWarning: "Se borra su carpeta y todo su trabajo. No se puede deshacer.",
+  deleteYes: "Sí, borrar",
+  deleteCampaignError: "No se pudo borrar la campaña.",
+  deleteCampaignAria: "Borrar {name}",
+  attachmentOnlyText: "Te envío un archivo adjunto en el chat.",
+  attachmentTooLarge: "Ese archivo es demasiado grande (máximo 20 MB).",
 }
 
 export type Dict = typeof es
@@ -685,6 +693,14 @@ const en: Dict = {
   attachError: "I couldn't read these files: {files}. The rest was attached.",
   permissionError: "That permission couldn't be answered; try again.",
   interruptError: "I couldn't stop the agent; it may still be working.",
+  deleteCampaign: "Delete campaign",
+  deleteCampaignConfirm: "Delete this campaign?",
+  deleteCampaignWarning: "Its folder and all its work will be deleted. This can't be undone.",
+  deleteYes: "Yes, delete",
+  deleteCampaignError: "Could not delete the campaign.",
+  deleteCampaignAria: "Delete {name}",
+  attachmentOnlyText: "I'm sending an attachment in the chat.",
+  attachmentTooLarge: "That file is too large (20 MB max).",
 }
 
 const DICTS: Record<Lang, Dict> = { es, en }

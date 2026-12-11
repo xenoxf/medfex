@@ -129,6 +129,28 @@ export class WorkspaceService {
     }
   }
 
+  saveAttachments(campaign: Campaign, attachments: AppResource[]): string[] {
+    const dir = join(campaign.workspaceDir, "resources", "attachments")
+    mkdirSync(dir, { recursive: true })
+    const saved: string[] = []
+    for (const [i, att] of attachments.slice(0, 20).entries()) {
+      if (!att.base64 && !att.content) continue
+      const rawName = att.path?.split(/[\\/]/).pop() ?? att.label?.split("·").pop()?.trim() ?? `adjunto-${i + 1}`
+      let safe = rawName.replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^\.+/, "")
+      if (!safe || safe === "." || safe === "..") safe = `adjunto-${i + 1}`
+      const dot = safe.lastIndexOf(".")
+      const stem = dot > 0 ? safe.slice(0, dot) : safe
+      const ext = dot > 0 ? safe.slice(dot) : ""
+      let name = safe
+      for (let n = 2; existsSync(join(dir, name)); n++) name = `${stem}-${n}${ext}`
+      const data = att.base64 ? Buffer.from(att.base64, "base64") : Buffer.from(att.content ?? "", "utf8")
+      writeFileSync(join(dir, name), data)
+      saved.push(`resources/attachments/${name}`)
+    }
+    workspaceLog.info(`adjuntos del chat guardados en campaña ${campaign.id}: ${saved.length} archivo(s) (${saved.join(", ") || "ninguno con contenido"})`)
+    return saved
+  }
+
   private writeResource(dir: string, r: AppResource, index: number): string | null {
     try {
       if (r.kind === "url" || r.kind === "githubRepo") return null

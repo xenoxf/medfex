@@ -1,5 +1,5 @@
 import type { BackendConfig } from "../../types/config.js"
-import type { Campaign, PromotionChannel, PromotionInput, ToolchainReport } from "../../types/promotion.js"
+import type { AppResource, Campaign, PromotionChannel, PromotionInput, ScheduledJob, ToolchainReport } from "../../types/promotion.js"
 import { badRequest, notFound } from "../errors.js"
 import type { SessionService } from "../opencode/SessionService.js"
 import type { OpenCodeHostService } from "../opencode/OpenCodeHostService.js"
@@ -32,6 +32,7 @@ export class PromotionService {
     approvals: ApprovalGateService
     audit: AuditService
     metrics?: ChannelMetricsService
+    schedules?: { list: (campaignID?: string) => ScheduledJob[]; cancel: (jobID: string) => ScheduledJob }
   }) {}
 
   static readonly AGENT = "promoter"
@@ -113,15 +114,48 @@ export class PromotionService {
     ].join("\n")
   }
 
-  async promptCampaign(campaignID: string, extraText?: string): Promise<{ sessionID: string }> {
+  async promptCampaign(campaignID: string, extraText?: string, attachments?: AppResource[]): Promise<{ sessionID: string }> {
     const campaign = this.deps.campaignsStore.get(campaignID)
     if (!campaign.sessionID) throw badRequest("La campaña no tiene sesión; créala con startCampaign")
-    const text = extraText ?? this.buildKickoffPrompt(campaign)
-    promotionLog.info(`promptCampaign campaña=${campaignID} sesión=${campaign.sessionID} tipo=${extraText ? "mensaje libre" : "kickoff"} texto=${text.length} chars`)
+    const saved = attachments?.length ? this.deps.workspaces.saveAttachments(campaign, attachments) : []
+    const baseText = extraText ?? this.buildKickoffPrompt(campaign)
+    const attachmentNote = saved.length
+      ? `\n\nLa persona adjuntó archivos en el chat, guardados en ${saved.join(", ")}. Revísalos (lee las imágenes y los textos) y úsalos en la campaña.`
+      : ""
+    const text = `${baseText}${attachmentNote}`
+    promotionLog.info(`promptCampaign campaña=${campaignID} sesión=${campaign.sessionID} tipo=${extraText ? "mensaje libre" : "kickoff"} texto=${text.length} chars adjuntos=${saved.length}`)
     await this.deps.sessions.prompt(campaign.sessionID, { text, skills: [{ id: "app-promoter" }, { id: "channel-research" }] })
     promotionLog.info(`promptCampaign campaña=${campaignID} entregado a la sesión ${campaign.sessionID}`)
-    this.deps.audit.record({ campaignID, sessionID: campaign.sessionID, action: "campaign.prompted" })
+    this.deps.audit.record({ campaignID, sessionID: campaign.sessionID, action: "campaign.prompted", detail: { attachments: saved } })
     return { sessionID: campaign.sessionID }
+  }
+
+  async deleteCampaign(campaignID: string): Promise<{ ok: true; id: string }> {
+    const campaign = this.deps.campaignsStore.get(campaignID)
+    promotionLog.info(`borrando campaña ${campaignID} (${campaign.slug}) sesión=${campaign.sessionID ?? "sin sesión"} carpeta=${campaign.workspaceDir}`)
+    if (campaign.sessionID) {
+      try {
+        await this.deps.sessions.remove(campaign.sessionID)
+        promotionLog.info(`sesión ${campaign.sessionID} de la campaña ${campaignID} eliminada`)
+      } catch (err) {
+        promotionLog.warn(`no se pudo eliminar la sesión ${campaign.sessionID} de la campaña ${campaignID}; sigo borrando la campaña`, errorMessage(err))
+      }
+    }
+    if (this.deps.schedules) {
+      for (const job of this.deps.schedules.list(campaignID)) {
+        if (job.status !== "pending") continue
+        try {
+          this.deps.schedules.cancel(job.id)
+          promotionLog.info(`tarea ${job.id} (${job.kind}) de la campaña ${campaignID} cancelada al borrar`)
+        } catch (err) {
+          promotionLog.warn(`no se pudo cancelar la tarea ${job.id} de la campaña ${campaignID}`, errorMessage(err))
+        }
+      }
+    }
+    this.deps.campaignsStore.delete(campaignID)
+    this.deps.audit.record({ campaignID, sessionID: campaign.sessionID, action: "campaign.deleted", detail: { slug: campaign.slug } })
+    promotionLog.info(`campaña ${campaignID} borrada por completo`)
+    return { ok: true, id: campaignID }
   }
 
   async approveDraftForPublish(campaignID: string, draftID: string): Promise<{ draftId: string; sessionID: string }> {

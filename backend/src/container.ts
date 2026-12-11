@@ -116,6 +116,8 @@ export class AppContainer {
     this.assets = new AssetPipelineService(this.campaignsStore)
     this.replies = new ReplyInboxService(this.campaignsStore, this.generate)
     this.library = new LibraryService(this.campaignsStore, this.accounts, this.metrics, this.publications)
+    this.notifications = new NotificationService(this.config.dataDir)
+    this.schedules = new ScheduleService({ dataDir: this.config.dataDir, campaigns: this.campaignsStore, sessions: this.sessions, notifications: this.notifications, audit: this.audit })
     this.promotion = new PromotionService({
       config: this.config,
       hosts: this.hosts,
@@ -130,11 +132,10 @@ export class AppContainer {
       approvals: this.approvals,
       audit: this.audit,
       metrics: this.metrics,
+      schedules: this.schedules,
     })
     this.connectors = new ConnectorService()
     this.landing = new LandingService({ campaigns: this.campaignsStore, sessions: this.sessions, mcp: this.mcp, connectors: this.connectors })
-    this.notifications = new NotificationService(this.config.dataDir)
-    this.schedules = new ScheduleService({ dataDir: this.config.dataDir, campaigns: this.campaignsStore, sessions: this.sessions, notifications: this.notifications, audit: this.audit })
     this.doctor = new DoctorService({ config: this.config, hosts: this.hosts, mcp: this.mcp, browser: this.browser, computerUse: this.computerUse, workspaces: this.workspaces, schedules: this.schedules })
   }
 

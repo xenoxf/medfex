@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { ArrowLeft, Plus, RefreshCw } from "lucide-react"
+import { ArrowLeft, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { EmptyState } from "../components/primitives"
 import { useI18n, type Dict } from "../i18n"
 import { medfex } from "../services"
@@ -40,6 +40,9 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
   const refreshCampaigns = useAppStore((s) => s.refreshCampaigns)
   const [campaign, setCampaign] = useState<Campaign | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const { t } = useI18n()
 
   async function load() {
@@ -60,6 +63,23 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
   function backToCampaigns() {
     void refreshCampaigns()
     setView({ kind: "board" })
+  }
+
+  async function removeCampaign() {
+    if (!campaign) return
+    campaignLog.info(`borrando campaña ${campaign.id} desde su vista`)
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await medfex.promotion.deleteCampaign(campaign.id)
+      campaignLog.info(`campaña ${campaign.id} borrada; vuelvo al tablero`)
+      await refreshCampaigns()
+      setView({ kind: "board" })
+    } catch (err) {
+      campaignLog.error(`no se pudo borrar la campaña ${campaign.id}`, errorMessage(err))
+      setDeleteError(err instanceof Error ? err.message : t.deleteCampaignError)
+      setDeleting(false)
+    }
   }
 
   if (error && !campaign) {
@@ -101,6 +121,19 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
         <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{campaign.input?.appName ?? campaign.slug}</h1>
         <span className={`chip ${status.cls}`}>{status.text}</span>
         <span className="spacer" />
+        {confirmingDelete ? (
+          <>
+            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--err)" }}>{t.deleteCampaignConfirm}</span>
+            <button className="btn btn-primary btn-sm" onClick={() => void removeCampaign()} disabled={deleting}>
+              {deleting ? <Loader2 size={13} className="spin" /> : <Trash2 size={13} />} {t.deleteYes}
+            </button>
+            <button className="btn btn-sm" onClick={() => setConfirmingDelete(false)} disabled={deleting}>{t.cancel}</button>
+          </>
+        ) : (
+          <button className="btn btn-sm" onClick={() => { campaignLog.info(`pidiendo confirmación para borrar la campaña ${campaign.id}`); setConfirmingDelete(true) }}>
+            <Trash2 size={13} /> {t.deleteCampaign}
+          </button>
+        )}
         <button className="btn btn-primary btn-sm" onClick={() => setView({ kind: "new" })}>
           <Plus size={14} /> {t.newCampaign}
         </button>
@@ -108,6 +141,12 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
           <RefreshCw size={14} />
         </button>
       </div>
+      {confirmingDelete && (
+        <div style={{ padding: "0 var(--gutter) 8px", fontSize: 12.5, color: "var(--err)" }}>{t.deleteCampaignWarning}</div>
+      )}
+      {deleteError && (
+        <div style={{ padding: "0 var(--gutter) 8px", fontSize: 13, color: "var(--err)" }} role="alert">{deleteError}</div>
+      )}
 
       <CampaignChat campaign={campaign} />
     </div>
