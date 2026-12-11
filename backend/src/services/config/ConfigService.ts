@@ -7,7 +7,7 @@ import { createLogger } from "../logger.js"
 
 const configLog = createLogger("config")
 
-export const DEFAULT_MODEL = "opencode/muse-ember-1.1-free"
+export const DEFAULT_MODEL = "openrouter/meta/muse-ember-1.1:free"
 
 export class ConfigService {
   readonly config: BackendConfig

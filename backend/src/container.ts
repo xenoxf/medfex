@@ -17,7 +17,7 @@ import { ApprovalGateService } from "./services/promotion/ApprovalGateService.js
 import { PromotionService } from "./services/promotion/PromotionService.js"
 import { BrowserService } from "./services/browser/BrowserService.js"
 import { ComputerUseService } from "./services/computer-use/ComputerUseService.js"
-import { ModelFallbackService, parseModelFallbackChain } from "./services/opencode/ModelFallbackService.js"
+import { ModelFallbackService, modelKey, parseModelFallbackChain, parseModelRef } from "./services/opencode/ModelFallbackService.js"
 import { ConnectorService } from "./services/landing/ConnectorService.js"
 import { LandingService } from "./services/landing/LandingService.js"
 import { NotificationService } from "./services/promotion/NotificationService.js"
@@ -165,7 +165,25 @@ export class AppContainer {
     })
   }
 
+  async migrateCampaignSessionsToDefaultModel(): Promise<void> {
+    const target = this.config.defaultModel ? parseModelRef(this.config.defaultModel) : undefined
+    if (!target) return
+    for (const campaign of this.campaignsStore.list()) {
+      if (!campaign.sessionID) continue
+      try {
+        const session = (await this.sessions.get(campaign.sessionID)) as { model?: { providerID?: string; id?: string } }
+        const current = session.model?.providerID && session.model?.id ? { providerID: session.model.providerID, id: session.model.id } : undefined
+        if (current && modelKey(current) === modelKey(target)) continue
+        await this.sessions.switchModel(campaign.sessionID, target)
+        containerLog.info(`sesión de la campaña ${campaign.id} migrada al modelo principal ${modelKey(target)}${current ? ` (antes ${modelKey(current)})` : ""}`)
+      } catch (err) {
+        containerLog.debug(`migración de modelo omitida en la campaña ${campaign.id} (sesión aún no disponible)`, errorMessage(err))
+      }
+    }
+  }
+
   async reconcileCampaignStatuses(): Promise<void> {
+    await this.migrateCampaignSessionsToDefaultModel()
     for (const campaign of this.campaignsStore.list()) {
       if (!campaign.sessionID || campaign.status !== "researching") continue
       try {

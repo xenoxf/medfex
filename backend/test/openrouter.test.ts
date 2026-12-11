@@ -6,6 +6,8 @@ import { tmpdir } from "node:os"
 import { ConfigService, DEFAULT_MODEL } from "../src/services/config/ConfigService.js"
 import { connectOpenRouter, OPENROUTER_LABEL } from "../src/services/opencode/OpenRouterConnect.js"
 import { ProviderService } from "../src/services/opencode/CatalogServices.js"
+import { createContainer } from "../src/container.js"
+import { WorkspaceService } from "../src/services/promotion/WorkspaceService.js"
 
 test("config: Muse Ember 1.1 Free es el modelo por defecto y la clave de OpenRouter se lee del fichero local sin env", () => {
   const dataDir = mkdtempSync(join(tmpdir(), "medfex-openrouter-"))
@@ -21,7 +23,7 @@ test("config: Muse Ember 1.1 Free es el modelo por defecto y la clave de OpenRou
   try {
     const config = new ConfigService({ dataDir, campaignsDir: join(dataDir, "campaigns"), databasePath: join(dataDir, "t.db"), token: "token-de-test-con-longitud-suficiente" }).config
     assert.equal(config.defaultModel, DEFAULT_MODEL)
-    assert.equal(config.defaultModel, "opencode/muse-ember-1.1-free")
+    assert.equal(config.defaultModel, "openrouter/meta/muse-ember-1.1:free")
     assert.equal(config.openRouterApiKey, "sk-test-desde-fichero")
   } finally {
     if (saved.model !== undefined) process.env.MEDFEX_DEFAULT_MODEL = saved.model
@@ -88,6 +90,24 @@ test("openrouter: conecta vía integration y, si esa vía no está, vía credent
   assert.equal(viaCredential.calls.create[0].integrationID, "openrouter")
   assert.equal(viaCredential.calls.create[0].activate, true)
   assert.equal(viaCredential.calls.create[0].value.type, "key")
+})
+
+test("migración: al arrancar, las sesiones de campaña pasan al modelo principal configurado", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "medfex-migrate-"))
+  const container = createContainer({ dataDir, campaignsDir: join(dataDir, "campaigns"), databasePath: join(dataDir, "t.db"), token: "token-de-test-con-longitud-suficiente" })
+  const ws = new WorkspaceService(join(dataDir, "campaigns"))
+  const campaign = container.campaignsStore.save(ws.createWorkspace({ prompt: "promociona mi app" }))
+  container.campaignsStore.update(campaign.id, { sessionID: "ses_mig" })
+  const switched: Array<{ providerID: string; id: string }> = []
+  const sessions = container.sessions as any
+  sessions.get = async () => ({ model: { providerID: "opencode", id: "muse-ember-1.1-free" } })
+  sessions.switchModel = async (_sessionID: string, model: { providerID: string; id: string }) => { switched.push(model) }
+  sessions.messages = async () => ({ busy: true, data: [] })
+  await container.reconcileCampaignStatuses()
+  assert.deepEqual(switched, [{ providerID: "openrouter", id: "meta/muse-ember-1.1:free" }])
+  sessions.get = async () => ({ model: { providerID: "openrouter", id: "meta/muse-ember-1.1:free" } })
+  await container.migrateCampaignSessionsToDefaultModel()
+  assert.equal(switched.length, 1)
 })
 
 test("providers: las respuestas nunca devuelven la apiKey en claro", async () => {
