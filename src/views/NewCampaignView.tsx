@@ -72,18 +72,26 @@ export default function NewCampaignView() {
   const [listening, setListening] = useState(false)
   const [transcribing, setTranscribing] = useState(false)
   const [sttStatus, setSttStatus] = useState<SttStatusDTO | null>(null)
+  const [sttCheckFailed, setSttCheckFailed] = useState(false)
+  const [micError, setMicError] = useState<string | null>(null)
   const recorderRef = useRef<DictationRecorder | null>(null)
+  const sttFailedRef = useRef(false)
   const promptRef = useRef(prompt)
   promptRef.current = prompt
   const captureSupported = useMemo(() => dictationCaptureSupported(), [])
-  const micEnabled = captureSupported && sttStatus?.available !== false
+  const micEnabled = captureSupported && sttStatus?.available !== false && !sttCheckFailed
 
   useEffect(() => {
     let alive = true
-    sttService.status()
-      .then((status) => { if (alive) setSttStatus(status) })
-      .catch((err) => newCampaignLog.warn("no se pudo comprobar el motor de voz local", errorMessage(err)))
-    return () => { alive = false }
+    const load = () => {
+      sttService.status()
+        .then((status) => { if (alive) { setSttStatus(status); sttFailedRef.current = false; setSttCheckFailed(false) } })
+        .catch((err) => { if (alive) { newCampaignLog.warn("no se pudo comprobar el motor de voz local", errorMessage(err)); sttFailedRef.current = true; setSttCheckFailed(true) } })
+    }
+    load()
+    const onFocus = () => { if (sttFailedRef.current) load() }
+    window.addEventListener("focus", onFocus)
+    return () => { alive = false; window.removeEventListener("focus", onFocus) }
   }, [])
 
   async function toggleMic() {
@@ -99,12 +107,14 @@ export default function NewCampaignView() {
         if (transcript.trim()) setPrompt((promptRef.current ? promptRef.current.replace(/\s+$/, "") + " " : "") + transcript.trim())
       } catch (err) {
         newCampaignLog.warn("falló la transcripción del dictado", errorMessage(err))
-        setError(err instanceof Error ? err.message : t.sttUnavailable)
+        const message = err instanceof Error ? err.message : ""
+        setMicError(/failed to fetch|networkerror|load failed/i.test(message) ? t.sttUnavailable : message || t.sttUnavailable)
       } finally {
         setTranscribing(false)
       }
       return
     }
+    setMicError(null)
     try {
       const recorder = new DictationRecorder()
       await recorder.start()
@@ -112,7 +122,7 @@ export default function NewCampaignView() {
       setListening(true)
     } catch (err) {
       newCampaignLog.warn("no se pudo abrir el micrófono para dictar", errorMessage(err))
-      setError(t.micPermissionDenied)
+      setMicError(t.micPermissionDenied)
     }
   }
 
@@ -161,6 +171,9 @@ export default function NewCampaignView() {
     if (!finalPrompt) {
       newCampaignLog.warn("crear campaña abortado: prompt vacío")
       setError(t.promptEmptyError)
+      const promptField = document.getElementById("prompt")
+      promptField?.scrollIntoView({ block: "center" })
+      promptField?.focus({ preventScroll: true })
       return
     }
     const resources: AppResource[] = []
@@ -281,7 +294,7 @@ export default function NewCampaignView() {
               className={`btn btn-sm${listening ? " mic-on" : ""}`}
               onClick={() => void toggleMic()}
               disabled={!micEnabled || transcribing}
-              title={!captureSupported ? t.sttNotAvailableHere : sttStatus && !sttStatus.available ? sttStatus.detail : listening ? t.dictationStopTitle : t.dictationStartTitle}
+              title={!captureSupported ? t.sttNotAvailableHere : sttCheckFailed || (sttStatus && !sttStatus.available) ? t.sttUnavailable : listening ? t.dictationStopTitle : t.dictationStartTitle}
               aria-pressed={listening}
             >
               {transcribing ? <Loader2 size={14} className="spin" /> : listening ? <MicOff size={14} /> : <Mic size={14} />}
@@ -289,6 +302,7 @@ export default function NewCampaignView() {
             </button>
             <span className="spacer" />
           </div>
+          {micError && <div style={{ marginTop: 8 }}><Banner tone="err">{micError}</Banner></div>}
           <p className="muted" style={{ margin: "10px 0 0", fontSize: 13, lineHeight: 1.5 }}>{t.afterSubmitHint}</p>
         </section>
 

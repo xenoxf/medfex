@@ -46,7 +46,7 @@ export interface PromotionInput {
   websiteMode?: WebsiteMode
 }
 
-export type CampaignStatus = "draft" | "researching" | "ready_to_review" | "approved" | "publishing" | "done" | "failed" | "archived"
+export type CampaignStatus = "draft" | "researching" | "waiting" | "ready_to_review" | "approved" | "publishing" | "done" | "failed" | "archived"
 
 export interface Campaign {
   id: string

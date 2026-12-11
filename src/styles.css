@@ -368,6 +368,13 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-vis
 .segmented-option.is-selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
 .activity-elapsed { font-variant-numeric: tabular-nums; color: var(--text-3); }
 .agent-activity { max-width: 82%; display: flex; flex-direction: column; gap: 4px; }
+.activity-run { max-width: 82%; display: flex; flex-direction: column; gap: 4px; }
+.activity-run-head {
+  display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; padding: 7px 12px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text-2);
+  font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.activity-run-head:hover { border-color: var(--accent); color: var(--text); }
 .agent-activity-head {
   display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 6px 2px;
   border: none; border-bottom: 1px solid var(--border); background: transparent; color: var(--text-2);
@@ -540,6 +547,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-vis
 @media (pointer: coarse) {
   .btn { height: 40px; }
   .btn-sm { height: 34px; }
+  .activity-run-head { min-height: 40px; }
+  .agent-activity-head { min-height: 40px; }
+  .agent-think-head { min-height: 36px; }
 }
 
 @media (max-width: 860px) {

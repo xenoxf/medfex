@@ -75,7 +75,7 @@ export class CampaignStore {
   }
 
   update(id: string, patch: Partial<Pick<Campaign, "status" | "channelIDs">> & { sessionID?: string }): Campaign {
-    const statuses: CampaignStatus[] = ["draft", "researching", "ready_to_review", "approved", "publishing", "done", "failed", "archived"]
+    const statuses: CampaignStatus[] = ["draft", "researching", "waiting", "ready_to_review", "approved", "publishing", "done", "failed", "archived"]
     if (patch.status !== undefined && !statuses.includes(patch.status)) throw badRequest(`status inválido: ${String(patch.status)}. Válidos: ${statuses.join(", ")}`)
     if (patch.channelIDs !== undefined && (!Array.isArray(patch.channelIDs) || patch.channelIDs.some((c) => typeof c !== "string"))) throw badRequest("channelIDs debe ser un array de strings")
     if (patch.sessionID !== undefined && (typeof patch.sessionID !== "string" || !patch.sessionID.trim())) throw badRequest("sessionID debe ser un string no vacío")
@@ -101,11 +101,11 @@ export class CampaignStore {
     return this.list().find((campaign) => campaign.sessionID === sessionID) ?? null
   }
 
-  applyExecutionOutcome(sessionID: string, outcome: "started" | "failed"): Campaign | null {
+  applyExecutionOutcome(sessionID: string, outcome: "started" | "succeeded" | "interrupted" | "failed"): Campaign | null {
     const campaign = this.findBySessionID(sessionID)
     if (!campaign) return null
     if (campaign.status === "done" || campaign.status === "archived") return campaign
-    const next: CampaignStatus = outcome === "failed" ? "failed" : "researching"
+    const next: CampaignStatus = outcome === "failed" ? "failed" : outcome === "started" ? "researching" : "waiting"
     if (campaign.status === next) return campaign
     storeLog.info(`campaña ${campaign.id}: estado ${campaign.status} -> ${next} por evento de ejecución (${outcome})`)
     return this.update(campaign.id, { status: next })

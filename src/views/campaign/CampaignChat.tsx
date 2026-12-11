@@ -335,7 +335,12 @@ function LoginCard({ campaign, spec }: { campaign: Campaign; spec: LoginSpec }) 
   )
 }
 
+function isInterruptedMessage(message: ChatMessage): boolean {
+  return /(interrupt|abort)/i.test(message.errorCode ?? "") || /(step interrupted|interrupted|aborted)/i.test(message.errorMessage ?? "")
+}
+
 function friendlyAgentError(message: ChatMessage, t: Dict): string {
+  if (isInterruptedMessage(message)) return t.agentStoppedByUser
   const code = (message.errorCode ?? "").toLowerCase()
   if (/(free-limit|quota|usage limit|rate.?limit|429)/.test(code) || /(free usage limit|quota|rate limit)/i.test(message.errorMessage ?? "")) return t.agentErrorQuota
   if (/(unauth|auth|401|403|api.?key|credential)/.test(code)) return t.agentErrorAuth
@@ -389,14 +394,30 @@ function ActivityBubble({ view, t }: { view: ActivityView; t: Dict }) {
   )
 }
 
+function ActivityGroup({ campaign, messages, t, existingUrls, locale }: { campaign: Campaign; messages: ChatMessage[]; t: Dict; existingUrls?: Set<string>; locale?: string }) {
+  const [open, setOpen] = useState(messages.some((m) => m.toolStatus === "running"))
+  const title = messages.length === 1 ? t.activityGroupOne : t.activityGroupTitle.replace("{count}", String(messages.length))
+  return (
+    <div className="activity-run">
+      <button type="button" className="activity-run-head" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        <Wrench size={14} />
+        <span>{title}</span>
+      </button>
+      {open && messages.map((m) => <MessageBubble key={m.id} campaign={campaign} message={m} t={t} existingUrls={existingUrls} locale={locale} />)}
+    </div>
+  )
+}
+
 function MessageBubble({ campaign, message, t, existingUrls, locale }: { campaign: Campaign; message: ChatMessage; t: Dict; existingUrls?: Set<string>; locale?: string }) {
   if (message.kind === "error") {
+    const interrupted = isInterruptedMessage(message)
     return (
       <div className="msg msg-assistant">
-        <div className="update-card update-card-warn" role="alert">
-          <span className="update-icon update-icon-warn"><X size={14} /></span>
+        <div className={interrupted ? "update-card" : "update-card update-card-warn"} role={interrupted ? "status" : "alert"}>
+          <span className={interrupted ? "update-icon" : "update-icon update-icon-warn"}>{interrupted ? <Square size={14} /> : <X size={14} />}</span>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 600 }}>{t.agentStoppedTitle}</div>
+            <div style={{ fontWeight: 600 }}>{interrupted ? t.agentStoppedByUserTitle : t.agentStoppedTitle}</div>
             <div className="muted" style={{ fontSize: 13, marginTop: 2, whiteSpace: "pre-wrap" }}>{friendlyAgentError(message, t)}</div>
           </div>
         </div>
@@ -446,12 +467,11 @@ function MessageBubble({ campaign, message, t, existingUrls, locale }: { campaig
           </a>
         )
       })}
-      {message.role === "assistant" && (message.modelLabel || message.turnDurationMs !== undefined || message.endedAt) && (
+      {message.role === "assistant" && (message.turnDurationMs !== undefined || message.endedAt) && (
         <div className="turn-footer">
-          <Bot size={12} />
-          <span>{message.modelLabel ?? t.promoterLabel}</span>
-          {message.turnDurationMs !== undefined && <span>· {formatDuration(message.turnDurationMs)}</span>}
-          {message.endedAt && <span>· {new Date(message.endedAt).toLocaleTimeString(locale ?? "es-ES", { hour: "2-digit", minute: "2-digit" })}</span>}
+          {message.turnDurationMs !== undefined && <span>{formatDuration(message.turnDurationMs)}</span>}
+          {message.turnDurationMs !== undefined && message.endedAt && <span>·</span>}
+          {message.endedAt && <span>{new Date(message.endedAt).toLocaleTimeString(locale ?? "es-ES", { hour: "2-digit", minute: "2-digit" })}</span>}
         </div>
       )}
     </div>
@@ -509,14 +529,21 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
   const [sttStatus, setSttStatus] = useState<SttStatusDTO | null>(null)
   const { t, locale } = useI18n()
   const captureSupported = useMemo(() => dictationCaptureSupported(), [])
-  const micEnabled = captureSupported && sttStatus?.available !== false
+  const [sttCheckFailed, setSttCheckFailed] = useState(false)
+  const sttFailedRef = useRef(false)
+  const micEnabled = captureSupported && sttStatus?.available !== false && !sttCheckFailed
 
   useEffect(() => {
     let alive = true
-    sttService.status()
-      .then((status) => { if (alive) setSttStatus(status) })
-      .catch((err) => chatLog.warn("no se pudo comprobar el motor de voz local (chat)", errorMessage(err)))
-    return () => { alive = false }
+    const load = () => {
+      sttService.status()
+        .then((status) => { if (alive) { setSttStatus(status); sttFailedRef.current = false; setSttCheckFailed(false) } })
+        .catch((err) => { if (alive) { chatLog.warn("no se pudo comprobar el motor de voz local (chat)", errorMessage(err)); sttFailedRef.current = true; setSttCheckFailed(true) } })
+    }
+    load()
+    const onFocus = () => { if (sttFailedRef.current) load() }
+    window.addEventListener("focus", onFocus)
+    return () => { alive = false; window.removeEventListener("focus", onFocus) }
   }, [])
 
   function markActivity(nextPhase: ActivityPhase, nextTool?: string) {
@@ -842,6 +869,20 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     return items.sort((a, b) => (a.sortTs - b.sortTs) || (a.order - b.order))
   }, [messages, progressItems])
 
+  const timelineGroups = useMemo(() => {
+    type Group = { kind: "message"; message: ChatMessage } | { kind: "progress"; progress: ProgressItem } | { kind: "activity"; messages: ChatMessage[] }
+    const groups: Group[] = []
+    for (const item of timeline) {
+      if (item.message?.kind === "activity") {
+        const last = groups[groups.length - 1]
+        if (last?.kind === "activity") last.messages.push(item.message)
+        else groups.push({ kind: "activity", messages: [item.message] })
+      } else if (item.message) groups.push({ kind: "message", message: item.message })
+      else if (item.progress) groups.push({ kind: "progress", progress: item.progress })
+    }
+    return groups
+  }, [timeline])
+
   const activityLabel = !activity
     ? t.agentWorking
     : activity.phase === "model"
@@ -985,7 +1026,8 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
         if (heard.trim()) setDraftText((d) => (d ? d.replace(/\s+$/, "") + " " : "") + heard.trim())
       } catch (e) {
         chatLog.warn("falló la transcripción del dictado en el chat", errorMessage(e))
-        setError(e instanceof Error ? e.message : t.sttUnavailable)
+        const message = e instanceof Error ? e.message : ""
+        setError(/failed to fetch|networkerror|load failed/i.test(message) ? t.sttUnavailable : message || t.sttUnavailable)
       } finally {
         setTranscribing(false)
       }
@@ -1037,12 +1079,14 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
               <ChatMessagesSkeleton />
             </div>
           )}
-          {timeline.map((item) =>
-            item.message
-              ? <MessageBubble key={item.message.id} campaign={campaign} message={item.message} t={t} existingUrls={existingUrls} locale={locale} />
-              : item.progress
-                ? <ProgressCard key={item.progress.id} item={item.progress} />
-                : null,
+          {timelineGroups.map((group) =>
+            group.kind === "activity" && group.messages.length > 1
+              ? <ActivityGroup key={`activity-${group.messages[0]!.id}`} campaign={campaign} messages={group.messages} t={t} existingUrls={existingUrls} locale={locale} />
+              : group.kind === "activity"
+                ? <MessageBubble key={group.messages[0]!.id} campaign={campaign} message={group.messages[0]!} t={t} existingUrls={existingUrls} locale={locale} />
+                : group.kind === "message"
+                  ? <MessageBubble key={group.message.id} campaign={campaign} message={group.message} t={t} existingUrls={existingUrls} locale={locale} />
+                  : <ProgressCard key={group.progress.id} item={group.progress} />,
           )}
           {liveVisible.map((item) => (
             <ActivityBubble
@@ -1128,7 +1172,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
               <Paperclip size={15} />
               <input type="file" multiple hidden onChange={(e) => { const list = e.target.files; e.target.value = ""; if (list?.length) void onAttach(Array.from(list)) }} />
             </label>
-            <button className={`btn btn-icon${listening ? " mic-on" : ""}`} onClick={() => void toggleMic()} disabled={!micEnabled || transcribing} aria-label={transcribing ? t.micTranscribing : listening ? t.listeningStop : t.dictationStart} aria-pressed={listening} title={!captureSupported ? t.sttUnavailable : sttStatus && !sttStatus.available ? sttStatus.detail : t.dictationStart}>
+            <button className={`btn btn-icon${listening ? " mic-on" : ""}`} onClick={() => void toggleMic()} disabled={!micEnabled || transcribing} aria-label={transcribing ? t.micTranscribing : listening ? t.listeningStop : t.dictationStart} aria-pressed={listening} title={!captureSupported || sttCheckFailed ? t.sttUnavailable : sttStatus && !sttStatus.available ? t.sttUnavailable : t.dictationStart}>
               {transcribing ? <Loader2 size={15} className="spin" /> : listening ? <MicOff size={15} /> : <Mic size={15} />}
             </button>
             <span className="spacer" />

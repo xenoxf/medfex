@@ -11,6 +11,7 @@ import CampaignChat from "./campaign/CampaignChat"
 const STATUS_CLS: Record<CampaignStatus, string> = {
   draft: "chip-neutral",
   researching: "chip-info",
+  waiting: "chip-neutral",
   ready_to_review: "chip-warn",
   approved: "chip-accent",
   publishing: "chip-accent",
@@ -23,6 +24,7 @@ function statusText(t: Dict, status: CampaignStatus): string {
   switch (status) {
     case "draft": return t.statusDraft
     case "researching": return t.statusResearching
+    case "waiting": return t.statusWaiting
     case "ready_to_review": return t.statusReadyToReview
     case "approved": return t.statusApproved
     case "publishing": return t.statusPublishing
@@ -153,7 +155,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
         <button className="btn btn-ghost btn-sm" onClick={backToCampaigns} aria-label={t.backToCampaigns}>
           <ArrowLeft size={14} /> {t.campaigns}
         </button>
-        <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{campaignTitle(campaign)}</h1>
+        <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }} title={campaign.input?.prompt?.trim().split("\n")[0]?.trim() || campaignTitle(campaign)}>{campaignTitle(campaign)}</h1>
         <span className={`chip ${status.cls}`}>{status.text}</span>
         <span className="spacer" />
         {confirmingDelete ? (

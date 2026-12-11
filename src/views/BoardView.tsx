@@ -10,6 +10,7 @@ import type { Campaign, CampaignStatus } from "../types/promotion"
 const STATUS_CLS: Record<CampaignStatus, string> = {
   draft: "chip-neutral",
   researching: "chip-info",
+  waiting: "chip-neutral",
   ready_to_review: "chip-warn",
   approved: "chip-accent",
   publishing: "chip-accent",
@@ -22,6 +23,7 @@ function statusText(t: Dict, status: CampaignStatus): string {
   switch (status) {
     case "draft": return t.statusDraft
     case "researching": return t.statusResearching
+    case "waiting": return t.statusWaiting
     case "ready_to_review": return t.statusReadyToReview
     case "approved": return t.statusApproved
     case "publishing": return t.statusPublishing
@@ -40,7 +42,8 @@ function fmtDate(ts: number, locale: string): string {
 
 function PaperCard({ campaign, index, onOpen, onDelete }: { campaign: Campaign; index: number; onOpen: () => void; onDelete: () => void }) {
   const title = campaignTitle(campaign)
-  const desc = campaign.input?.tagline ?? campaign.input?.prompt ?? ""
+  const rawDesc = (campaign.input?.tagline ?? campaign.input?.prompt ?? "").trim()
+  const desc = !rawDesc || rawDesc === title || (title.endsWith("…") && rawDesc.startsWith(title.slice(0, -1))) ? "" : rawDesc
   const { t, locale } = useI18n()
   const [confirming, setConfirming] = useState(false)
   const status = { text: statusText(t, campaign.status), cls: STATUS_CLS[campaign.status] ?? "chip-neutral" }
@@ -67,7 +70,7 @@ function PaperCard({ campaign, index, onOpen, onDelete }: { campaign: Campaign; 
       aria-label={title}
       onClick={onOpen}
       onKeyDown={onCardKeyDown}
-      title={desc}
+      title={rawDesc || undefined}
     >
       <div className="toolbar" style={{ gap: 6 }}>
         <span className={`chip ${status.cls}`}>{status.text}</span>
@@ -85,7 +88,7 @@ function PaperCard({ campaign, index, onOpen, onDelete }: { campaign: Campaign; 
         )}
       </div>
       <span className="paper-title">{title}</span>
-      <p className="desc">{desc}</p>
+      {desc && <p className="desc">{desc}</p>}
       {confirming ? (
         <div className="delete-confirm" role="group" aria-label={t.deleteCampaignConfirm} onClick={stop}>
           <span>{t.deleteCampaignConfirm}</span>
@@ -144,7 +147,7 @@ export default function BoardView() {
       <h1 className="board-title">{t.boardTitle}</h1>
 
       <div className="board-head">
-        <div style={{ flex: 1, maxWidth: 520 }}>
+        <div style={{ flex: "1 1 220px", maxWidth: 520 }}>
           <SearchField
             value={query}
             onChange={setQuery}
@@ -165,7 +168,7 @@ export default function BoardView() {
         </div>
       )}
 
-      {backendOk === false && (
+      {backendOk === false && campaigns.length > 0 && (
         <div style={{ padding: "0 var(--gutter)" }}>
           <Banner tone="warn">
             <strong>{t.backendUnavailable}</strong>{" "}

@@ -56,6 +56,7 @@ export interface PromotionInput {
 export type CampaignStatus =
   | "draft"
   | "researching"
+  | "waiting"
   | "ready_to_review"
   | "approved"
   | "publishing"

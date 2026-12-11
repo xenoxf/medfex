@@ -154,7 +154,9 @@ export class AppContainer {
       const sessionID = event?.data?.sessionID
       if (!sessionID) return
       if (event?.type === "session.execution.started") this.campaignsStore.applyExecutionOutcome(sessionID, "started")
-      else if (event?.type === "session.execution.failed" || event?.type === "session.execution.interrupted") this.campaignsStore.applyExecutionOutcome(sessionID, "failed")
+      else if (event?.type === "session.execution.succeeded") this.campaignsStore.applyExecutionOutcome(sessionID, "succeeded")
+      else if (event?.type === "session.execution.interrupted") this.campaignsStore.applyExecutionOutcome(sessionID, "interrupted")
+      else if (event?.type === "session.execution.failed") this.campaignsStore.applyExecutionOutcome(sessionID, "failed")
     })
     this.events.on(async (appEvent) => {
       const event = appEvent.event as { type?: string; data?: { sessionID?: string; error?: unknown } } | null
@@ -196,6 +198,9 @@ export class AppContainer {
         if (latest?.kind === "error") {
           containerLog.info(`reconciliación al arrancar: la campaña ${campaign.id} terminó en error; la marco failed`)
           this.campaignsStore.applyExecutionOutcome(campaign.sessionID, "failed")
+        } else {
+          containerLog.info(`reconciliación al arrancar: la campaña ${campaign.id} no está trabajando; la marco en espera`)
+          this.campaignsStore.applyExecutionOutcome(campaign.sessionID, "succeeded")
         }
       } catch (err) {
         containerLog.debug(`reconciliación de la campaña ${campaign.id} omitida (sesión aún no disponible)`, errorMessage(err))
