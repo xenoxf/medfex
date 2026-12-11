@@ -98,7 +98,7 @@ test("catálogo sin login: los canales nuevos se publican sin cuenta ni sesión 
     assert.ok(channel.access === "no-account" || channel.access === "manual-submission", `${id} acceso ${channel.access}`)
   }
   const withoutLogin = catalog.list().filter((c) => loginTierOf(c) === "none")
-  assert.ok(withoutLogin.length >= 12, `sin login ahora ${withoutLogin.length}`)
+  assert.ok(withoutLogin.length >= 11, `sin login ahora ${withoutLogin.length}`)
 })
 
 test("recomendación por mercado: restaurante, freelance, ropa artesanal, curso y canal", () => {

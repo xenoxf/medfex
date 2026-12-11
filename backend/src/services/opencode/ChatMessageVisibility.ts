@@ -92,6 +92,24 @@ function relativizeSummary(value: string): string {
   return value
 }
 
+function isSensitiveKey(key: string): boolean {
+  return /pass(word)?|contrase|secret|token|api[_-]?key|credential/i.test(key)
+}
+
+function hasSensitiveContext(record: RawRecord): boolean {
+  const context = `${String(record.element ?? "")} ${String(record.description ?? "")} ${String(record.name ?? "")}`
+  return /password|contraseña|contrasena/i.test(context)
+}
+
+function redactSensitiveInput(record: RawRecord): RawRecord {
+  const sensitiveContext = hasSensitiveContext(record)
+  const redacted: RawRecord = {}
+  for (const [key, value] of Object.entries(record)) {
+    redacted[key] = isSensitiveKey(key) || (sensitiveContext && key === "text") ? "••••••" : value
+  }
+  return redacted
+}
+
 export function summarizeToolInput(input: unknown): string {
   if (typeof input === "string") {
     const trimmed = input.trim()
@@ -102,7 +120,7 @@ export function summarizeToolInput(input: unknown): string {
       return truncate(trimmed.replace(/\s+/g, " "), 160)
     }
   }
-  const record = asRecord(input)
+  const record = redactSensitiveInput(asRecord(input))
   for (const key of SUMMARY_KEYS) {
     const value = record[key]
     if (typeof value === "string" && value.trim()) return truncate(relativizeSummary(value.trim().replace(/\s+/g, " ")), 160)
@@ -119,9 +137,17 @@ export function summarizeToolInput(input: unknown): string {
 
 function toolInputDetailOf(input: unknown): string {
   if (input === undefined || input === null) return ""
-  if (typeof input === "string") return truncate(input, 3000)
+  if (typeof input === "string") {
+    const trimmed = input.trim()
+    try {
+      const parsed = JSON.parse(trimmed) as unknown
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return truncate(JSON.stringify(redactSensitiveInput(asRecord(parsed)), null, 2), 3000)
+    } catch {}
+    return truncate(input, 3000)
+  }
   try {
-    return truncate(JSON.stringify(input, null, 2), 3000)
+    const record = asRecord(input)
+    return truncate(JSON.stringify(Object.keys(record).length ? redactSensitiveInput(record) : input, null, 2), 3000)
   } catch {
     return ""
   }

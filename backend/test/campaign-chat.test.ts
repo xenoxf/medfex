@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { mkdtempSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { toVisibleChatMessages } from "../src/services/opencode/ChatMessageVisibility.js"
+import { summarizeToolInput, toVisibleChatMessages } from "../src/services/opencode/ChatMessageVisibility.js"
 import { detectWebsiteMode, resolveWebsiteMode } from "../src/services/promotion/websiteMode.js"
 import { CampaignStore } from "../src/services/promotion/CampaignStore.js"
 import { WorkspaceService } from "../src/services/promotion/WorkspaceService.js"
@@ -121,6 +121,20 @@ test("chat visible: ocupado cuando el último mensaje es del asistente sin termi
   assert.equal(searching.activityTool, "searching")
 })
 
+test("chat visible: el resumen de una herramienta nunca muestra contraseñas ni tokens", () => {
+  const porElemento = summarizeToolInput({ target: "f62e537", text: "clave-super-secreta-123", element: "Password" })
+  assert.ok(!porElemento.includes("clave-super-secreta-123"), porElemento)
+  assert.match(porElemento, /•+/)
+  const porClave = summarizeToolInput({ password: "clave-super-secreta-123", element: "Name" })
+  assert.ok(!porClave.includes("clave-super-secreta-123"), porClave)
+  const normal = summarizeToolInput({ target: "f1", text: "Medfex", element: "Your product name" })
+  assert.match(normal, /text=Medfex/)
+  const tooling = toVisibleChatMessages({ data: [{ id: "a9", type: "assistant", time: { created: 100 }, content: [{ type: "tool", name: "playwright_browser_type", state: { status: "completed", input: { target: "f1", text: "clave-super-secreta-123", element: "Confirm your password" } } }] }] })
+  const entry = tooling.data.find((message) => message.kind === "activity")!
+  assert.ok(!(entry.toolInputSummary ?? "").includes("clave-super-secreta-123"), entry.toolInputSummary)
+  assert.ok(!(entry.toolInputDetail ?? "").includes("clave-super-secreta-123"), entry.toolInputDetail)
+})
+
 test("websiteMode: detección en texto libre ES/EN y por defecto no crear", () => {
   assert.equal(detectWebsiteMode("QUieor que promociones mi app y no crees un sitio web"), "none")
   assert.equal(detectWebsiteMode("No crees un sitio web nuevo ni me pidas Netlify, usa anim-bit.vercel.app"), "none")
@@ -182,8 +196,8 @@ test("fases de login: todo el catálogo tiene nivel coherente y los de sesión p
     if (!channel.needsAccount) assert.equal(tier, "none", channel.id)
   }
   assert.deepEqual(catalog.list().filter((c) => loginTierOf(c) === "user-login").map((c) => c.id).sort(), ["bing-places", "blogger", "ebay", "etsy", "facebook-marketplace", "github-discussions", "google-business", "instagram", "linkedin", "quora", "tiktok", "udemy", "wellfound", "x-twitter", "youtube-shorts"])
-  const ordered = sortByLoginTier([catalog.get("linkedin")!, catalog.get("product-hunt")!, catalog.get("uneed")!]).map((c) => c.id)
-  assert.deepEqual(ordered, ["uneed", "product-hunt", "linkedin"])
+  const ordered = sortByLoginTier([catalog.get("linkedin")!, catalog.get("product-hunt")!, catalog.get("launching-next")!]).map((c) => c.id)
+  assert.deepEqual(ordered, ["launching-next", "product-hunt", "linkedin"])
 })
 
 test("fases de login: recommend prioriza sin-cuenta y cuenta-del-producto y respeta elecciones explícitas", () => {
@@ -201,16 +215,16 @@ test("fases de login: el kickoff ordena por fases y lista primero lo publicable 
   const container = createContainer({ dataDir: dir, campaignsDir: join(dir, "campaigns"), databasePath: join(dir, "t.db"), token: "token-de-test-con-longitud-suficiente" })
   const ws = new WorkspaceService(join(dir, "campaigns"))
   const campaign = container.campaignsStore.save(ws.createWorkspace({ prompt: "promociona mi app" }))
-  campaign.channelIDs = ["linkedin", "product-hunt", "uneed"]
+  campaign.channelIDs = ["linkedin", "product-hunt", "launching-next"]
   const kickoffPrompt = container.promotion.buildKickoffPrompt(campaign)
   assert.match(kickoffPrompt, /FASE 1 — CERO CLICS/)
   assert.match(kickoffPrompt, /FASE 2 — SESIÓN DE LA PERSONA, SOLO AL FINAL/)
   assert.match(kickoffPrompt, /prohibido emitir bloques medfex-login/)
-  const idxUneed = kickoffPrompt.indexOf("(uneed,")
+  const idxUneed = kickoffPrompt.indexOf("(launching-next,")
   const idxPh = kickoffPrompt.indexOf("(product-hunt,")
   const idxLi = kickoffPrompt.indexOf("(linkedin,")
-  assert.ok(idxUneed >= 0 && idxUneed < idxPh && idxPh < idxLi, `orden en kickoff: uneed=${idxUneed} product-hunt=${idxPh} linkedin=${idxLi}`)
-  assert.match(kickoffPrompt, /\[sin cuenta\] Uneed/)
+  assert.ok(idxUneed >= 0 && idxUneed < idxPh && idxPh < idxLi, `orden en kickoff: launching-next=${idxUneed} product-hunt=${idxPh} linkedin=${idxLi}`)
+  assert.match(kickoffPrompt, /\[sin cuenta\] Launching Next/)
   assert.match(kickoffPrompt, /\[sesión de la persona \(solo al final\)\] LinkedIn/)
   const brief = await import("node:fs").then((fs) => fs.readFileSync(campaign.briefPath, "utf8"))
   assert.match(brief, /FASE 1 \(cero clics\)/)

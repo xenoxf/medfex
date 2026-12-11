@@ -1,3 +1,5 @@
+import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { join } from "node:path"
 import type { BackendConfig } from "../../types/config.js"
 import type { AppResource, Campaign, PromotionChannel, PromotionInput, ScheduledJob, ToolchainReport } from "../../types/promotion.js"
 import { badRequest, notFound } from "../errors.js"
@@ -21,6 +23,95 @@ import { CATEGORY_LABELS_ES, GOAL_LABELS_ES, classifyPromotion, targetNameOf } f
 
 const promotionLog = createLogger("promotion")
 
+export type FinisherAction = "push" | "closing" | "done" | "wait"
+
+export interface FinisherDecisionInput {
+  outcomeCount: number
+  attempts: number
+  closingSent: boolean
+  lastAssistantText: string
+}
+
+export const MAX_FINISHER_PUSHES = 3
+
+export function wantsUserInput(text: string): boolean {
+  if (!text) return false
+  if (text.includes("medfex-login")) return true
+  const mentionsEmail = /(e-?mail|correo)/i.test(text)
+  const asksEmail = mentionsEmail && /(¿|si me (pasas|das|proporcionas|suministras)|me (pasas|das|proporcionas) (un|tu|el)|necesito[^.\n]{0,40}(e-?mail|correo)|(e-?mail|correo)[^.\n]{0,40}necesito|p[aá]same[^.\n]{0,40}(e-?mail|correo)|cu[aá]l es tu (e-?mail|correo)|falta[^.\n]{0,40}(e-?mail|correo))/i.test(text)
+  const asksLogin = /inicia sesi[oó]n|iniciar sesi[oó]n/i.test(text) && /(¿|\?|necesito|cuando|una vez|av[ií]same)/i.test(text)
+  return asksEmail || asksLogin
+}
+
+export function decideFinisherAction(input: FinisherDecisionInput): FinisherAction {
+  if (input.outcomeCount > 0) return input.closingSent ? "done" : "closing"
+  if (wantsUserInput(input.lastAssistantText)) return "wait"
+  if (input.attempts < MAX_FINISHER_PUSHES) return "push"
+  return input.closingSent ? "done" : "closing"
+}
+
+export function extractUrls(text: string): string[] {
+  const found = text.match(/https?:\/\/[^\s"'<>\])}]+/g) ?? []
+  return [...new Set(found.map((url) => url.replace(/[.,;:]+$/, "")))]
+}
+
+export function isOutcomeUrl(rawUrl: string, targetUrl?: string): boolean {
+  let url: URL
+  try {
+    url = new URL(rawUrl)
+  } catch {
+    return false
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false
+  if (/^\/(submit[a-z-]*|login|signup|sign-in|sign-up|signin|register|auth)(?=[/?#.]|$)/i.test(url.pathname)) return false
+  if (url.pathname.includes("/blob/") || url.pathname.includes("/tree/")) return false
+  if (targetUrl) {
+    try {
+      const target = new URL(targetUrl)
+      if (url.origin === target.origin && url.pathname === target.pathname) return false
+    } catch {}
+  }
+  return true
+}
+
+export function sectionAfterHeading(text: string, headingPattern: RegExp): string {
+  const lines = text.split("\n")
+  const start = lines.findIndex((line) => headingPattern.test(line))
+  if (start < 0) return ""
+  const rest: string[] = []
+  for (const line of lines.slice(start + 1)) {
+    if (/^##\s+/.test(line)) break
+    rest.push(line)
+  }
+  return rest.join("\n")
+}
+
+export function collectOutcomeUrls(workspaceDir: string, targetUrl?: string): string[] {
+  const urls = new Set<string>()
+  const draftsDir = join(workspaceDir, "drafts")
+  if (existsSync(draftsDir)) {
+    for (const file of readdirSync(draftsDir)) {
+      if (!file.endsWith(".md")) continue
+      const content = readFileSync(join(draftsDir, file), "utf8")
+      const section = sectionAfterHeading(content, /^##\s*URL\s+p[uú]blica/i) || content
+      for (const url of extractUrls(section)) if (isOutcomeUrl(url, targetUrl)) urls.add(url)
+    }
+  }
+  const resumenPath = join(workspaceDir, "RESUMEN.md")
+  if (existsSync(resumenPath)) {
+    const content = readFileSync(resumenPath, "utf8")
+    const section = sectionAfterHeading(content, /^##\s*Publicaciones/i)
+    for (const url of extractUrls(section)) if (isOutcomeUrl(url, targetUrl)) urls.add(url)
+  }
+  return [...urls]
+}
+
+interface FinisherState {
+  attempts: number
+  closingSent: boolean
+  running: boolean
+}
+
 export class PromotionService {
   constructor(private readonly deps: {
     config: BackendConfig
@@ -37,7 +128,10 @@ export class PromotionService {
     audit: AuditService
     metrics?: ChannelMetricsService
     schedules?: { list: (campaignID?: string) => ScheduledJob[]; cancel: (jobID: string) => ScheduledJob }
+    fetchOutcomeUrl?: (url: string) => Promise<boolean>
   }) {}
+
+  private readonly finisherStates = new Map<string, FinisherState>()
 
   static readonly AGENT = "promoter"
 
@@ -126,7 +220,7 @@ export class PromotionService {
       "Recuerda el orden por fases de abajo: ningún bloque de login antes de completar la Fase 1. Usa \"platform\" con netlify|vercel|wix para esas plataformas (la app resuelve sola la URL de acceso). Para cualquier otro sitio añade también \"url\" con su página de login y un \"title\" llano (ej. «Inicia sesión en Product Hunt»). Nunca le digas que vaya a ajustes, conectores o ninguna otra pantalla: esas pantallas no existen para ella. Tras el bloque, sigue con el resto de canales y espera su aviso para el bloqueado. Si arriba la página web está desactivada (modo none/existing), nunca emitas ese bloque para una plataforma de hosting: no hay web que publicar.",
       "",
       "ORDEN POR FASES — MENOS CLICS PARA LA PERSONA (obligatorio, por encima del orden en que se te ocurra):",
-      "FASE 1 — CERO CLICS: publica primero TODO lo que no necesita a la persona: los canales marcados [sin cuenta] y [cuenta del producto], creando tú las cuentas del producto con el email del brief cuando hagan falta. Ve canal a canal publicando y verificando hasta agotar la Fase 1 (publicado o bloqueado documentado en RESUMEN.md). Durante la Fase 1 está prohibido emitir bloques medfex-login y prohibido pedirle a la persona que inicie sesión en nada.",
+      "FASE 1 — CERO CLICS: publica primero TODO lo que no necesita a la persona: los canales marcados [sin cuenta] y [cuenta del producto], creando tú las cuentas del producto con el email del brief cuando hagan falta. Ve canal a canal publicando y verificando hasta agotar la Fase 1 (publicado o bloqueado documentado en RESUMEN.md). Durante la Fase 1 está prohibido emitir bloques medfex-login y prohibido pedirle a la persona que inicie sesión en nada. Si un formulario exige el email de contacto del producto y el brief no lo trae, pídele ese email a la persona en UN mensaje corto y llano del chat (sin bloque medfex-login: es un dato necesario para publicar, no una sesión) y sigue con el resto de canales mientras responde; en cuanto te lo dé, crea las cuentas del producto con ese email, regístralas en .accounts.json y publica. Nunca inventes un email.",
       "FASE 2 — SESIÓN DE LA PERSONA, SOLO AL FINAL: cuando la Fase 1 esté completa, si quedan canales que exigen su cuenta personal u OAuth, envía entonces UN solo mensaje agrupando esos inicios de sesión (un bloque medfex-login por plataforma que lo necesite) y explicando que el resto ya está publicado. Nunca pidas sesión al principio de la campaña ni intercalada entre canales que la app puede publicar sola. Las cuentas del producto que creas tú no son «iniciar sesión»: no cuentan para la Fase 2.",
       "",
       `Objetivo: ${GOAL_LABELS_ES[profile.goal]} con lo que se promociona en esta campaña, ejecutando la promoción canal por canal, de principio a fin:`,
@@ -135,7 +229,7 @@ export class PromotionService {
       "3. Crea los assets que falten: imágenes (herramienta de generación de imagen si tu modelo la tiene, fotos del producto/servicio o capturas reales de la web/tienda/perfil/app), y video corto si el modelo/herramientas lo permiten (generación de video o grabar el producto/servicio/flujo con Computer Use). Guárdalos en resources/ y úsalos en los posts.",
       "4. Crea las cuentas del producto/negocio/perfil donde haga falta (con la identidad del brief: nombre y email de contacto si viene dado), registra cada una en .accounts.json (o vía API de la campaña) y reutilízalas. Nunca crees identidades personales falsas ni cuentas de otras personas.",
       "5. Redacta un texto distinto y humano por canal (skills de copy; CTA acorde al objetivo: contratar, reservar, comprar, seguir el canal, apuntarse…) y PUBLICA directamente: primero navegador/MCPs de publicación, Computer Use solo si el navegador no llega. Sube los assets generados en cada post.",
-      "6. Verifica cada publicación (URL/captura) y responde los primeros comentarios. No digas «publicado» si no se publicó de verdad. Actualiza RESUMEN.md con todo: ficha, canales, cuentas creadas, URLs publicadas y cualquier bloqueo técnico.",
+      "6. Verifica cada publicación (URL/captura) y responde los primeros comentarios. No digas «publicado» si no se publicó de verdad. Actualiza RESUMEN.md con todo: ficha, canales, cuentas creadas, URLs publicadas y cualquier bloqueo técnico. Tu turno no termina con una lista de bloqueos en el chat: lo bloqueado va a RESUMEN.md y tu mensaje final lista SOLO éxitos verificados con su URL («Publiqué/Envié tu oferta en X: <url>»). La app revisa tu turno al terminar: si no hay nada verificado, te pedirá seguir trabajando en esta misma sesión hasta conseguirlo o agotar los canales sin cuenta.",
       "",
       "Canales preseleccionados:",
       channels || "- (ninguno preseleccionado: recomienda con channel-research)",
@@ -196,8 +290,127 @@ export class PromotionService {
     return { sessionID: campaign.sessionID }
   }
 
+  private finisherStateFor(campaignID: string): FinisherState {
+    const existing = this.finisherStates.get(campaignID)
+    if (existing) return existing
+    const created: FinisherState = { attempts: 0, closingSent: false, running: false }
+    this.finisherStates.set(campaignID, created)
+    return created
+  }
+
+  private targetUrlOf(campaign: Campaign): string | undefined {
+    return campaign.input.targetUrl ?? campaign.input.appUrl ?? campaign.input.githubRepo
+  }
+
+  private async outcomeUrlAlive(url: string): Promise<boolean> {
+    if (this.deps.fetchOutcomeUrl) return this.deps.fetchOutcomeUrl(url)
+    try {
+      const res = await fetch(url, { method: "GET", headers: { "user-agent": "Medfex campaign verifier" }, signal: AbortSignal.timeout(8_000) })
+      try {
+        await res.body?.cancel()
+      } catch {}
+      promotionLog.debug(`verificación de resultado ${url} -> HTTP ${res.status}`)
+      return res.status > 0
+    } catch (err) {
+      promotionLog.debug(`verificación de resultado ${url} sin respuesta`, errorMessage(err))
+      return false
+    }
+  }
+
+  private async verifyOutcomeUrls(candidateUrls: string[]): Promise<string[]> {
+    const checked = await Promise.all(candidateUrls.slice(0, 12).map(async (url) => ({ url, alive: await this.outcomeUrlAlive(url) })))
+    return checked.filter((entry) => entry.alive).map((entry) => entry.url)
+  }
+
+  private buildFinisherPushPrompt(campaign: Campaign, attempt: number): string {
+    const tried = new Set(campaign.channelIDs ?? [])
+    const untried = this.deps.channels.recommend(campaign.input, 40)
+      .filter((channel) => loginTierOf(channel) === "none" && !tried.has(channel.id) && !existsSync(join(campaign.workspaceDir, "drafts", `${channel.id}.md`)))
+      .slice(0, 8)
+      .map((channel) => `${channel.name} (${channel.id})`)
+    return [
+      "Nota interna de la app para ti (la persona no ve este mensaje): tu turno terminó y la campaña aún no tiene ninguna publicación verificada. No des la campaña por terminada: sigue trabajando AHORA en esta misma sesión hasta conseguir al menos un resultado publicado o enviado y confirmado por el sitio.",
+      untried.length
+        ? `Canales sin cuenta de tu categoría que aún no has intentado (del catálogo): ${untried.join(", ")}. Puedes descubrir más con la skill channel-research.`
+        : "Canales sin cuenta de tu categoría que aún no has intentado: descúbrelos con la skill channel-research y verifica su acceso real.",
+      "Si el bloqueo común es que falta el email de contacto del producto, escribe AHORA en el chat UN mensaje corto y llano pidiendo ese email a la persona («Para publicar en más sitios necesito un email de contacto del producto que sí leas; dime cuál uso»). Es un dato necesario para publicar, no un inicio de sesión: nada de bloque medfex-login por esto. Sigue con el resto de canales mientras responde; en cuanto te lo dé, crea las cuentas del producto con ese email, regístralas en .accounts.json y publica. Nunca inventes un email.",
+      "Cada vez que un sitio acepte un envío o publique, escribe en el chat SOLO el éxito, en una línea: «Publiqué tu oferta en X: <url>» o «Envié tu oferta a X para revisión». Deja la URL pública de cada canal en su drafts/<canal-id>.md (sección «URL pública») y todo lo demás en RESUMEN.md.",
+      "No termines tu turno con una lista de excusas en el chat: lo bloqueado va a RESUMEN.md. Tu mensaje final lista solo éxitos verificados con URL, o la única pregunta pendiente si de verdad no queda ningún canal enviable hoy.",
+      `Empuje automático ${attempt} de ${MAX_FINISHER_PUSHES} de la app: la campaña no se cierra hasta tener un resultado verificado o agotar estos empujes.`,
+    ].join("\n")
+  }
+
+  private buildFinisherClosingPrompt(_campaign: Campaign, verifiedUrls: string[]): string {
+    if (verifiedUrls.length > 0) {
+      return [
+        "Nota interna de la app para ti (la persona no ve este mensaje): la campaña ya tiene resultados verificados en tus drafts/ y RESUMEN.md. Escribe AHORA tu mensaje final en el chat, corto y llano, con SOLO los éxitos verificados, una línea por canal con su URL («Publiqué tu oferta en X: <url>» o «Envié tu oferta a X para revisión: < url o confirmación>»).",
+        "Nada de excusas, nada de «no pude», nada de párrafos de bloqueos en el chat: lo pendiente queda en RESUMEN.md. Si falta el email de contacto para desbloquear más canales y aún no lo pediste en el chat, añádelo como UNA sola línea final y breve.",
+        `Resultados que la app verificó que responden: ${verifiedUrls.join(", ")}`,
+      ].join("\n")
+    }
+    return [
+      "Nota interna de la app para ti (la persona no ve este mensaje): la app ya te pidió seguir en tres empujes y a esta campaña no le quedó ninguna publicación verificable hoy. Escribe AHORA tu mensaje final en el chat, corto y llano, con SOLO lo que quedó listo y verificado de verdad: borradores por canal en drafts/, assets reales en resources/ y cualquier envío que el sitio haya confirmado, una línea por logro con su archivo o URL.",
+      "Nada de excusas ni de «no pude»: lo bloqueado y su motivo concreto quedan en RESUMEN.md. Si el email de contacto del producto sigue sin venir en el brief, termina con UNA sola pregunta breve pidiéndolo, para desbloquear la siguiente tanda.",
+    ].join("\n")
+  }
+
+  private async sendFinisherPrompt(campaign: Campaign, text: string, tag: string): Promise<void> {
+    if (!campaign.sessionID) throw badRequest("La campaña no tiene sesión; el finisher no puede continuar")
+    promotionLog.info(`finisher campaña ${campaign.id}: envío empuje "${tag}" a la sesión ${campaign.sessionID}`)
+    await this.deps.sessions.prompt(campaign.sessionID, {
+      text,
+      skills: [{ id: "app-promoter" }, { id: "channel-research" }],
+      metadata: { medfexInternal: true, origin: "medfex-internal", finisher: tag },
+    })
+    this.deps.audit.record({ campaignID: campaign.id, sessionID: campaign.sessionID, action: "campaign.finisher_prompt", detail: { tag } })
+  }
+
+  async onTurnSucceeded(sessionID: string): Promise<void> {
+    const campaign = this.deps.campaignsStore.findBySessionID(sessionID)
+    if (!campaign?.sessionID) return
+    if (campaign.input.autonomous === false) return
+    if (campaign.status === "done" || campaign.status === "archived" || campaign.status === "failed") return
+    const state = this.finisherStateFor(campaign.id)
+    if (state.running) return
+    state.running = true
+    try {
+      const result = await this.deps.sessions.messages(campaign.sessionID, {}) as { busy?: boolean; data?: Array<{ role?: string; kind?: string; text?: string; ts?: number }> }
+      if (result.busy) {
+        promotionLog.debug(`finisher campaña ${campaign.id}: la sesión sigue ocupada, no empujo`)
+        return
+      }
+      const newestFirst = [...(result.data ?? [])].sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0))
+      const lastAssistantText = newestFirst.find((message) => message.role === "assistant" && message.kind === "message" && typeof message.text === "string")?.text ?? ""
+      const candidateUrls = collectOutcomeUrls(campaign.workspaceDir, this.targetUrlOf(campaign))
+      const verifiedUrls = await this.verifyOutcomeUrls(candidateUrls)
+      const action = decideFinisherAction({ outcomeCount: verifiedUrls.length, attempts: state.attempts, closingSent: state.closingSent, lastAssistantText })
+      promotionLog.info(`finisher campaña ${campaign.id}: acción=${action} resultadosVerificados=${verifiedUrls.length} intentos=${state.attempts} cierreEnviado=${state.closingSent}`)
+      if (action === "wait") {
+        promotionLog.info(`finisher campaña ${campaign.id}: el agente ya pidió un dato a la persona (email o sesión); espero su respuesta en el chat sin empujar`)
+        return
+      }
+      if (action === "done") {
+        this.deps.campaignsStore.update(campaign.id, { status: "done" })
+        this.deps.audit.record({ campaignID: campaign.id, sessionID: campaign.sessionID, action: "campaign.completed", detail: { verifiedOutcomes: verifiedUrls.length, attempts: state.attempts } })
+        promotionLog.info(`finisher campaña ${campaign.id}: campaña terminada con ${verifiedUrls.length} resultado(s) verificado(s)`)
+        this.finisherStates.delete(campaign.id)
+        return
+      }
+      if (action === "closing") {
+        state.closingSent = true
+        await this.sendFinisherPrompt(campaign, this.buildFinisherClosingPrompt(campaign, verifiedUrls), "medfex-finisher-closing")
+        return
+      }
+      state.attempts += 1
+      await this.sendFinisherPrompt(campaign, this.buildFinisherPushPrompt(campaign, state.attempts), "medfex-finisher-push")
+    } finally {
+      state.running = false
+    }
+  }
+
   async deleteCampaign(campaignID: string): Promise<{ ok: true; id: string }> {
     const campaign = this.deps.campaignsStore.get(campaignID)
+    this.finisherStates.delete(campaignID)
     promotionLog.info(`borrando campaña ${campaignID} (${campaign.slug}) sesión=${campaign.sessionID ?? "sin sesión"} carpeta=${campaign.workspaceDir}`)
     if (campaign.sessionID) {
       try {

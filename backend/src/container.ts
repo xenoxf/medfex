@@ -154,7 +154,10 @@ export class AppContainer {
       const sessionID = event?.data?.sessionID
       if (!sessionID) return
       if (event?.type === "session.execution.started") this.campaignsStore.applyExecutionOutcome(sessionID, "started")
-      else if (event?.type === "session.execution.succeeded") this.campaignsStore.applyExecutionOutcome(sessionID, "succeeded")
+      else if (event?.type === "session.execution.succeeded") {
+        this.campaignsStore.applyExecutionOutcome(sessionID, "succeeded")
+        void this.promotion.onTurnSucceeded(sessionID).catch((err) => containerLog.warn("el finisher de la campaña falló; la campaña queda en espera revisable", errorMessage(err)))
+      }
       else if (event?.type === "session.execution.interrupted") this.campaignsStore.applyExecutionOutcome(sessionID, "interrupted")
       else if (event?.type === "session.execution.failed") this.campaignsStore.applyExecutionOutcome(sessionID, "failed")
     })
