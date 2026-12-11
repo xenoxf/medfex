@@ -88,6 +88,19 @@ test("catálogo: todo canal declara acceso, coste, categorías y objetivos coher
   }
 })
 
+test("catálogo sin login: los canales nuevos se publican sin cuenta ni sesión de la persona", () => {
+  const catalog = new ChannelCatalogService()
+  for (const id of ["share-your-startup", "ignlab-launch", "sololaunch", "hype-star", "thesaasdir", "saaslineup", "thedevtoolsdir", "mcp-directory", "podcastindex", "console-dev"]) {
+    const channel = catalog.get(id)
+    assert.ok(channel, `falta ${id}`)
+    assert.equal(channel.needsAccount, false, id)
+    assert.equal(loginTierOf(channel), "none", id)
+    assert.ok(channel.access === "no-account" || channel.access === "manual-submission", `${id} acceso ${channel.access}`)
+  }
+  const withoutLogin = catalog.list().filter((c) => loginTierOf(c) === "none")
+  assert.ok(withoutLogin.length >= 12, `sin login ahora ${withoutLogin.length}`)
+})
+
 test("recomendación por mercado: restaurante, freelance, ropa artesanal, curso y canal", () => {
   const catalog = new ChannelCatalogService()
   const restaurant = catalog.recommend({ prompt: "Promote my restaurant in Cali" }, 12).map((c) => c.id)
