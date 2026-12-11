@@ -5,7 +5,7 @@ import { useI18n } from "../../i18n"
 import { medfex } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
 import type { ModelOptionDTO, ModelRefDTO } from "../../types/backend"
-import { formatContextSize, formatTokenLimit, freeModelOptions, groupModelOptions, matchesModelSearch, modalityLabel, modelDisplayName, modelOptionFromRaw, modelOptionKey, modelOptionsFromRaw, providerInitials, providerNamesFromRaw } from "./modelList"
+import { formatContextSize, formatTokenLimit, freeModelOptions, groupModelOptions, isMuseEmberFreeOption, matchesModelSearch, modalityLabel, modelDisplayName, modelOptionFromRaw, modelOptionKey, modelOptionsFromRaw, providerInitials, providerNamesFromRaw } from "./modelList"
 
 const selectorLog = createLogger("model-selector")
 
@@ -198,7 +198,7 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
     }
     const providerNames = providersResult.status === "fulfilled" ? providerNamesFromRaw(providersResult.value) : new Map<string, string>()
     if (providersResult.status === "rejected") selectorLog.debug("sin nombres de proveedor para agrupar modelos; uso el identificador", errorMessage(providersResult.reason))
-    const loaded = modelOptionsFromRaw(modelsResult.value, providerNames)
+    const loaded = modelOptionsFromRaw(modelsResult.value, providerNames).filter(isMuseEmberFreeOption)
     setOptions(loaded)
     if (defaultResult.status === "fulfilled") {
       const fallback = modelOptionFromRaw(defaultResult.value, providerNames)

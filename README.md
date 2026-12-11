@@ -156,9 +156,9 @@ npm run tauri dev                      # app completa (compila sidecar vía befo
 | `MEDFEX_BACKEND_TOKEN` | generado en `<dataDir>/token` | Token Bearer — solo modo `http` de desarrollo; en IPC no existe |
 | `MEDFEX_BACKEND_BIN` | auto (bundle/binaries) | Ruta manual al worker (dev); `MEDFEX_BACKEND_ENTRY`, entry JS del backend |
 | `MEDFEX_TEMPLATE_DIR` | buscado hacia arriba desde cwd/módulo | Plantilla `.opencode` a copiar en campañas |
-| `MEDFEX_DEFAULT_MODEL` | `openrouter/meta/muse-ember-1.1:free` | `provider/model` principal de las sesiones (las de campaña existentes se migran a él al arrancar) |
-| `OPENROUTER_API_KEY` | — | Clave de OpenRouter: conecta ese proveedor en el SDK al arrancar y sus modelos entran en el ranking de fallback. También se lee de `<dataDir>/openrouter.key` (0600, fuera del repo). Nunca se commitea ni se imprime |
-| `MEDFEX_MODEL_FALLBACKS` | — | Cadena explícita `provider/model,provider/model` a probar si el modelo falla (cuota, auth, 5xx, no encontrado…), antes que el catálogo auto-ordenado por poder multimodal (entradas imagen/video/audio/PDF, herramientas y contexto) |
+| — (fijado) | `openrouter/meta/muse-ember-1.1:free` | Modelo único siempre: Muse Ember 1.1 Free. Ni `MEDFEX_DEFAULT_MODEL` ni overrides lo cambian; las sesiones de campaña existentes se migran a él al arrancar y el selector solo ofrece sus dos rutas |
+| `OPENROUTER_API_KEY` | — | Clave de OpenRouter: conecta ese proveedor en el SDK al arrancar para la ruta principal de Muse Ember 1.1 Free. También se lee de `<dataDir>/openrouter.key` (0600, fuera del repo). Nunca se commitea ni se imprime |
+| — (fijado) | rutas Muse Ember | Si la ruta principal falla (cuota, auth, 5xx…), la app reintenta con la otra ruta del mismo modelo (`opencode/muse-ember-1.1-free`) y nunca salta a otro modelo; `MEDFEX_MODEL_FALLBACKS` ya no aplica |
 | `MEDFEX_REQUIRE_APPROVAL` | `false` (auto-permiso) | `true` reactiva la degradación always→once |
 | `MEDFEX_AUTO_PERMISSION` | `true` | `false` desactiva el plugin de auto-permiso del host SDK |
 | `TAVILY_API_KEY` | — | Activa el MCP remoto de Tavily si quitas su `disabled` |

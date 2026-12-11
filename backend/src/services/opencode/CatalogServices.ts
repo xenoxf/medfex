@@ -1,5 +1,6 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import { badRequest } from "../errors.js"
+import { MUSE_EMBER_FREE_REFS } from "../config/ConfigService.js"
 
 export class AgentService {
   constructor(private readonly hosts: OpenCodeHostService) {}
@@ -37,8 +38,9 @@ export class ModelService {
     if (!directory && !types?.length) return host.model.list()
     return host.model.list({ ...(directory ? { location: { directory } } : {}), types } as never)
   }
-  async default(directory?: string) {
-    return (await this.hosts.ensure()).model.default(directory ? { location: { directory } } : undefined)
+  async default() {
+    const ref = MUSE_EMBER_FREE_REFS[0]
+    return { data: { providerID: ref.providerID, id: ref.id, modelID: ref.id, name: "Muse Ember 1.1 Free" } } as never
   }
 }
 

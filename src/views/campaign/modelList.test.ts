@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { flattenedModelKeys, formatContextSize, formatModelRef, freeFirst, freeModelOptions, groupModelOptions, modelDisplayName, modelOptionFromRaw, modelOptionsFromRaw, providerInitials, providerNamesFromRaw } from "./modelList"
+import { flattenedModelKeys, formatContextSize, formatModelRef, freeFirst, freeModelOptions, groupModelOptions, isMuseEmberFreeOption, modelDisplayName, modelOptionFromRaw, modelOptionsFromRaw, providerInitials, providerNamesFromRaw } from "./modelList"
 
 function rawModel(overrides: Record<string, unknown>) {
   return {
@@ -133,6 +133,13 @@ test("selector: el nombre visible sale del catálogo, el contexto se abrevia y l
   assert.equal(providerInitials("OpenRouter"), "OP")
   assert.equal(providerInitials("GitHub Copilot"), "GC")
   assert.equal(providerInitials("OpenCode Zen"), "OZ")
+})
+
+test("selector: solo Muse Ember 1.1 Free es elegible; el resto se filtra fuera", () => {
+  assert.equal(isMuseEmberFreeOption({ providerID: "openrouter", id: "meta/muse-ember-1.1:free" }), true)
+  assert.equal(isMuseEmberFreeOption({ providerID: "opencode", id: "muse-ember-1.1-free" }), true)
+  assert.equal(isMuseEmberFreeOption({ providerID: "openai", id: "gpt-x" }), false)
+  assert.equal(isMuseEmberFreeOption({ providerID: "openrouter", id: "openai/gpt-y:free" }), false)
 })
 
 test("selector: el modelo por defecto se lee envuelto en data o directo", () => {

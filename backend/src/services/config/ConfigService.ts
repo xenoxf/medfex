@@ -9,6 +9,17 @@ const configLog = createLogger("config")
 
 export const DEFAULT_MODEL = "openrouter/meta/muse-ember-1.1:free"
 
+export const MUSE_EMBER_FREE_REFS = [
+  { providerID: "openrouter", id: "meta/muse-ember-1.1:free" },
+  { providerID: "opencode", id: "muse-ember-1.1-free" },
+] as const
+
+export const MUSE_EMBER_FREE_FALLBACKS = ["opencode/muse-ember-1.1-free", DEFAULT_MODEL] as const
+
+export function isMuseEmberFreeModel(ref: { providerID: string; id: string }): boolean {
+  return MUSE_EMBER_FREE_REFS.some((candidate) => candidate.providerID === ref.providerID && candidate.id === ref.id)
+}
+
 export class ConfigService {
   readonly config: BackendConfig
 
@@ -42,8 +53,8 @@ export class ConfigService {
       dataDir,
       databasePath: overrides.databasePath ?? join(dataDir, "opencode.db"),
       campaignsDir: overrides.campaignsDir ?? join(dataDir, "campaigns"),
-      defaultModel: overrides.defaultModel ?? (process.env.MEDFEX_DEFAULT_MODEL || undefined) ?? DEFAULT_MODEL,
-      modelFallbacks: overrides.modelFallbacks ?? (process.env.MEDFEX_MODEL_FALLBACKS ? process.env.MEDFEX_MODEL_FALLBACKS.split(",").map((part) => part.trim()).filter(Boolean) : undefined),
+      defaultModel: DEFAULT_MODEL,
+      modelFallbacks: [...MUSE_EMBER_FREE_FALLBACKS],
       openRouterApiKey: overrides.openRouterApiKey ?? (process.env.OPENROUTER_API_KEY?.trim() || process.env.MEDFEX_OPENROUTER_API_KEY?.trim() || this.loadOpenRouterKey(join(dataDir, "openrouter.key"))),
       logLevel,
       autoPermission: overrides.autoPermission ?? process.env.MEDFEX_AUTO_PERMISSION !== "false",
@@ -59,6 +70,9 @@ export class ConfigService {
       sttDeepFilter: overrides.sttDeepFilter ?? process.env.MEDFEX_STT_DEEPFILTER === "1",
     }
     const c = this.config
+    const attemptedModel = overrides.defaultModel ?? (process.env.MEDFEX_DEFAULT_MODEL?.trim() || undefined)
+    if (attemptedModel && attemptedModel !== DEFAULT_MODEL) configLog.warn(`modelo distinto de Muse Ember 1.1 Free pedido (${attemptedModel}); la app usa siempre ${DEFAULT_MODEL}`)
+    if (overrides.modelFallbacks?.length || process.env.MEDFEX_MODEL_FALLBACKS?.trim()) configLog.warn("fallbacks de modelo pedidos por configuración; la app usa siempre las rutas de Muse Ember 1.1 Free")
     configLog.info(`configuración resuelta transporte=${c.transport} host=${c.host}:${c.port} dataDir=${c.dataDir} campaignsDir=${c.campaignsDir} database=${c.databasePath} modelo=${c.defaultModel ?? "sin fijar"} fallbacksExplícitos=${c.modelFallbacks?.length ?? 0} openRouter=${c.openRouterApiKey ? "clave presente (no impresa)" : "sin clave"} logLevelSdk=${c.logLevel} autoPermiso=${c.autoPermission} requiereAprobación=${c.requireApprovalBeforePublish}`)
     configLog.debug("token del backend cargado/generado en <dataDir>/token (0600); nunca se imprime")
   }

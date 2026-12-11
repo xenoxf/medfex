@@ -62,7 +62,7 @@ export function opencodeRoutes(c: AppContainer): Route[] {
     { method: "GET", pattern: "/api/skills/:skillID/file", handler: ({ params, query }) => skills.file(params.skillID!, query.get("path") ?? "SKILL.md", dir(query)) },
     { method: "GET", pattern: "/api/commands", handler: ({ query }) => commands.list(dir(query)) },
     { method: "GET", pattern: "/api/models", handler: ({ query }) => models.list(dir(query)) },
-    { method: "GET", pattern: "/api/models/default", handler: ({ query }) => models.default(dir(query)) },
+    { method: "GET", pattern: "/api/models/default", handler: () => models.default() },
     { method: "GET", pattern: "/api/providers", handler: ({ query }) => providers.list(dir(query)) },
     { method: "GET", pattern: "/api/providers/:providerID", handler: ({ params, query }) => providers.get(params.providerID!, dir(query)) },
     { method: "GET", pattern: "/api/projects", handler: ({ query }) => projects.list(query.get("archived") === "true") },

@@ -189,6 +189,7 @@ test("validación: servicios del host rechazan inputs sin tipo correcto con 400 
   const sessions = new SessionService(hostStub)
   await assert.rejects(() => sessions.command("ses_1", "cmd", undefined as never), (err: unknown) => toAppError(err).status === 400)
   await assert.rejects(() => sessions.switchModel("ses_1", undefined as never), (err: unknown) => toAppError(err).status === 400)
+  await assert.rejects(() => sessions.switchModel("ses_1", { providerID: "openai", id: "gpt-otro" }), (err: unknown) => toAppError(err).status === 400 && /Muse Ember 1\.1 Free/.test(toAppError(err).message))
   await assert.rejects(() => sessions.shell("ses_1", ""), (err: unknown) => toAppError(err).status === 400)
 
   const mcp = new McpService(hostStub)

@@ -1,4 +1,5 @@
 import { createLogger, errorMessage } from "../logger.js"
+import { isMuseEmberFreeModel, MUSE_EMBER_FREE_REFS } from "../config/ConfigService.js"
 import type { ModelRefInput } from "../../types/opencode.js"
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import type { SessionService } from "./SessionService.js"
@@ -175,7 +176,7 @@ export interface FallbackDeps {
   maxAttempts?: number
 }
 
-export const MODEL_FALLBACK_CONTINUATION = "Nota interna de la app (no visible para la persona): el modelo anterior falló a mitad de camino y la app ya cambió a otro modelo por ti. Sigue la campaña desde donde iba: revisa el último mensaje, brief.md, RESUMEN.md y la carpeta drafts/ para saber qué queda pendiente, y continúa sin repetir lo ya hecho ni volver a pedir nada que ya tengas."
+export const MODEL_FALLBACK_CONTINUATION = "Nota interna de la app (no visible para la persona): la ruta anterior de Muse Ember 1.1 Free falló a mitad de camino y la app ya cambió a la otra ruta del mismo modelo por ti. Sigue la campaña desde donde iba: revisa el último mensaje, brief.md, RESUMEN.md y la carpeta drafts/ para saber qué queda pendiente, y continúa sin repetir lo ya hecho ni volver a pedir nada que ya tengas."
 
 export class ModelFallbackService {
   private readonly episodes = new Map<string, Episode>()
@@ -231,9 +232,9 @@ export class ModelFallbackService {
         fallbackLog.warn(`fallback agotado en sesión ${sessionID}: ${episode.attempts}/${this.maxAttempts} cambios ya probados (${episode.tried.join(", ") || "sin modelo conocido"})`)
         return { switched: false, exhausted: true }
       }
-      const candidates = await this.candidatesExcluding(sessionID, episode.tried, classification.label, current?.providerID)
+      const candidates = await this.candidatesExcluding(sessionID, episode.tried, current)
       if (candidates.length === 0) {
-        fallbackLog.warn(`sin modelos alternativos disponibles para la sesión ${sessionID} tras el fallo ${classification.label}; dejo la campaña en pausa`)
+        fallbackLog.warn(`sin rutas de Muse Ember 1.1 Free disponibles para la sesión ${sessionID} tras el fallo ${classification.label}; dejo la campaña en pausa`)
         return { switched: false, exhausted: true }
       }
       for (const candidate of candidates) {
@@ -273,30 +274,22 @@ export class ModelFallbackService {
     return undefined
   }
 
-  private async candidatesExcluding(sessionID: string, tried: string[], failureLabel?: string, failedProvider?: string): Promise<FallbackCandidate[]> {
-    const excludeRefs = tried.map((key) => parseModelRef(key)).filter((ref): ref is ModelRefInput => Boolean(ref))
-    const ranked = rankFallbackModels(await this.discoverCatalog(sessionID))
-    const ordered: FallbackCandidate[] = []
+  private async candidatesExcluding(sessionID: string, tried: string[], current?: ModelRefInput): Promise<FallbackCandidate[]> {
     const seen = new Set<string>(tried)
-    for (const ref of this.deps.configuredChain ?? []) {
+    const allowed: ModelRefInput[] = []
+    for (const ref of [...(this.deps.configuredChain ?? []), ...MUSE_EMBER_FREE_REFS]) {
+      if (!isMuseEmberFreeModel(ref)) continue
       const key = modelKey(ref)
       if (seen.has(key)) continue
       seen.add(key)
-      const catalogMatch = ranked.find((candidate) => modelKey(candidate) === key)
-      ordered.push(catalogMatch ?? { providerID: ref.providerID, id: ref.id, multimodalScore: 0, contextLimit: 0, costTotal: 0, free: true })
+      allowed.push({ providerID: ref.providerID, id: ref.id })
     }
-    const providerScoped = Boolean(failureLabel && (failureLabel.includes("free-limit") || failureLabel.includes("quota") || failureLabel === "quota-or-rate-limit" || failureLabel === "auth" || failureLabel.includes("auth")))
-    const rankedOrdered = providerScoped && failedProvider
-      ? [...ranked.filter((candidate) => candidate.providerID !== failedProvider), ...ranked.filter((candidate) => candidate.providerID === failedProvider)]
-      : ranked
-    if (providerScoped && failedProvider) fallbackLog.debug(`fallo de proveedor (${failureLabel}) en ${failedProvider}: pruebo primero otros proveedores antes que seguir en ${failedProvider}`)
-    for (const candidate of rankedOrdered) {
-      const key = modelKey(candidate)
-      if (seen.has(key)) continue
-      seen.add(key)
-      ordered.push(candidate)
-    }
-    return ordered.filter((candidate) => !excludeRefs.some((ref) => modelKey(ref) === modelKey(candidate)))
+    const failedProvider = current?.providerID
+    const orderedRefs = failedProvider
+      ? [...allowed.filter((ref) => ref.providerID !== failedProvider), ...allowed.filter((ref) => ref.providerID === failedProvider)]
+      : allowed
+    const ranked = rankFallbackModels(await this.discoverCatalog(sessionID))
+    return orderedRefs.map((ref) => ranked.find((candidate) => modelKey(candidate) === modelKey(ref)) ?? { providerID: ref.providerID, id: ref.id, multimodalScore: 0, contextLimit: 0, costTotal: 0, free: true })
   }
 
   private async discoverCatalog(sessionID: string): Promise<unknown[]> {

@@ -97,49 +97,45 @@ function fakeFallback(catalog: unknown[], options: { current?: { providerID: str
 
 const quotaError = { type: "provider.free-limit", message: "Free usage limit reached", status: 429 }
 
-test("fallback: al fallar cambia al más multimodal disponible, excluye el actual y relanza el turno por dentro", async () => {
-  const catalog = [
-    modelFixture({ id: "p/plain", modelID: "plain", providerID: "p" }),
-    modelFixture({ id: "q/vision", modelID: "vision", providerID: "q", capabilities: { tools: true, input: ["text", "image"], output: ["text"] } }),
+const museOpenRouter = { providerID: "openrouter", id: "meta/muse-ember-1.1:free" }
+const museOpencode = { providerID: "opencode", id: "muse-ember-1.1-free" }
+function museCatalog() {
+  return [
+    modelFixture({ id: "openrouter/meta/muse-ember-1.1:free", modelID: "meta/muse-ember-1.1:free", providerID: "openrouter" }),
+    modelFixture({ id: "opencode/muse-ember-1.1-free", modelID: "muse-ember-1.1-free", providerID: "opencode" }),
     modelFixture({ id: "q/omni", modelID: "omni", providerID: "q", capabilities: { tools: true, input: ["text", "image", "video", "audio", "pdf"], output: ["text"] } }),
-    modelFixture({ id: "p/primary", modelID: "primary", providerID: "p", capabilities: { tools: true, input: ["text", "video"], output: ["text"] } }),
   ]
-  const { service, switched, prompted } = fakeFallback(catalog)
+}
+
+test("fallback: al fallar cambia a la otra ruta de Muse Ember 1.1 Free, nunca a otro modelo, y relanza el turno", async () => {
+  const { service, switched, prompted } = fakeFallback(museCatalog(), { current: museOpenRouter })
   service.notePrompt("ses_1", "promociona mi app")
 
   const first = await service.handleExecutionFailed("ses_1", quotaError)
   assert.equal(first.switched, true)
-  assert.deepEqual(switched, [{ providerID: "q", id: "omni" }])
+  assert.deepEqual(switched, [{ providerID: "opencode", id: "muse-ember-1.1-free" }])
   assert.equal(prompted.length, 1)
   assert.equal(prompted[0]!.metadata?.medfexInternal, true)
-  assert.match(prompted[0]!.text, /cambió a otro modelo|ya cambió a otro modelo/)
+  assert.match(prompted[0]!.text, /Muse Ember 1\.1 Free/)
 
   const second = await service.handleExecutionFailed("ses_1", quotaError)
-  assert.equal(second.switched, true)
-  assert.deepEqual(switched[1], { providerID: "q", id: "vision" })
-  assert.ok(service.triedModels("ses_1").includes("q/omni"))
-  assert.ok(service.triedModels("ses_1").includes("p/primary"))
+  assert.equal(second.switched, false)
+  assert.equal(second.exhausted, true)
+  assert.equal(switched.length, 1)
+  assert.ok(service.triedModels("ses_1").includes("opencode/muse-ember-1.1-free"))
+  assert.ok(service.triedModels("ses_1").includes("openrouter/meta/muse-ember-1.1:free"))
 })
 
-test("fallback: si el primer cambio es rechazado sigue con el siguiente; se agota sin bucle y respeta el tope de intentos", async () => {
-  const catalog = [
-    modelFixture({ id: "q/omni", modelID: "omni", providerID: "q", capabilities: { tools: true, input: ["text", "image", "video"], output: ["text"] } }),
-    modelFixture({ id: "q/vision", modelID: "vision", providerID: "q", capabilities: { tools: true, input: ["text", "image"], output: ["text"] } }),
-    modelFixture({ id: "q/plain", modelID: "plain", providerID: "q" }),
-  ]
-  const { service, switched } = fakeFallback(catalog, { failSwitchFor: ["q/omni"], maxAttempts: 3 })
+test("fallback: si una ruta Muse es rechazada prueba la otra; sin rutas libres se agota sin bucle", async () => {
+  const { service, switched } = fakeFallback(museCatalog(), { current: { providerID: "p", id: "primary" }, failSwitchFor: ["openrouter/meta/muse-ember-1.1:free"], maxAttempts: 6 })
   const first = await service.handleExecutionFailed("ses_2", quotaError)
   assert.equal(first.switched, true)
-  assert.deepEqual(switched, [{ providerID: "q", id: "vision" }])
+  assert.deepEqual(switched, [{ providerID: "opencode", id: "muse-ember-1.1-free" }])
 
   const second = await service.handleExecutionFailed("ses_2", quotaError)
-  assert.equal(second.switched, true)
-  assert.deepEqual(switched[1], { providerID: "q", id: "plain" })
-
-  const third = await service.handleExecutionFailed("ses_2", quotaError)
-  assert.equal(third.switched, false)
-  assert.equal(third.exhausted, true)
-  assert.equal(switched.length, 2)
+  assert.equal(second.switched, false)
+  assert.equal(second.exhausted, true)
+  assert.equal(switched.length, 1)
 })
 
 test("fallback: un error no recuperable no cambia de modelo ni relanza nada", async () => {
@@ -156,16 +152,11 @@ test("fallback: a igual multimodal, el modelo gratis va antes que el de pago aun
   assert.deepEqual(rankFallbackModels([paid, free]).map((c) => c.id), ["free", "paid"])
 })
 
-test("fallback: ante cuota de un proveedor salta primero a otro proveedor aunque el propio tenga un modelo más multimodal", async () => {
-  const catalog = [
-    modelFixture({ id: "p/omni", modelID: "omni", providerID: "p", capabilities: { tools: true, input: ["text", "image", "video", "audio"], output: ["text"] } }),
-    modelFixture({ id: "q/vision", modelID: "vision", providerID: "q", capabilities: { tools: true, input: ["text", "image"], output: ["text"] } }),
-    modelFixture({ id: "q/plain", modelID: "plain", providerID: "q" }),
-  ]
-  const { service, switched } = fakeFallback(catalog, { current: { providerID: "p", id: "primary" } })
+test("fallback: ante cuota en una ruta salta a la otra ruta de Muse Ember, no a un modelo multimodal ajeno", async () => {
+  const { service, switched } = fakeFallback(museCatalog(), { current: museOpencode })
   const result = await service.handleExecutionFailed("ses_prov", quotaError)
   assert.equal(result.switched, true)
-  assert.deepEqual(switched, [{ providerID: "q", id: "vision" }])
+  assert.deepEqual(switched, [{ providerID: "openrouter", id: "meta/muse-ember-1.1:free" }])
 })
 
 test("fallback: openrouter/auto (router de pago con coste 0 en catálogo) no entra como candidato", () => {
@@ -174,21 +165,16 @@ test("fallback: openrouter/auto (router de pago con coste 0 en catálogo) no ent
   assert.deepEqual(rankFallbackModels([auto, freeRouter]).map((c) => c.id), ["openrouter/free"])
 })
 
-test("fallback: un no-route es del modelo, no del proveedor: sigue en el mismo proveedor", async () => {
-  const catalog = [
-    modelFixture({ id: "p/omni", modelID: "omni", providerID: "p", capabilities: { tools: true, input: ["text", "image", "video", "audio"], output: ["text"] } }),
-    modelFixture({ id: "q/vision", modelID: "vision", providerID: "q", capabilities: { tools: true, input: ["text", "image"], output: ["text"] } }),
-  ]
-  const { service, switched } = fakeFallback(catalog, { current: { providerID: "p", id: "primary" } })
-  const result = await service.handleExecutionFailed("ses_nr", { type: "provider.no-route", message: "Model unavailable: p/primary" })
+test("fallback: un no-route en una ruta cambia a la otra ruta de Muse Ember", async () => {
+  const { service, switched } = fakeFallback(museCatalog(), { current: museOpenRouter })
+  const result = await service.handleExecutionFailed("ses_nr", { type: "provider.no-route", message: "Model unavailable: openrouter/meta/muse-ember-1.1:free" })
   assert.equal(result.switched, true)
-  assert.deepEqual(switched, [{ providerID: "p", id: "omni" }])
+  assert.deepEqual(switched, [{ providerID: "opencode", id: "muse-ember-1.1-free" }])
 })
 
-test("fallback: sin catálogo ni cadena explícita no inventa modelos y se agota limpio", async () => {
-  const { service, switched } = fakeFallback([])
+test("fallback: sin catálogo usa igualmente las rutas fijadas de Muse Ember", async () => {
+  const { service, switched } = fakeFallback([], { current: museOpenRouter })
   const result = await service.handleExecutionFailed("ses_4", quotaError)
-  assert.equal(result.switched, false)
-  assert.equal(result.exhausted, true)
-  assert.equal(switched.length, 0)
+  assert.equal(result.switched, true)
+  assert.deepEqual(switched, [{ providerID: "opencode", id: "muse-ember-1.1-free" }])
 })

@@ -15,6 +15,12 @@ export function modelOptionKey(ref: { providerID: string; id: string }): string 
   return `${ref.providerID}/${ref.id}`
 }
 
+export const MUSE_EMBER_FREE_KEYS = ["openrouter/meta/muse-ember-1.1:free", "opencode/muse-ember-1.1-free"]
+
+export function isMuseEmberFreeOption(option: { providerID: string; id: string }): boolean {
+  return MUSE_EMBER_FREE_KEYS.includes(modelOptionKey(option))
+}
+
 export function formatModelRef(ref: ModelRefDTO): string {
   return ref.providerID === "openrouter" ? ref.id : `${ref.providerID}/${ref.id}`
 }

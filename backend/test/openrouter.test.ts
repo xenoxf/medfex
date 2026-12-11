@@ -32,6 +32,24 @@ test("config: Muse Ember 1.1 Free es el modelo por defecto y la clave de OpenRou
   }
 })
 
+test("config: Muse Ember 1.1 Free va fijado siempre; ni env ni override lo cambian", () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "medfex-model-fijo-"))
+  const savedModel = process.env.MEDFEX_DEFAULT_MODEL
+  const savedFallbacks = process.env.MEDFEX_MODEL_FALLBACKS
+  process.env.MEDFEX_DEFAULT_MODEL = "anthropic/claude-otro"
+  process.env.MEDFEX_MODEL_FALLBACKS = "openai/gpt-otro"
+  try {
+    const config = new ConfigService({ dataDir, campaignsDir: join(dataDir, "campaigns"), databasePath: join(dataDir, "t.db"), token: "token-de-test-con-longitud-suficiente", defaultModel: "openai/gpt-otro", modelFallbacks: ["openai/gpt-otro"] }).config
+    assert.equal(config.defaultModel, "openrouter/meta/muse-ember-1.1:free")
+    assert.deepEqual(config.modelFallbacks, ["opencode/muse-ember-1.1-free", "openrouter/meta/muse-ember-1.1:free"])
+  } finally {
+    if (savedModel === undefined) delete process.env.MEDFEX_DEFAULT_MODEL
+    else process.env.MEDFEX_DEFAULT_MODEL = savedModel
+    if (savedFallbacks === undefined) delete process.env.MEDFEX_MODEL_FALLBACKS
+    else process.env.MEDFEX_MODEL_FALLBACKS = savedFallbacks
+  }
+})
+
 test("config: la variable de entorno de OpenRouter manda sobre el fichero local", () => {
   const dataDir = mkdtempSync(join(tmpdir(), "medfex-openrouter-env-"))
   writeFileSync(join(dataDir, "openrouter.key"), "sk-del-fichero", { mode: 0o600 })
