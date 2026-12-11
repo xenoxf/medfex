@@ -7,7 +7,7 @@ description: Controlar el escritorio real con el MCP de Computer Use (open-compu
 
 El navegador (Playwright) es SIEMPRE la primera opción. Computer Use es para lo que el navegador no resuelve: apps nativas, diálogos de archivo del sistema, grabar el producto/servicio/app en uso, subir un video ya editado.
 
-Requisito previo: el MCP `computer-use` habilitado en opencode.jsonc y `ocu doctor` en verde (en macOS: Accessibility + Screen Recording concedidos a la app terminal). Si no está instalado, dilo y deja la tarea preparada; no improvises con shell.
+Requisito previo: el MCP `computer-use` habilitado (la app lo habilita sola en cada campaña: binario local si existe, si no `npx @opensymph/open-computer-use`) y el estado del doctor en verde en la app (en macOS: Accessibility + Screen Recording concedidos a la app terminal; en Linux: sesión de escritorio con AT-SPI2/D-Bus). Si la app lo marca no disponible, dilo y deja la tarea preparada; no improvises con shell.
 
 ## El loop (sin atajos)
 1. **Observar**: lista apps/ventanas y pide el estado de la app objetivo (árbol de accesibilidad + captura). Identifica elementos por índice del árbol, no por píxeles.

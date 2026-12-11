@@ -21,8 +21,7 @@
 
       "computer-use": {
         "type": "local",
-        "command": ["open-computer-use", "mcp"],
-        "disabled": true
+        "command": ["npx", "-y", "@opensymph/open-computer-use@1", "mcp"]
       },
       
       "chrome-devtools": {

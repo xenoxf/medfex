@@ -58,6 +58,7 @@ export class PromotionService {
     this.deps.campaignsStore.update(campaign.id, { channelIDs })
 
     await this.deps.hosts.reloadLocation(campaign.workspaceDir)
+    await this.enableComputerUseMcp(campaign)
 
     const session = await this.deps.sessions.create({
       directory: campaign.workspaceDir,
@@ -81,6 +82,22 @@ export class PromotionService {
       promotionLog.info(`campaña ${campaign.id}: modo con revisión manual, espero aprobación antes de dar el kickoff`)
     }
     return withSession
+  }
+
+  private async enableComputerUseMcp(campaign: Campaign): Promise<void> {
+    if (!this.deps.mcp || !this.deps.computerUse) return
+    try {
+      const cu = await this.deps.computerUse.check()
+      if (!cu.installed || !cu.command?.length) {
+        promotionLog.warn(`campaña ${campaign.id}: Computer Use no disponible en esta máquina (${cu.detail}); la campaña sigue sin escritorio`)
+        return
+      }
+      await this.deps.mcp.add("computer-use", { command: [...cu.command, "mcp"] }, campaign.workspaceDir)
+      promotionLog.info(`campaña ${campaign.id}: MCP computer-use habilitado vía ${cu.via ?? "path"} (${cu.bin ?? cu.command.join(" ")}) doctorOk=${cu.doctorOk}`)
+      this.deps.audit.record({ campaignID: campaign.id, action: "computer_use.enabled", detail: { via: cu.via ?? null, doctorOk: cu.doctorOk, command: cu.command.join(" ") } })
+    } catch (err) {
+      promotionLog.warn(`campaña ${campaign.id}: no se pudo habilitar el MCP computer-use; sigo la campaña sin escritorio`, errorMessage(err))
+    }
   }
 
   buildKickoffPrompt(campaign: Campaign): string {
@@ -264,7 +281,7 @@ export class PromotionService {
     let mcpError: string | undefined
     try {
       const mcpOut = await this.deps.mcp.list(campaign?.workspaceDir)
-      mcpServers = (mcpOut.data ?? []).map((m: any) => ({ name: m.name ?? "?", status: typeof m.status === "string" ? m.status : (m.status?.type ?? "unknown") }))
+      mcpServers = (mcpOut.data ?? []).map((m: any) => ({ name: m.name ?? "?", status: typeof m.status === "string" ? m.status : (m.status?.status ?? m.status?.type ?? "unknown") }))
     } catch (err) {
       mcpError = errorMessage(err)
       promotionLog.warn("toolchain: no se pudo listar los MCPs (devuelvo la lista vacía con mcpError explícito)", mcpError)

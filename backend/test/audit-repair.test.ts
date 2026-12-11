@@ -14,7 +14,8 @@ import { VaultService } from "../src/services/promotion/VaultService.js"
 import { ChannelCatalogService } from "../src/services/promotion/ChannelCatalogService.js"
 import { CatalogFreshnessService } from "../src/services/promotion/GrowthServices.js"
 import { LandingService } from "../src/services/landing/LandingService.js"
-import { isDoctorOk } from "../src/services/computer-use/ComputerUseService.js"
+import { isDoctorOk, isLinuxDoctorOk, hasLinuxDesktopSession, ComputerUseService, COMPUTER_USE_BIN_ENV, launcherCommand, computerUseCandidateDirs } from "../src/services/computer-use/ComputerUseService.js"
+import { chmodSync, writeFileSync as writeTextSync } from "node:fs"
 import { EventService } from "../src/services/opencode/EventService.js"
 import { promotionRoutes } from "../src/routes/promotionRoutes.js"
 import { ConfigService } from "../src/services/config/ConfigService.js"
@@ -146,6 +147,53 @@ test("ComputerUse isDoctorOk: 'broken'/'not ok' no cuentan como ok", () => {
   assert.equal(isDoctorOk("permission broken: accessibility denied"), false)
   assert.equal(isDoctorOk("status: not ok"), false)
   assert.equal(isDoctorOk(""), false)
+})
+
+test("ComputerUse linux: el doctor solo cuenta ok con sesión de escritorio y sin fallos duros", () => {
+  const hint = "Linux runtime: the native AT-SPI2 bridge runs against the signed-in desktop user's accessibility session. When Codex starts without XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS, or display variables, open-computer-use tries to discover the same user's session from /run/user/<uid> and desktop processes."
+  assert.equal(hasLinuxDesktopSession({ DISPLAY: ":99" }, false), true)
+  assert.equal(hasLinuxDesktopSession({ WAYLAND_DISPLAY: "wayland-0" }, false), true)
+  assert.equal(hasLinuxDesktopSession({}, true), true)
+  assert.equal(hasLinuxDesktopSession({}, false), false)
+  assert.equal(isLinuxDoctorOk(hint, { DISPLAY: ":99" }, false), true)
+  assert.equal(isLinuxDoctorOk(hint, {}, true), true)
+  assert.equal(isLinuxDoctorOk(hint, {}, false), false)
+  assert.equal(isLinuxDoctorOk("permission broken", { DISPLAY: ":99" }, false), false)
+  assert.equal(isLinuxDoctorOk("", { DISPLAY: ":99" }, false), false)
+})
+
+test("ComputerUseService.check: resuelve el binario por MEDFEX_COMPUTER_USE_BIN y expone el comando MCP", async () => {
+  if (process.platform === "win32") return
+  const dir = tmp()
+  const fake = join(dir, "ocu-fake")
+  writeTextSync(fake, "#!/bin/sh\necho \"accessibility: granted\"\n")
+  chmodSync(fake, 0o755)
+  const prevEnv = process.env[COMPUTER_USE_BIN_ENV]
+  const prevDisplay = process.env.DISPLAY
+  process.env[COMPUTER_USE_BIN_ENV] = fake
+  process.env.DISPLAY = ":99"
+  try {
+    const status = await new ComputerUseService().check()
+    assert.equal(status.installed, true)
+    assert.equal(status.via, "env")
+    assert.deepEqual(status.command, [fake])
+    assert.equal(status.doctorOk, true)
+  } finally {
+    if (prevEnv === undefined) delete process.env[COMPUTER_USE_BIN_ENV]
+    else process.env[COMPUTER_USE_BIN_ENV] = prevEnv
+    if (prevDisplay === undefined) delete process.env.DISPLAY
+    else process.env.DISPLAY = prevDisplay
+  }
+})
+
+test("ComputerUse launcher: los scripts node se lanzan con el runtime del sidecar, sin depender del PATH", () => {
+  assert.deepEqual(launcherCommand("/x/bin/open-computer-use", "/sidecar/node", "#!/usr/bin/env node"), ["/sidecar/node", "/x/bin/open-computer-use"])
+  assert.deepEqual(launcherCommand("/x/bin/ocu", "/sidecar/node", "#!/bin/sh"), ["/x/bin/ocu"])
+  assert.deepEqual(launcherCommand("/x/bin/ocu", "/sidecar/node", null), ["/x/bin/ocu"])
+  const dirs = computerUseCandidateDirs("/home/test")
+  assert.ok(dirs.includes(join("/home/test", ".bun", "bin")))
+  assert.ok(dirs.includes("/opt/homebrew/bin"))
+  assert.ok(dirs.includes("/usr/local/bin"))
 })
 
 test("CatalogFreshnessService chequea en paralelo (no en serie)", async () => {

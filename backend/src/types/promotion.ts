@@ -291,7 +291,7 @@ export interface DraftVariant {
 
 export interface ToolchainReport {
   browser: { playwrightMcp: boolean; detail: string }
-  computerUse: { installed: boolean; doctorOk: boolean; detail: string }
+  computerUse: { installed: boolean; doctorOk: boolean; detail: string; bin?: string; command?: string[]; via?: string }
   mcpServers: Array<{ name: string; status: string }>
   mcpError?: string
 }

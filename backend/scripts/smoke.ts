@@ -42,7 +42,7 @@ async function main() {
   console.log("messages:", Array.isArray(messages) ? messages.length : JSON.stringify(messages).slice(0, 200))
   console.log("agents:", (await call("GET", `/api/agents?directory=${encodeURIComponent(workspace)}`)).data?.length ?? "?")
   console.log("skills:", (await call("GET", `/api/skills?directory=${encodeURIComponent(workspace)}`)).data?.length ?? "?")
-  console.log("mcp:", (await call("GET", `/api/mcp?directory=${encodeURIComponent(workspace)}`)).data?.map((m: any) => `${m.name}:${m.status?.type ?? m.status}`).join(", ") || "(sin MCPs)")
+  console.log("mcp:", (await call("GET", `/api/mcp?directory=${encodeURIComponent(workspace)}`)).data?.map((m: any) => `${m.name}:${m.status?.status ?? m.status?.type ?? m.status}`).join(", ") || "(sin MCPs)")
   console.log("permissions pendientes:", await call("GET", `/api/sessions/${session.id}/permissions`))
 
   await api.stop()

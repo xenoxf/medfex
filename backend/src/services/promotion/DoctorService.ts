@@ -76,8 +76,10 @@ export class DoctorService {
       id: "computer-use",
       label: "Computer Use (open-computer-use)",
       status: cu.installed ? (cu.doctorOk ? "ok" : "warn") : "warn",
-      detail: cu.detail,
-      fix: cu.installed ? undefined : "npm i -g @opensymph/open-computer-use && ocu doctor (y quita disabled en opencode.jsonc)",
+      detail: cu.bin ? `${cu.detail} · bin: ${cu.bin}` : cu.detail,
+      fix: cu.installed
+        ? (cu.doctorOk ? undefined : "Revisa los permisos del doctor (macOS: Accessibility y Screen Recording para la app que lanza el agente; Linux: sesión de escritorio con AT-SPI2/D-Bus)")
+        : "Instala el binario (npm i -g @opensymph/open-computer-use) o define MEDFEX_COMPUTER_USE_BIN; sin binario local la app lo lanza con npx y lo habilita sola en cada campaña",
     })
 
     try {

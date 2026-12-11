@@ -31,7 +31,7 @@ async function main() {
     const skillIds = (skills.data ?? skills ?? []).map((s: any) => s.id ?? s.name)
     console.log("skills:", skillIds.join(", "))
     const mcp = await container.mcp.list(campaign.workspaceDir)
-    console.log("mcp:", (mcp.data ?? []).map((m: any) => `${m.name}:${m.status?.type ?? m.status}`).join(", ") || "(ninguno)")
+    console.log("mcp:", (mcp.data ?? []).map((m: any) => `${m.name}:${m.status?.status ?? m.status?.type ?? m.status}`).join(", ") || "(ninguno)")
     const expect = ["promoter", "researcher", "publisher", "computer-operator"]
     const missing = expect.filter((e) => !names.includes(e))
     if (missing.length) throw new Error(`Faltan agentes: ${missing.join(", ")}`)
