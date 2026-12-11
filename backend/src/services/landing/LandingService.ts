@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import type { AppResource, Campaign, HostingPlatformId, LandingSite } from "../../types/promotion.js"
@@ -7,6 +7,7 @@ import type { CampaignStore } from "../promotion/CampaignStore.js"
 import type { SessionService } from "../opencode/SessionService.js"
 import type { McpService } from "../opencode/McpService.js"
 import type { ConnectorService } from "./ConnectorService.js"
+import { readJsonValue, writeFileAtomicSync } from "../jsonStore.js"
 import { createLogger, errorMessage } from "../logger.js"
 
 const landingLog = createLogger("landing")
@@ -36,22 +37,21 @@ export class LandingService {
     const dir = join(campaign.workspaceDir, "landing")
     mkdirSync(dir, { recursive: true })
     if (!existsSync(join(dir, "index.html"))) {
-      writeFileSync(join(dir, "index.html"), this.template(campaign), "utf8")
+      writeFileAtomicSync(join(dir, "index.html"), this.template(campaign))
     }
     const manifestPath = join(dir, "landing.json")
-    const site: LandingSite = existsSync(manifestPath)
-      ? (JSON.parse(readFileSync(manifestPath, "utf8")) as LandingSite)
-      : {
-          id: randomUUID().slice(0, 8),
-          campaignID,
-          platform: "netlify",
-          status: "generated",
-          localDir: dir,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        }
+    const stored = readJsonValue<LandingSite>(manifestPath)
+    const site: LandingSite = stored ?? {
+      id: randomUUID().slice(0, 8),
+      campaignID,
+      platform: "netlify",
+      status: "generated",
+      localDir: dir,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    }
     if (site.status !== "live") site.status = "generated"
-    writeFileSync(manifestPath, JSON.stringify(site, null, 2), "utf8")
+    writeFileAtomicSync(manifestPath, JSON.stringify(site, null, 2))
     landingLog.info(`landing generada campaña=${campaignID} carpeta=${dir} estado=${site.status}`)
     return site
   }
@@ -59,12 +59,8 @@ export class LandingService {
   list(campaignID: string): LandingSite[] {
     const campaign = this.deps.campaigns.get(campaignID)
     const manifestPath = join(campaign.workspaceDir, "landing", "landing.json")
-    if (!existsSync(manifestPath)) return []
-    try {
-      return [JSON.parse(readFileSync(manifestPath, "utf8")) as LandingSite]
-    } catch {
-      return []
-    }
+    const stored = readJsonValue<LandingSite>(manifestPath)
+    return stored ? [stored] : []
   }
 
   async deploy(campaignID: string, platform: HostingPlatformId, options: { computerUseReliable?: boolean } = {}) {
@@ -98,7 +94,7 @@ export class LandingService {
   }
 
   private save(site: LandingSite): void {
-    writeFileSync(join(site.localDir, "landing.json"), JSON.stringify({ ...site, updatedAt: Date.now() }, null, 2), "utf8")
+    writeFileAtomicSync(join(site.localDir, "landing.json"), JSON.stringify({ ...site, updatedAt: Date.now() }, null, 2))
   }
 
   private deployTask(site: LandingSite, platformName: string, path: string): string {

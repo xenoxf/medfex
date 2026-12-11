@@ -1,8 +1,7 @@
-import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { AccountRecord } from "../../types/promotion.js"
 import { badRequest } from "../errors.js"
-import { readJsonArray } from "../jsonStore.js"
+import { readJsonArray, writeFileAtomicSync } from "../jsonStore.js"
 import type { CampaignStore } from "./CampaignStore.js"
 import type { VaultService } from "./VaultService.js"
 import { createLogger } from "../logger.js"
@@ -44,7 +43,7 @@ export class AccountService {
       createdAt: all.find((a) => a.channelID === input.channelID && a.username === input.username)?.createdAt ?? Date.now(),
     }
     const next = [...all.filter((a) => !(a.channelID === entry.channelID && a.username === entry.username)), entry]
-    writeFileSync(this.path(campaignID), JSON.stringify(next, null, 2), { mode: 0o600 })
+    writeFileAtomicSync(this.path(campaignID), JSON.stringify(next, null, 2), { mode: 0o600 })
     accountLog.info(`cuenta registrada campaña=${campaignID} canal=${entry.channelID} usuario=${entry.username} clave=${entry.passwordEncrypted ? "cifrada en bóveda" : entry.password ? "legado" : "sin clave"}`)
     return this.redact(entry)
   }

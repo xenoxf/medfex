@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import type { Draft, DraftStatus, DraftVariant } from "../../types/promotion.js"
-import { badRequest, notFound } from "../errors.js"
+import { AppError, badRequest, notFound } from "../errors.js"
 import type { CampaignStore } from "./CampaignStore.js"
-import { createLogger } from "../logger.js"
+import { writeFileAtomicSync } from "../jsonStore.js"
+import { createLogger, errorMessage } from "../logger.js"
 
 const draftLog = createLogger("drafts")
 
@@ -28,15 +29,18 @@ export class DraftService {
     assertSafeSegment(draft.channelID, "channelID")
     const campaign = this.campaigns.get(draft.campaignID)
     const md = `# ${draft.title}\n\nCanal: ${draft.channelID} · Estado: ${draft.status}\n\n${draft.body}\n`
-    writeFileSync(join(campaign.workspaceDir, "drafts", `${draft.channelID}.md`), md, "utf8")
+    writeFileAtomicSync(join(campaign.workspaceDir, "drafts", `${draft.channelID}.md`), md)
   }
 
   create(campaignID: string, input: { channelID: string; title: string; body: string }): Draft {
     if (!input.channelID?.trim() || !input.title?.trim() || !input.body?.trim()) throw badRequest("channelID, title y body son obligatorios")
     assertSafeSegment(input.channelID, "channelID")
+    const dir = this.dir(campaignID)
+    let id = randomUUID().slice(0, 12)
+    for (let attempt = 0; attempt < 5 && existsSync(join(dir, `${id}.json`)); attempt++) id = randomUUID().slice(0, 12)
     const now = Date.now()
-    const draft: Draft = { id: randomUUID().slice(0, 8), campaignID, channelID: input.channelID, title: input.title, body: input.body, status: "draft", createdAt: now, updatedAt: now }
-    writeFileSync(join(this.dir(campaignID), `${draft.id}.json`), JSON.stringify(draft, null, 2), "utf8")
+    const draft: Draft = { id, campaignID, channelID: input.channelID, title: input.title, body: input.body, status: "draft", createdAt: now, updatedAt: now }
+    writeFileAtomicSync(join(dir, `${draft.id}.json`), JSON.stringify(draft, null, 2))
     this.writeMd(draft)
     draftLog.info(`borrador ${draft.id} creado en campaña ${campaignID} para ${draft.channelID} ("${draft.title}")`)
     this.campaigns.addDraft(campaignID, draft.id)
@@ -47,7 +51,12 @@ export class DraftService {
     assertSafeSegment(draftID, "draftID")
     const path = join(this.dir(campaignID), `${draftID}.json`)
     if (!existsSync(path)) throw notFound(`Borrador ${draftID}`)
-    return JSON.parse(readFileSync(path, "utf8")) as Draft
+    try {
+      return JSON.parse(readFileSync(path, "utf8")) as Draft
+    } catch (err) {
+      draftLog.error(`borrador corrupto campaña=${campaignID} borrador=${draftID} archivo=${path}`, errorMessage(err))
+      throw new AppError("CORRUPT_DATA", 500, `El borrador ${draftID} de la campaña ${campaignID} está corrupto`, err)
+    }
   }
 
   list(campaignID: string): Draft[] {
@@ -68,7 +77,7 @@ export class DraftService {
     const draft = this.get(campaignID, draftID)
     draft.variants = [...(draft.variants ?? []), variant]
     draft.updatedAt = Date.now()
-    writeFileSync(join(this.dir(campaignID), `${draft.id}.json`), JSON.stringify(draft, null, 2), "utf8")
+    writeFileAtomicSync(join(this.dir(campaignID), `${draft.id}.json`), JSON.stringify(draft, null, 2))
     draftLog.info(`variante ${variant.label} añadida al borrador ${draftID} (campaña ${campaignID})`)
     return draft
   }
@@ -82,7 +91,7 @@ export class DraftService {
     if (patch.publishedUrl !== undefined) draft.publishedUrl = patch.publishedUrl
     if (patch.channelID !== undefined) draft.channelID = patch.channelID
     draft.updatedAt = Date.now()
-    writeFileSync(join(this.dir(campaignID), `${draft.id}.json`), JSON.stringify(draft, null, 2), "utf8")
+    writeFileAtomicSync(join(this.dir(campaignID), `${draft.id}.json`), JSON.stringify(draft, null, 2))
     this.writeMd(draft)
     draftLog.info(`borrador ${draftID} actualizado en campaña ${campaignID}: estado=${draft.status}${draft.publishedUrl ? ` url=${draft.publishedUrl}` : ""}`)
     return draft

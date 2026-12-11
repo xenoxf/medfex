@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import type { AssetTask } from "../../types/promotion.js"
+import { writeFileAtomicSync } from "../jsonStore.js"
 import type { CampaignStore } from "./CampaignStore.js"
 
 const SPECS: Record<string, Array<{ kind: AssetTask["kind"]; spec: string; action: AssetTask["action"]; match: RegExp }>> = {
@@ -54,7 +55,7 @@ export class AssetPipelineService {
     }
     const assetsDir = join(campaign.workspaceDir, "assets")
     mkdirSync(assetsDir, { recursive: true })
-    writeFileSync(join(assetsDir, "manifest.json"), JSON.stringify({ generatedAt: Date.now(), available, tasks }, null, 2), "utf8")
+    writeFileAtomicSync(join(assetsDir, "manifest.json"), JSON.stringify({ generatedAt: Date.now(), available, tasks }, null, 2))
     return { tasks, available, missing: tasks.filter((t) => t.action !== "existing").length }
   }
 }

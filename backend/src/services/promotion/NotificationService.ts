@@ -1,9 +1,9 @@
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import type { AppNotification } from "../../types/promotion.js"
 import { createLogger } from "../logger.js"
-import { readJsonArray } from "../jsonStore.js"
+import { readJsonArray, writeFileAtomicSync } from "../jsonStore.js"
 
 const notificationLog = createLogger("notifications")
 
@@ -20,7 +20,7 @@ export class NotificationService {
   }
 
   private writeAll(list: AppNotification[]): void {
-    writeFileSync(this.path, JSON.stringify(list.slice(-500), null, 2), "utf8")
+    writeFileAtomicSync(this.path, JSON.stringify(list.slice(-500), null, 2))
   }
 
   notify(input: Omit<AppNotification, "id" | "read" | "createdAt">): AppNotification {

@@ -1,12 +1,15 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync } from "node:fs"
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { RequestDispatcher } from "../src/transport/RequestDispatcher.js"
 import { promotionRoutes } from "../src/routes/promotionRoutes.js"
 import { createContainer } from "../src/container.js"
 import { AppError, badRequest, toAppError, toJsonSafe } from "../src/services/errors.js"
+import { writeFileAtomicSync } from "../src/services/jsonStore.js"
+import { CampaignStore } from "../src/services/promotion/CampaignStore.js"
+import { DraftService } from "../src/services/promotion/DraftService.js"
 import type { BackendConfig } from "../src/types/config.js"
 
 const fakeConfig: BackendConfig = {
@@ -102,4 +105,52 @@ test("promotionRoutes: canal y conector desconocidos -> 404 (no 200 con error)",
 
   const checked = new AppError("X", 500, "x")
   assert.equal(checked.status, 500)
+})
+
+test("jsonStore: escritura atómica deja contenido, sin temporales y con modo", () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-atomic-"))
+  const path = join(dir, "datos.json")
+  writeFileAtomicSync(path, JSON.stringify({ ok: 1 }), { mode: 0o600 })
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { ok: 1 })
+  assert.equal(statSync(path).mode & 0o777, 0o600)
+  assert.deepEqual(readdirSync(dir).filter((f) => f.includes(".tmp-")), [])
+  writeFileAtomicSync(path, JSON.stringify({ ok: 2 }))
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { ok: 2 })
+})
+
+test("CampaignStore: manifest corrupto -> CORRUPT_DATA con respaldo, no SyntaxError crudo", () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-corrupt-"))
+  const campsDir = join(dir, "campaigns")
+  mkdirSync(join(campsDir, "abcd1234-app"), { recursive: true })
+  const manifest = join(campsDir, "abcd1234-app", "manifest.json")
+  writeFileSync(manifest, "{corrupto")
+  const store = new CampaignStore(campsDir)
+  assert.throws(
+    () => store.get("abcd1234"),
+    (err: unknown) => {
+      const e = toAppError(err)
+      assert.equal(e.code, "CORRUPT_DATA")
+      assert.equal(e.status, 500)
+      assert.ok(!e.message.includes("position"), "no debe filtrar el detalle del parser")
+      return true
+    },
+  )
+  assert.ok(readdirSync(join(campsDir, "abcd1234-app")).some((f) => f.startsWith("manifest.json.corrupt-")), "debe quedar respaldo")
+  assert.ok(existsSync(manifest), "el original corrupto se conserva")
+  assert.equal(store.list().length, 0)
+  assert.equal(store.find("abcd1234"), null)
+})
+
+test("DraftService: borrador corrupto -> CORRUPT_DATA al leerlo", () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-draftcorrupt-"))
+  const workspaceDir = join(dir, "ws")
+  mkdirSync(join(workspaceDir, "drafts"), { recursive: true })
+  writeFileSync(join(workspaceDir, "drafts", "deadbeef.json"), "no-json{")
+  const campaign: any = { id: "abcd1234", workspaceDir, draftIDs: [], channelIDs: [], status: "draft", slug: "app", createdAt: 1, updatedAt: 1, input: { prompt: "x" }, briefPath: "" }
+  const drafts = new DraftService({ get: () => campaign, addDraft: () => campaign } as never)
+  assert.throws(
+    () => drafts.get("abcd1234", "deadbeef"),
+    (err: unknown) => toAppError(err).code === "CORRUPT_DATA",
+  )
+  assert.equal(drafts.list("abcd1234").length, 0)
 })

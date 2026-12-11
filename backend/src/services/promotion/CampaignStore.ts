@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import type { Campaign, CampaignStatus } from "../../types/promotion.js"
-import { notFound } from "../errors.js"
-import { createLogger } from "../logger.js"
+import { AppError, notFound } from "../errors.js"
+import { writeFileAtomicSync } from "../jsonStore.js"
+import { createLogger, errorMessage } from "../logger.js"
 
 const storeLog = createLogger("campaign-store")
 
@@ -17,18 +18,29 @@ export class CampaignStore {
 
   save(campaign: Campaign): Campaign {
     campaign.updatedAt = Date.now()
-    writeFileSync(this.manifestPath(campaign), JSON.stringify(campaign, null, 2), "utf8")
+    writeFileAtomicSync(this.manifestPath(campaign), JSON.stringify(campaign, null, 2))
     storeLog.debug(`manifest guardado campaña=${campaign.id} estado=${campaign.status} sesión=${campaign.sessionID ?? "sin sesión"}`)
     return campaign
   }
 
   get(id: string): Campaign {
     if (!id || /[\\/]/.test(id) || id === "." || id === "..") throw notFound(`Campaña ${id}`)
-    const dirName = readdirSync(this.campaignsDir).find((d) => d === id || d.startsWith(`${id}-`))
+    const dirName = readdirSync(this.campaignsDir).sort().find((d) => d === id || d.startsWith(`${id}-`))
     if (!dirName) throw notFound(`Campaña ${id}`)
     const path = join(this.campaignsDir, dirName, "manifest.json")
     if (!existsSync(path)) throw notFound(`Campaña ${id}`)
-    return JSON.parse(readFileSync(path, "utf8")) as Campaign
+    try {
+      return JSON.parse(readFileSync(path, "utf8")) as Campaign
+    } catch (err) {
+      const backup = `${path}.corrupt-${Date.now()}`
+      try {
+        copyFileSync(path, backup)
+      } catch (copyErr) {
+        storeLog.error(`manifest corrupto de la campaña ${id} en ${path} y no se pudo copiar el respaldo`, errorMessage(copyErr))
+      }
+      storeLog.error(`manifest corrupto de la campaña ${id} en ${path}; respaldo en ${backup}`, errorMessage(err))
+      throw new AppError("CORRUPT_DATA", 500, `El manifest de la campaña ${id} está corrupto (respaldo guardado junto al original)`, err)
+    }
   }
 
   find(id: string): Campaign | null {
@@ -45,7 +57,11 @@ export class CampaignStore {
       if (!entry.isDirectory()) continue
       const path = join(this.campaignsDir, entry.name, "manifest.json")
       if (existsSync(path)) {
-        try { out.push(JSON.parse(readFileSync(path, "utf8")) as Campaign) } catch { }
+        try {
+          out.push(JSON.parse(readFileSync(path, "utf8")) as Campaign)
+        } catch (err) {
+          storeLog.warn(`manifest corrupto ignorado en el listado: ${path}`, errorMessage(err))
+        }
       }
     }
     return out.sort((a, b) => b.createdAt - a.createdAt)

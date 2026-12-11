@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { createHash, randomUUID } from "node:crypto"
 import type { CampaignBudget, ChannelHealth, ChannelMetric, CopyWinner, PublicationRecord } from "../../types/promotion.js"
@@ -7,10 +7,10 @@ import type { CampaignStore } from "./CampaignStore.js"
 import type { AccountService } from "./AccountService.js"
 import type { ChannelCatalogService } from "./ChannelCatalogService.js"
 import type { SessionService } from "../opencode/SessionService.js"
-import { readJsonArray } from "../jsonStore.js"
+import { readJsonArray, readJsonRecord, writeFileAtomicSync } from "../jsonStore.js"
 function writeJson(path: string, value: unknown): void {
   mkdirSync(join(path, ".."), { recursive: true })
-  writeFileSync(path, JSON.stringify(value, null, 2), "utf8")
+  writeFileAtomicSync(path, JSON.stringify(value, null, 2))
 }
 export const hashTitle = (title: string) => createHash("sha256").update(title.trim().toLowerCase()).digest("hex").slice(0, 16)
 export const appKeyOf = (input: { appUrl?: string; appName?: string }) =>
@@ -109,8 +109,7 @@ export class CampaignBudgetService {
   private get path() { return join(this.dataDir, "campaign-budgets.json") }
 
   private caps(): Record<string, number> {
-    if (!existsSync(this.path)) return {}
-    try { return JSON.parse(readFileSync(this.path, "utf8")) as Record<string, number> } catch { return {} }
+    return readJsonRecord<number>(this.path)
   }
 
   setCap(campaignID: string, capUsd: number): void {
@@ -144,8 +143,7 @@ export class CatalogFreshnessService {
   private get path() { return join(this.dataDir, "catalog-health.json") }
 
   private stored(): Record<string, ChannelHealth> {
-    if (!existsSync(this.path)) return {}
-    try { return JSON.parse(readFileSync(this.path, "utf8")) as Record<string, ChannelHealth> } catch { return {} }
+    return readJsonRecord<ChannelHealth>(this.path)
   }
 
   async check(refresh = false): Promise<ChannelHealth[]> {

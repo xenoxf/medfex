@@ -1,4 +1,3 @@
-import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import type { CampaignReply, ReplyStatus } from "../../types/promotion.js"
@@ -6,7 +5,7 @@ import { badRequest, notFound } from "../errors.js"
 import type { CampaignStore } from "./CampaignStore.js"
 import type { GenerateService } from "../opencode/ExtraServices.js"
 import { createLogger, errorMessage } from "../logger.js"
-import { readJsonArray } from "../jsonStore.js"
+import { readJsonArray, writeFileAtomicSync } from "../jsonStore.js"
 
 const inboxLog = createLogger("inbox")
 
@@ -25,7 +24,7 @@ export class ReplyInboxService {
   }
 
   private writeAll(campaignID: string, replies: CampaignReply[]): void {
-    writeFileSync(this.path(campaignID), JSON.stringify(replies, null, 2), "utf8")
+    writeFileAtomicSync(this.path(campaignID), JSON.stringify(replies, null, 2))
   }
 
   add(campaignID: string, input: { channelID: string; author?: string; text: string; url?: string }): CampaignReply {

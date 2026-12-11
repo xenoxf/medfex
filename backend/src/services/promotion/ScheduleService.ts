@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import type { ScheduleKind, ScheduledJob } from "../../types/promotion.js"
@@ -8,7 +8,7 @@ import type { SessionService } from "../opencode/SessionService.js"
 import type { NotificationService } from "./NotificationService.js"
 import type { AuditService } from "./AuditService.js"
 import { createLogger, errorMessage } from "../logger.js"
-import { readJsonArray } from "../jsonStore.js"
+import { readJsonArray, writeFileAtomicSync } from "../jsonStore.js"
 
 const scheduleLog = createLogger("schedules")
 
@@ -48,7 +48,7 @@ export class ScheduleService {
   }
 
   private writeAll(jobs: ScheduledJob[]): void {
-    writeFileSync(this.path, JSON.stringify(jobs, null, 2), "utf8")
+    writeFileAtomicSync(this.path, JSON.stringify(jobs, null, 2))
   }
 
   create(campaignID: string, input: CreateJobInput): ScheduledJob {
