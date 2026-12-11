@@ -137,6 +137,30 @@ export class AppContainer {
     this.connectors = new ConnectorService()
     this.landing = new LandingService({ campaigns: this.campaignsStore, sessions: this.sessions, mcp: this.mcp, connectors: this.connectors })
     this.doctor = new DoctorService({ config: this.config, hosts: this.hosts, mcp: this.mcp, browser: this.browser, computerUse: this.computerUse, workspaces: this.workspaces, schedules: this.schedules })
+    this.events.on((appEvent) => {
+      const event = appEvent.event as { type?: string; data?: { sessionID?: string } } | null
+      const sessionID = event?.data?.sessionID
+      if (!sessionID) return
+      if (event?.type === "session.execution.started") this.campaignsStore.applyExecutionOutcome(sessionID, "started")
+      else if (event?.type === "session.execution.failed" || event?.type === "session.execution.interrupted") this.campaignsStore.applyExecutionOutcome(sessionID, "failed")
+    })
+  }
+
+  async reconcileCampaignStatuses(): Promise<void> {
+    for (const campaign of this.campaignsStore.list()) {
+      if (!campaign.sessionID || campaign.status !== "researching") continue
+      try {
+        const result = await this.sessions.messages(campaign.sessionID, { limit: 30 }) as { busy?: boolean; data?: Array<{ kind?: string; ts?: number }> }
+        if (result.busy) continue
+        const latest = [...(result.data ?? [])].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)).at(-1)
+        if (latest?.kind === "error") {
+          containerLog.info(`reconciliación al arrancar: la campaña ${campaign.id} terminó en error; la marco failed`)
+          this.campaignsStore.applyExecutionOutcome(campaign.sessionID, "failed")
+        }
+      } catch (err) {
+        containerLog.debug(`reconciliación de la campaña ${campaign.id} omitida (sesión aún no disponible)`, errorMessage(err))
+      }
+    }
   }
 
   async start(): Promise<void> {
@@ -145,7 +169,10 @@ export class AppContainer {
     await this.events.start()
     containerLog.info("calendario y fan-out de eventos activos; calentando el host en segundo plano")
     void this.hosts.ensure()
-      .then(() => containerLog.info("host embebido listo"))
+      .then(async () => {
+        containerLog.info("host embebido listo")
+        await this.reconcileCampaignStatuses()
+      })
       .catch((err) => containerLog.error("el host embebido no pudo iniciar (se reintentará al primer uso)", errorMessage(err)))
   }
 

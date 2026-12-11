@@ -348,6 +348,16 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-vis
   border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; font-size: 12px; max-width: 100%;
 }
 .attach-chip button { border: 0; background: transparent; color: var(--text-3); display: grid; place-items: center; padding: 0; }
+.segmented { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 8px; }
+.segmented-option {
+  display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: 13px;
+}
+.segmented-option span { color: var(--text-2); font-size: 12.5px; line-height: 1.45; }
+.segmented-option.is-selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.activity-elapsed { font-variant-numeric: tabular-nums; color: var(--text-3); }
+.activity-pulse { animation: activity-pulse 1.6s ease-in-out infinite; }
+@keyframes activity-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 
 .row-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; flex-wrap: wrap; }
 .row-item > * { min-width: 0; }

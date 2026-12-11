@@ -147,7 +147,7 @@ export class ScheduleService {
       try {
         const campaign = this.deps.campaigns.get(job.campaignID)
         if (!campaign.sessionID) throw new Error("La campaña no tiene sesión activa")
-        await this.deps.sessions.prompt(campaign.sessionID, { text: this.taskText(job) })
+        await this.deps.sessions.prompt(campaign.sessionID, { text: this.taskText(job), metadata: { medfexInternal: true, origin: "medfex-internal" } })
         job.runs++
         job.lastRunAt = now
         job.lastError = undefined

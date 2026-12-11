@@ -32,6 +32,7 @@ Los launch gratuitos tienen cola (TinyLaunch ~4 semanas, MakerHunt meses…). Na
 En campaña autónoma (la instrucción inicial autoriza todo) no hay espera de revisión:
 1. Crea los assets que falten: imágenes (herramienta de generación de imagen de tu modelo si existe, o capturas reales de la app con navegador/Computer Use) y video corto si tu modelo/herramientas lo permiten (generación de video o grabar el flujo real). Guárdalos en `resources/` con nombres claros por canal.
 2. Crea las cuentas del producto donde el canal las exija, usando la identidad del brief (nombre del producto + email de contacto si viene dado). Registra cada cuenta en `.accounts.json` (channelID, username, email, profileUrl, password — solo ahí, nunca en borradores). Sin email disponible: usa solo plataformas que no exijan verificación por email inmediata y deja constancia en RESUMEN.md.
+3. Página web/landing: SOLO si el brief dice `websiteMode=create` o la persona la pide en el chat (skill `landing-and-connectors`). Si el brief dice `none`/`existing` o la persona dijo que no quiere web nueva, ni la generes ni la propongas ni pidas hosting: usa su enlace/repo actual.
 
 ## Fase 4 — Publicación (sin pedir aprobación por borrador)
 1. `publisher` para altas web/lanzamientos: navegador (skill `browser-publishing`) o MCPs de publicación (`publishing`/`social`) cuando el canal los soporta con credenciales del producto.

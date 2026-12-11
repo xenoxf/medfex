@@ -193,7 +193,7 @@ La app está pensada para quien no programa: no hay barra lateral, ni cabecera, 
 |---|---|---|
 | 1 | Reserva de colas de launch | `ScheduleService.bookQueue` + scheduler ejecuta al vencer |
 | 2 | Calendario de campaña | `ScheduleService` (jobs persistentes, loop en el sidecar) |
-| 3 | Landing en plataforma completa | `LandingService` + `ConnectorService` (Netlify/Vercel/Wix MCP OAuth, botón “Conectar”, orden computer_use→mcp→user_session) |
+| 3 | Landing en plataforma completa (solo bajo petición) | `LandingService` + `ConnectorService` (Netlify/Vercel/Wix MCP OAuth, orden computer_use→mcp→user_session); bloqueada salvo `websiteMode=create` (selector al crear la campaña o petición en el chat) |
 | 4 | Pipeline de assets por canal | `AssetPipelineService` (plan generate/capture/record) |
 | 5 | Bandeja única de respuestas | `ReplyInboxService` (+ respuesta sugerida) |
 | 6 | Multicampaña (reuso) | `LibraryService.overview` (cuentas/assets/canales) |

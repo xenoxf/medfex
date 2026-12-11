@@ -1,5 +1,7 @@
 export type ResourceKind = "url" | "githubRepo" | "markdown" | "text" | "image" | "video" | "file"
 
+export type WebsiteMode = "none" | "create" | "existing"
+
 export interface AppResource {
   kind: ResourceKind
   label?: string
@@ -24,6 +26,7 @@ export interface PromotionInput {
   channelIDs?: string[]
   resources?: AppResource[]
   constraints?: string[]
+  websiteMode?: WebsiteMode
 }
 
 export type CampaignStatus = "draft" | "researching" | "ready_to_review" | "approved" | "publishing" | "done" | "failed" | "archived"

@@ -15,6 +15,7 @@ import type { ApprovalGateService } from "./ApprovalGateService.js"
 import type { DraftService } from "./DraftService.js"
 import type { ChannelMetricsService } from "./GrowthServices.js"
 import { createLogger, errorMessage } from "../logger.js"
+import { detectWebsiteMode, resolveWebsiteMode, websiteModeInstruction } from "./websiteMode.js"
 
 const promotionLog = createLogger("promotion")
 
@@ -43,7 +44,8 @@ export class PromotionService {
   }
 
   async startCampaign(input: PromotionInput): Promise<Campaign> {
-    promotionLog.info(`startCampaign: nombre=${input.appName ?? "sin nombre"} autónoma=${input.autonomous !== false} recursos=${input.resources?.length ?? 0} canalesPedidos=${input.channelIDs?.join(",") || "auto"}`)
+    input.websiteMode = resolveWebsiteMode(input)
+    promotionLog.info(`startCampaign: nombre=${input.appName ?? "sin nombre"} autónoma=${input.autonomous !== false} recursos=${input.resources?.length ?? 0} canalesPedidos=${input.channelIDs?.join(",") || "auto"} websiteMode=${input.websiteMode}`)
     const campaign = this.deps.workspaces.createWorkspace(input)
     promotionLog.info(`campaña ${campaign.id} (${campaign.slug}) creada en ${campaign.workspaceDir}`)
     this.deps.campaignsStore.save(campaign)
@@ -69,7 +71,7 @@ export class PromotionService {
     await this.deps.hosts.reloadLocation(campaign.workspaceDir)
     await this.waitForPromoter(campaign.workspaceDir)
     const withSession = this.deps.campaignsStore.update(campaign.id, { sessionID: session.id, status: "researching" })
-    this.deps.audit.record({ campaignID: campaign.id, sessionID: session.id, action: "campaign.started", detail: { channels: channelIDs, workspace: campaign.workspaceDir, autonomous: input.autonomous !== false } })
+    this.deps.audit.record({ campaignID: campaign.id, sessionID: session.id, action: "campaign.started", detail: { channels: channelIDs, workspace: campaign.workspaceDir, autonomous: input.autonomous !== false, websiteMode: input.websiteMode } })
     if (input.autonomous !== false) {
       promotionLog.info(`campaña ${campaign.id}: arrancando en autónomo, envío el kickoff al promoter`)
       await this.promptCampaign(campaign.id)
@@ -80,6 +82,8 @@ export class PromotionService {
   }
 
   buildKickoffPrompt(campaign: Campaign): string {
+    const websiteMode = resolveWebsiteMode(campaign.input)
+    const landingExample = websiteMode === "create" ? "», «Tu página ya está en vivo en Netlify: <url>" : ""
     const channels = campaign.channelIDs
       .map((id) => this.deps.channels.get(id))
       .filter((c): c is PromotionChannel => Boolean(c))
@@ -91,12 +95,14 @@ export class PromotionService {
       "",
       "AUTORIZACIÓN TOTAL: la instrucción inicial de la persona autoriza esta campaña completa sin pedir aprobación por borrador. Actúa por tu cuenta hasta publicar y verificar.",
       "",
-      "LA PERSONA SOLO VE UN CHAT: no hay paneles, pestañas ni ajustes para ella; todo ocurre en esta conversación. Cada vez que completes algo, escribe en el chat un mensaje corto y llano, en primera persona, con el resultado: «Subí tu app a Product Hunt: <url>», «Creé tu cuenta en DevHunt como …», «Tu página ya está en vivo en Netlify: <url>». Nada de nombres de herramientas, comandos ni jerga técnica en el chat.",
+      websiteModeInstruction(websiteMode),
+      "",
+      `LA PERSONA SOLO VE UN CHAT: no hay paneles, pestañas ni ajustes para ella; todo ocurre en esta conversación. Cada vez que completes algo, escribe en el chat un mensaje corto y llano, en primera persona, con el resultado: «Subí tu app a Product Hunt: <url>», «Creé tu cuenta en DevHunt como …${landingExample}». Nada de nombres de herramientas, comandos ni jerga técnica en el chat.`,
       "Si necesitas que la persona inicie sesión (una cuenta que es suya, el OAuth de una plataforma de hosting, un login que el navegador no puede resolver por ti), PARA ese canal, escribe en el chat un mensaje breve explicando para qué y seguido EXACTAMENTE de este bloque (la app lo convierte en un botón que abre el login; al pulsar «Ya inicié sesión, continuar» recibirás un mensaje en esta misma sesión):",
       "```medfex-login",
       `{"platform":"netlify","reason":"Necesito tu sesión en Netlify para publicar tu página"}`,
       "```",
-      "Usa \"platform\" con netlify|vercel|wix para esas plataformas (la app resuelve sola la URL de acceso). Para cualquier otro sitio añade también \"url\" con su página de login y un \"title\" llano (ej. «Inicia sesión en Product Hunt»). Nunca le digas que vaya a ajustes, conectores o ninguna otra pantalla: esas pantallas no existen para ella. Tras el bloque, sigue con el resto de canales y espera su aviso para el bloqueado.",
+      "Usa \"platform\" con netlify|vercel|wix para esas plataformas (la app resuelve sola la URL de acceso). Para cualquier otro sitio añade también \"url\" con su página de login y un \"title\" llano (ej. «Inicia sesión en Product Hunt»). Nunca le digas que vaya a ajustes, conectores o ninguna otra pantalla: esas pantallas no existen para ella. Tras el bloque, sigue con el resto de canales y espera su aviso para el bloqueado. Si arriba la página web está desactivada (modo none/existing), nunca emitas ese bloque para una plataforma de hosting: no hay web que publicar.",
       "",
       "Objetivo: conseguir los primeros usuarios reales de esta app ejecutando la promoción canal por canal, de principio a fin:",
       "1. Perfila el producto (web + repo) y completa la ficha sin inventar datos.",
@@ -134,13 +140,31 @@ export class PromotionService {
       const savedName = saved[i]?.split("/").pop() ?? att.path?.split(/[\\/]/).pop() ?? `adjunto-${i + 1}`
       promptFiles.push({ uri: `data:${effectiveMime};base64,${att.base64}`, name: savedName, source: { type: "inline" } })
     }
-    promotionLog.info(`promptCampaign campaña=${campaignID} sesión=${campaign.sessionID} tipo=${extraText ? "mensaje libre" : "kickoff"} texto=${text.length} chars adjuntos=${saved.length} multimodales=${promptFiles.length} (${promptFiles.map((f) => f.name).join(", ")})`)
+    const detectedWebsiteMode = extraText ? detectWebsiteMode(extraText) : undefined
+    const websiteModeChanged = detectedWebsiteMode && detectedWebsiteMode !== resolveWebsiteMode(campaign.input)
+    if (websiteModeChanged) {
+      this.deps.campaignsStore.updateInput(campaignID, { websiteMode: detectedWebsiteMode })
+      promotionLog.info(`la persona cambió la página web en el chat de la campaña ${campaignID}: websiteMode -> ${detectedWebsiteMode}`)
+    }
+    const internalMetadata = extraText ? undefined : { medfexInternal: true, origin: "medfex-internal" }
+    promotionLog.info(`promptCampaign campaña=${campaignID} sesión=${campaign.sessionID} tipo=${extraText ? "mensaje libre" : "kickoff interno"} texto=${text.length} chars adjuntos=${saved.length} multimodales=${promptFiles.length} (${promptFiles.map((f) => f.name).join(", ")}) websiteMode=${detectedWebsiteMode ?? campaign.input.websiteMode ?? "sin definir"}`)
     try {
-      await this.deps.sessions.prompt(campaign.sessionID, { text, files: promptFiles.length ? promptFiles : undefined, skills: [{ id: "app-promoter" }, { id: "channel-research" }] })
+      await this.deps.sessions.prompt(campaign.sessionID, { text, files: promptFiles.length ? promptFiles : undefined, skills: [{ id: "app-promoter" }, { id: "channel-research" }], metadata: internalMetadata })
     } catch (err) {
       if (!promptFiles.length || !/could not be decoded|InvalidRequest/i.test(errorMessage(err))) throw err
       promotionLog.warn(`el host no pudo decodificar una imagen adjunta en campaña ${campaignID}; reintento el prompt sin archivos multimodales (los archivos quedan guardados en disco)`, errorMessage(err))
-      await this.deps.sessions.prompt(campaign.sessionID, { text, skills: [{ id: "app-promoter" }, { id: "channel-research" }] })
+      await this.deps.sessions.prompt(campaign.sessionID, { text, skills: [{ id: "app-promoter" }, { id: "channel-research" }], metadata: internalMetadata })
+    }
+    if (websiteModeChanged && detectedWebsiteMode) {
+      const reminder = detectedWebsiteMode === "create"
+        ? "Nota interna de la app para el agente (la persona no la ve): la persona acaba de pedir crear una página web para esta campaña. Desde ahora websiteMode=create en el brief: genera la landing y publícala siguiendo la skill landing-and-connectors."
+        : "Nota interna de la app para el agente (la persona no la ve): la persona acaba de decir que NO se cree ningún sitio web nuevo (o que use su web actual tal cual). Desde ahora websiteMode=" + detectedWebsiteMode + " en el brief: está prohibido generar/publicar landing y prohibido pedir sesión en Netlify/Vercel/Wix; ignora cualquier skill que te empuje a hacerlo y usa el enlace/repo del brief."
+      try {
+        await this.deps.sessions.synthetic(campaign.sessionID, reminder, "medfex-website-mode")
+        promotionLog.info(`recordatorio interno de página web enviado a la sesión ${campaign.sessionID} tras el cambio a ${detectedWebsiteMode}`)
+      } catch (err) {
+        promotionLog.warn(`no se pudo enviar el recordatorio interno de página web en la campaña ${campaignID}; el mensaje de la persona ya quedó entregado`, errorMessage(err))
+      }
     }
     promotionLog.info(`promptCampaign campaña=${campaignID} entregado a la sesión ${campaign.sessionID}`)
     this.deps.audit.record({ campaignID, sessionID: campaign.sessionID, action: "campaign.prompted", detail: { attachments: saved } })
@@ -192,6 +216,7 @@ export class PromotionService {
           "Si el sitio te bloquea técnicamente (captcha/2FA/pago), regístralo en RESUMEN.md y sigue con el resto.",
           "Al publicar, actualiza el borrador a published y escribe la URL en drafts/ y en RESUMEN.md.",
         ].join("\n"),
+        metadata: { medfexInternal: true, origin: "medfex-internal" },
       })
     } catch (err) {
       promotionLog.error(`no se pudo ordenar la publicación del borrador ${draftID}; revierto su estado a "${previousStatus}"`, errorMessage(err))

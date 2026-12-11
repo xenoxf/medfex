@@ -1,11 +1,13 @@
 ---
 name: Landing and Connectors
-description: Generar la landing de la app y publicarla en una plataforma completa (Netlify/Vercel/Wix) eligiendo la vía correcta — Computer Use primero, MCP oficial conectado después, sesión iniciada por el usuario al final. Úsala cuando el producto no tenga web pública decente o haya que desplegar la landing generada.
+description: Generar la landing de la app y publicarla en una plataforma completa (Netlify/Vercel/Wix) eligiendo la vía correcta — Computer Use primero, MCP oficial conectado después, sesión iniciada por el usuario al final. Úsala SOLO cuando la persona pidió expresamente crear una página nueva para su app (websiteMode=create en el brief o petición explícita en el chat); nunca por iniciativa propia.
 ---
 
 # Landing and Connectors
 
-Una landing en un VPS vacío no promociona nada: el producto necesita una URL pública creíble (con su dominio de plataforma) antes de los posts. Se publica en plataformas completas con MCP oficial: **Netlify** (`https://mcp.netlify.com/mcp`), **Vercel** (`https://mcp.vercel.com`) o **Wix** (`https://mcp.wix.com/mcp`).
+> **Guarda obligatoria — respétala antes que cualquier otra cosa de esta skill:** esta skill solo se usa si el brief dice `websiteMode=create` o la persona pidió en el chat crear una web nueva. Si el brief dice `websiteMode=none` o `websiteMode=existing`, o la persona dijo en cualquier momento «no crees un sitio web / no quiero web nueva / usa mi enlace»: NO generes ninguna landing, NO la publiques en Netlify/Vercel/Wix, NO emitas el bloque `medfex-login` para un hosting y ni siquiera propongas crearla. Usa la URL/repo que ya tenga la app como enlace principal y sigue con el resto de la campaña. Insistir con la web cuando la persona ya dijo que no es un fallo grave de la campaña.
+
+Cuando sí toca crearla: una landing en un VPS vacío no promociona nada: el producto necesita una URL pública creíble (con su dominio de plataforma) antes de los posts. Se publica en plataformas completas con MCP oficial: **Netlify** (`https://mcp.netlify.com/mcp`), **Vercel** (`https://mcp.vercel.com`) o **Wix** (`https://mcp.wix.com/mcp`).
 
 ## Orden de vías (política del producto)
 1. **Computer Use / navegador** — si tu modelo maneja bien el escritorio/navegador en esta tarea, entra tú: crea la cuenta del producto (identidad del brief) o usa la sesión existente, sube `landing/` y despliega. Es la vía por defecto.

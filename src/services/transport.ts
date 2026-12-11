@@ -8,7 +8,7 @@ declare global {
   interface Window { __TAURI__?: unknown; __TAURI_INTERNALS__?: unknown }
 }
 
-function inTauri(): boolean {
+export function inTauri(): boolean {
   return typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window)
 }
 

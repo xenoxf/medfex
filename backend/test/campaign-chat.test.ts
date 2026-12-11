@@ -1,0 +1,154 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { mkdtempSync, mkdirSync } from "node:fs"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
+import { toVisibleChatMessages } from "../src/services/opencode/ChatMessageVisibility.js"
+import { detectWebsiteMode, resolveWebsiteMode } from "../src/services/promotion/websiteMode.js"
+import { CampaignStore } from "../src/services/promotion/CampaignStore.js"
+import { WorkspaceService } from "../src/services/promotion/WorkspaceService.js"
+import { LandingService } from "../src/services/landing/LandingService.js"
+import { ConnectorService } from "../src/services/landing/ConnectorService.js"
+import { PromotionService } from "../src/services/promotion/PromotionService.js"
+import { createContainer } from "../src/container.js"
+
+const kickoff = "Trabaja en la campaña abcdef12. Lee primero brief.md y resources/.\nAUTORIZACIÓN TOTAL: la instrucción inicial autoriza todo.\nLA PERSONA SOLO VE UN CHAT:\n```medfex-login\n{\"platform\":\"netlify\",\"reason\":\"Necesito tu sesión en Netlify para publicar tu página\"}\n```"
+
+test("chat visible: el kickoff interno no aparece como mensaje de la persona ni genera tarjeta de login", () => {
+  const result = toVisibleChatMessages({
+    data: [
+      { id: "m_user_real", type: "user", time: { created: 3000 }, text: "Recuerda: no crees ningún sitio web nuevo" },
+      { id: "m_kickoff", type: "user", time: { created: 1000 }, text: kickoff, skills: [{ id: "app-promoter", name: "App Promoter", text: "skill interna" }] },
+      { id: "m_synth", type: "synthetic", time: { created: 1500 }, text: "nota interna del runtime" },
+      { id: "m_system", type: "system", time: { created: 1600 }, text: "instrucción de sistema" },
+      { id: "m_skill", type: "skill", time: { created: 1700 }, text: "contenido de skill" },
+      { id: "m_shell", type: "shell", time: { created: 1800 }, command: "ls", output: { output: "secreto" } },
+      { id: "m_sw", type: "agent-switched", time: { created: 1900 }, agent: "promoter" },
+    ],
+    cursor: null,
+  })
+  assert.deepEqual(result.data.map((m) => m.id), ["m_user_real"])
+  assert.equal(result.data[0]!.role, "user")
+  assert.equal(result.busy, true)
+  assert.equal(result.activityPhase, "thinking")
+})
+
+test("chat visible: del asistente solo se muestra el texto; razonamiento y herramientas quedan fuera", () => {
+  const result = toVisibleChatMessages({
+    data: [
+      {
+        id: "m_asst",
+        type: "assistant",
+        time: { created: 5000, completed: 6000 },
+        finish: "stop",
+        content: [
+          { type: "reasoning", text: "estoy pensando en voz interna" },
+          { type: "text", text: "Subí tu app a DevHunt: https://devhunt.org/x" },
+          { type: "tool", name: "read", state: { status: "completed", input: {}, content: [{ type: "text", text: "salida de herramienta" }] } },
+        ],
+      },
+      { id: "m_idle", type: "idle", time: { created: 6100 }, outcome: "succeeded" },
+    ],
+  })
+  assert.equal(result.data.length, 1)
+  assert.equal(result.data[0]!.text, "Subí tu app a DevHunt: https://devhunt.org/x")
+  assert.equal(result.busy, false)
+})
+
+test("chat visible: un turno fallido se muestra UNA vez como error llano, sin JSON crudo", () => {
+  const quota = { type: "provider.free-limit", message: "Free usage limit reached. Connect a provider", status: 429, response: { body: "{\"error\":\"no mostrar\"}" } }
+  const result = toVisibleChatMessages({
+    data: [
+      { id: "m_idle_failed", type: "idle", time: { created: 9000 }, outcome: "failed", error: quota },
+      { id: "m_asst_failed", type: "assistant", time: { created: 8900 }, finish: "error", error: quota, content: [] },
+      { id: "m_user", type: "user", time: { created: 8000 }, text: "promociona mi app" },
+    ],
+  })
+  const errors = result.data.filter((m) => m.kind === "error")
+  assert.equal(errors.length, 1)
+  assert.equal(errors[0]!.errorCode, "provider.free-limit")
+  assert.ok(!JSON.stringify(errors).includes("no mostrar"))
+  assert.equal(result.busy, false)
+})
+
+test("chat visible: ocupado cuando el último mensaje es del asistente sin terminar, con fase y herramienta", () => {
+  const thinking = toVisibleChatMessages({ data: [{ id: "a1", type: "assistant", time: { created: 100 }, content: [{ type: "reasoning", text: "..." }] }] })
+  assert.equal(thinking.busy, true)
+  assert.equal(thinking.activityPhase, "thinking")
+  assert.equal(thinking.data.length, 0)
+
+  const tooling = toVisibleChatMessages({ data: [{ id: "a2", type: "assistant", time: { created: 100 }, content: [{ type: "tool", name: "playwright_browser_navigate", state: { status: "running", input: {} } }] }] })
+  assert.equal(tooling.busy, true)
+  assert.equal(tooling.activityPhase, "tool")
+  assert.equal(tooling.activityTool, "browser")
+
+  const searching = toVisibleChatMessages({ data: [{ id: "a3", type: "assistant", time: { created: 100 }, content: [{ type: "tool", name: "websearch", state: { status: "running", input: {} } }] }] })
+  assert.equal(searching.activityTool, "searching")
+})
+
+test("websiteMode: detección en texto libre ES/EN y por defecto no crear", () => {
+  assert.equal(detectWebsiteMode("QUieor que promociones mi app y no crees un sitio web"), "none")
+  assert.equal(detectWebsiteMode("No crees un sitio web nuevo ni me pidas Netlify, usa anim-bit.vercel.app"), "none")
+  assert.equal(detectWebsiteMode("please do not create a website, just use my repo"), "none")
+  assert.equal(detectWebsiteMode("Sigue un poco más, sin crear ninguna web nueva"), "none")
+  assert.equal(detectWebsiteMode("otra prueba de actividad, sin web nueva"), "none")
+  assert.equal(detectWebsiteMode("ya tengo web, úsala tal cual"), "existing")
+  assert.equal(detectWebsiteMode("créame una landing para mi app"), "create")
+  assert.equal(detectWebsiteMode("create a landing page for my app"), "create")
+  assert.equal(detectWebsiteMode("promociona mi app de notas"), undefined)
+  assert.equal(resolveWebsiteMode({ prompt: "promociona mi app" }), "none")
+  assert.equal(resolveWebsiteMode({ prompt: "promociona mi app", appUrl: "https://x.example" }), "existing")
+  assert.equal(resolveWebsiteMode({ prompt: "no crees web", websiteMode: "create" }), "create")
+})
+
+test("websiteMode: el kickoff prohíbe la web cuando la persona dijo que no", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-kickoff-"))
+  const container = createContainer({ dataDir: dir, campaignsDir: join(dir, "campaigns"), databasePath: join(dir, "t.db"), token: "token-de-test-con-longitud-suficiente" })
+  const ws = new WorkspaceService(join(dir, "campaigns"))
+  const campaign = container.campaignsStore.save(ws.createWorkspace({ prompt: "promociona mi app y no crees un sitio web", appUrl: "https://anim-bit.vercel.app" }))
+  campaign.channelIDs = ["product-hunt"]
+  const kickoffPrompt = container.promotion.buildKickoffPrompt(campaign)
+  assert.match(kickoffPrompt, /PÁGINA WEB: la persona NO quiere/)
+  assert.match(kickoffPrompt, /prohibido pedir sesión en Netlify\/Vercel\/Wix/)
+  assert.doesNotMatch(kickoffPrompt, /Tu página ya está en vivo en Netlify/)
+  const brief = await import("node:fs").then((fs) => fs.readFileSync(campaign.briefPath, "utf8"))
+  assert.match(brief, /websiteMode=none/)
+  assert.equal(ws.createWorkspace({ prompt: "hola", websiteMode: "create" }).input.websiteMode, "create")
+  assert.ok(PromotionService.AGENT === "promoter")
+})
+
+test("LandingService: sin opt-in no genera ni despliega; con cambios por chat el store persiste websiteMode", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-nolanding-"))
+  const campaignsDir = join(dir, "campaigns")
+  const ws = new WorkspaceService(campaignsDir)
+  const store = new CampaignStore(campaignsDir)
+  const campaign = store.save(ws.createWorkspace({ prompt: "promociona y no crees un sitio web", appUrl: "https://x.example" }))
+  store.update(campaign.id, { sessionID: "ses_nw" })
+  const landing = new LandingService({
+    campaigns: store,
+    sessions: { prompt: async () => { throw new Error("no debería llamar al agente") } } as never,
+    mcp: { list: async () => ({ data: [] }) } as never,
+    connectors: new ConnectorService(),
+  })
+  assert.throws(() => landing.generate(campaign.id), /no tiene activada la creación de página web/)
+  await assert.rejects(() => landing.deploy(campaign.id, "netlify"), /no tiene activada la creación de página web/)
+
+  const updated = store.updateInput(campaign.id, { websiteMode: "create" })
+  assert.equal(updated.input.websiteMode, "create")
+  assert.equal(store.get(campaign.id).input.websiteMode, "create")
+  assert.throws(() => store.updateInput(campaign.id, { websiteMode: "inventado" as never }), /websiteMode inválido/)
+})
+
+test("CampaignStore.applyExecutionOutcome: failed al fallar la ejecución y researching al arrancar", () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-outcome-"))
+  const campaignsDir = join(dir, "campaigns")
+  mkdirSync(campaignsDir, { recursive: true })
+  const store = new CampaignStore(campaignsDir)
+  const ws = new WorkspaceService(campaignsDir)
+  const campaign = store.save(ws.createWorkspace({ prompt: "promociona mi app" }))
+  store.update(campaign.id, { sessionID: "ses_out", status: "researching" })
+  assert.equal(store.applyExecutionOutcome("ses_out", "failed")?.status, "failed")
+  assert.equal(store.applyExecutionOutcome("ses_out", "started")?.status, "researching")
+  assert.equal(store.applyExecutionOutcome("ses_inexistente", "failed"), null)
+  assert.equal(store.findBySessionID("ses_out")?.id, campaign.id)
+})

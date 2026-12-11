@@ -9,6 +9,7 @@ import type { McpService } from "../opencode/McpService.js"
 import type { ConnectorService } from "./ConnectorService.js"
 import { readJsonValue, writeFileAtomicSync } from "../jsonStore.js"
 import { createLogger, errorMessage } from "../logger.js"
+import { resolveWebsiteMode } from "../promotion/websiteMode.js"
 
 const landingLog = createLogger("landing")
 
@@ -32,8 +33,17 @@ export class LandingService {
     connectors: ConnectorService
   }) {}
 
+  private assertWebsiteOptedIn(campaign: Campaign): void {
+    const mode = resolveWebsiteMode(campaign.input)
+    if (mode !== "create") {
+      landingLog.warn(`landing bloqueada en la campaña ${campaign.id}: websiteMode=${mode} (la persona no pidió crear una web)`)
+      throw badRequest(`Esta campaña no tiene activada la creación de página web (websiteMode=${mode}): no se genera ni se despliega ninguna landing. Si la persona la quiere, que lo diga en el chat o elija «Crear una página» al crear la campaña.`)
+    }
+  }
+
   generate(campaignID: string): LandingSite {
     const campaign = this.deps.campaigns.get(campaignID)
+    this.assertWebsiteOptedIn(campaign)
     const dir = join(campaign.workspaceDir, "landing")
     mkdirSync(dir, { recursive: true })
     if (!existsSync(join(dir, "index.html"))) {
@@ -89,7 +99,7 @@ export class LandingService {
 
     const task = this.deployTask(site, connector.name, accessPath)
     try {
-      await this.deps.sessions.prompt(campaign.sessionID, { text: task })
+      await this.deps.sessions.prompt(campaign.sessionID, { text: task, metadata: { medfexInternal: true, origin: "medfex-internal" } })
     } catch (err) {
       site.status = "failed"
       site.updatedAt = Date.now()

@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto"
 import type { AppResource, Campaign, PromotionInput } from "../../types/promotion.js"
 import { badRequest } from "../errors.js"
 import { createLogger, errorMessage } from "../logger.js"
+import { resolveWebsiteMode, websiteModeInstruction } from "./websiteMode.js"
 
 const workspaceLog = createLogger("workspace")
 
@@ -90,6 +91,7 @@ export class WorkspaceService {
       input.audienceHint ? `- Público/tono: ${input.audienceHint}` : "",
       input.locale ? `- Idioma: ${input.locale}` : "",
       (input.constraints ?? []).length ? `- Restricciones: ${input.constraints!.join("; ")}` : "",
+      `- Página web (websiteMode=${resolveWebsiteMode(input)}): ${websiteModeInstruction(resolveWebsiteMode(input))}`,
       "",
       "## Recursos aportados",
       ...(resourceLines.length ? resourceLines : ["- (ninguno; investiga la web/repo con las herramientas disponibles)"]),

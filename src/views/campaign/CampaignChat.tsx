@@ -5,13 +5,13 @@ import { useI18n, type Dict } from "../../i18n"
 import { medfex } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
 import type { AppNotification, AppResource, Campaign, CampaignReply, Draft, HostingPlatformId, LandingSite } from "../../types/promotion"
-import type { PermissionRequestDTO } from "../../types/backend"
+import type { ActivityPhase, PermissionRequestDTO, VisibleChatMessage } from "../../types/backend"
 import { parseChatSegments, type LoginSpec } from "./loginBlock"
 
 const chatLog = createLogger("chat")
 
-interface ChatImage { url: string; name?: string }
-interface ChatMessage { id: string; role: "user" | "assistant"; text: string; ts: number; images?: ChatImage[] }
+interface ChatMessage extends VisibleChatMessage {}
+interface ActivityState { phase: ActivityPhase; tool?: string; startedAt: number }
 interface AccountRow { channelID: string; username: string; email?: string; profileUrl?: string; passwordSet: boolean; createdAt: number }
 interface ProgressItem { id: string; ts: number; title: string; body?: string; url?: string; linkLabel?: string; tone: "ok" | "warn" }
 interface AttachedFile { name: string; isImage: boolean; base64?: string; content?: string; mime?: string; previewUrl?: string }
@@ -36,51 +36,44 @@ async function readChatFile(file: File): Promise<AttachedFile> {
 const HOSTING_PLATFORMS: HostingPlatformId[] = ["netlify", "vercel", "wix"]
 const PLATFORM_NAMES: Record<string, string> = { netlify: "Netlify", vercel: "Vercel", wix: "Wix" }
 
-function textOf(msg: any): string {
-  const parts = msg?.parts ?? msg?.info?.parts ?? msg?.content ?? msg?.info?.content ?? []
-  if (Array.isArray(parts)) {
-    const joined = parts.map((p: any) => (typeof p?.text === "string" ? p.text : "")).join("")
-    if (joined) return joined
-  }
-  return String(msg?.text ?? (typeof msg?.content === "string" ? msg.content : "") ?? "")
+function toolCategoryForEvent(toolName: string | undefined): string {
+  const name = (toolName ?? "").toLowerCase()
+  if (!name) return "generic"
+  if (/(webfetch|websearch|tavily|fetch|search|exa)/.test(name)) return "searching"
+  if (/(playwright|browser|computer|click|navigate|snapshot|screenshot)/.test(name)) return "browser"
+  if (/(generate.*image|image.*generat|imagen)/.test(name)) return "image"
+  if (/(generate.*video|video.*generat|record|grab)/.test(name)) return "video"
+  if (name === "read" || /(^|[^a-z])(read|leer|cat)([^a-z]|$)/.test(name)) return "reading"
+  if (/(write|edit|guardar|escribir|patch)/.test(name)) return "saving"
+  if (/(bash|shell|exec|run|command)/.test(name)) return "running"
+  if (/(task|subagent|agent|delegate)/.test(name)) return "subagent"
+  return "generic"
 }
 
-function imagesOf(msg: any): ChatImage[] {
-  const images: ChatImage[] = []
-  const files = msg?.files ?? msg?.info?.files ?? []
-  if (Array.isArray(files)) {
-    for (const file of files) {
-      const mime = String(file?.mime ?? "")
-      if (!mime.startsWith("image/")) continue
-      const raw = String(file?.data ?? file?.url ?? "")
-      if (!raw) continue
-      const url = raw.startsWith("data:") || raw.startsWith("http") ? raw : `data:${mime};base64,${raw}`
-      images.push({ url, name: typeof file?.name === "string" ? file.name : typeof file?.filename === "string" ? file.filename : undefined })
-    }
+function activityFromEvent(type: string, data: Record<string, any>): ActivityState | null {
+  const startedAt = Date.now()
+  if (type === "session.execution.started" || type === "session.step.started" || type === "session.step.first-token") return { phase: "thinking", startedAt }
+  if (type.startsWith("session.reasoning")) return { phase: "thinking", startedAt }
+  if (type.startsWith("session.text")) return { phase: "writing", startedAt }
+  if (type.startsWith("session.compaction")) return { phase: "compacting", startedAt }
+  if (type === "session.retry.scheduled") return { phase: "retrying", startedAt }
+  if (type.startsWith("session.tool")) {
+    const toolName = typeof data.name === "string" ? data.name : typeof data.tool === "string" ? data.tool : undefined
+    return { phase: "tool", tool: toolCategoryForEvent(toolName), startedAt }
   }
-  const parts = msg?.parts ?? msg?.info?.parts ?? msg?.content ?? msg?.info?.content ?? []
-  if (!Array.isArray(parts)) return images
-  for (const part of parts) {
-    if (part?.type !== "file") continue
-    const mime = String(part.mime ?? "")
-    const url = String(part.url ?? part.source?.uri ?? "")
-    const dataUrl = url.startsWith("data:") ? url : typeof part.data === "string" && part.data.startsWith("data:") ? part.data : ""
-    const imageUrl = mime.startsWith("image/") || dataUrl.startsWith("data:image") ? (dataUrl || url) : ""
-    if (imageUrl) images.push({ url: imageUrl, name: typeof part.filename === "string" ? part.filename : typeof part.name === "string" ? part.name : undefined })
-  }
-  return images
+  if (type === "session.step.streamed" || type === "session.step.ended") return { phase: "working", startedAt }
+  return null
 }
 
-function roleOf(msg: any): "user" | "assistant" {
-  const role = msg?.role ?? msg?.info?.role
-  if (role === "user") return "user"
-  if (String(msg?.type ?? "").includes("user")) return "user"
-  return "assistant"
+function isTerminalEvent(type: string): boolean {
+  return type === "session.idle" || type === "session.execution.succeeded" || type === "session.execution.failed" || type === "session.execution.interrupted"
 }
 
-function tsOf(msg: any): number {
-  const value = msg?.time?.created ?? msg?.info?.time?.created ?? msg?.createdAt ?? msg?.timestamp
-  return typeof value === "number" && Number.isFinite(value) ? value : 0
+function formatElapsed(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000))
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = String(totalSeconds % 60).padStart(2, "0")
+  return `${minutes}:${seconds}`
 }
 
 function renderText(text: string): ReactNode {
@@ -176,7 +169,29 @@ function LoginCard({ campaign, spec }: { campaign: Campaign; spec: LoginSpec }) 
   )
 }
 
+function friendlyAgentError(message: ChatMessage, t: Dict): string {
+  const code = (message.errorCode ?? "").toLowerCase()
+  if (/(free-limit|quota|usage limit|rate.?limit|429)/.test(code) || /(free usage limit|quota|rate limit)/i.test(message.errorMessage ?? "")) return t.agentErrorQuota
+  if (/(unauth|auth|401|403|api.?key|credential)/.test(code)) return t.agentErrorAuth
+  const detail = (message.errorMessage ?? "").trim()
+  return detail ? `${t.agentErrorGeneric} ${detail.slice(0, 220)}` : t.agentErrorGeneric
+}
+
 function MessageBubble({ campaign, message, t }: { campaign: Campaign; message: ChatMessage; t: Dict }) {
+  if (message.kind === "error") {
+    return (
+      <div className="msg msg-assistant">
+        <div className="update-card update-card-warn" role="alert">
+          <span className="update-icon update-icon-warn"><X size={14} /></span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 600 }}>{t.agentStoppedTitle}</div>
+            <div className="muted" style={{ fontSize: 13, marginTop: 2, whiteSpace: "pre-wrap" }}>{friendlyAgentError(message, t)}</div>
+          </div>
+        </div>
+        <div className="msg-meta">{t.promoterLabel}</div>
+      </div>
+    )
+  }
   const segments = parseChatSegments(message.text)
   return (
     <div className={`msg ${message.role === "user" ? "msg-user" : "msg-assistant"}`}>
@@ -214,11 +229,15 @@ function ProgressCard({ item }: { item: ProgressItem }) {
   )
 }
 
-export default function CampaignChat({ campaign }: { campaign: Campaign }) {
+export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign: Campaign; refreshSignal?: number }) {
   const sessionID = campaign.sessionID
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [streaming, setStreaming] = useState("")
   const [busy, setBusy] = useState(false)
+  const [activity, setActivity] = useState<ActivityState | null>(null)
+  const [nowTs, setNowTs] = useState(() => Date.now())
+  const activityRef = useRef<ActivityState | null>(null)
+  const refreshSignalRef = useRef(refreshSignal)
   const [permissions, setPermissions] = useState<PermissionRequestDTO[]>([])
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [accounts, setAccounts] = useState<AccountRow[]>([])
@@ -237,14 +256,34 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
   const { t } = useI18n()
   const sttSupported = useMemo(() => typeof window !== "undefined" && Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition), [])
 
+  function markActivity(nextPhase: ActivityPhase, nextTool?: string) {
+    const previous = activityRef.current
+    const next: ActivityState = { phase: nextPhase, tool: nextTool, startedAt: previous?.startedAt ?? Date.now() }
+    activityRef.current = next
+    setActivity(next)
+    setBusy(true)
+  }
+
+  function clearActivity() {
+    activityRef.current = null
+    setActivity(null)
+    setBusy(false)
+    setStreaming("")
+  }
+
   async function reloadMessages() {
     if (!sessionID) return
     try {
       const res = await medfex.sessions.messages(sessionID)
-      const data = ((res as any)?.data ?? res ?? []) as any[]
-      const mapped = data.map((m, i) => ({ id: String(m?.id ?? m?.info?.id ?? i), role: roleOf(m), text: textOf(m), ts: tsOf(m), images: imagesOf(m) })).filter((m) => m.text.trim() || m.images.length > 0)
-      chatLog.debug(`mensajes recargados en sesión ${sessionID}: ${mapped.length}`)
+      const mapped = (Array.isArray(res?.data) ? res.data : []).filter((m) => m && (m.text?.trim() || m.images?.length || m.kind === "error"))
+      chatLog.debug(`mensajes recargados en sesión ${sessionID}: ${mapped.length} ocupado=${String(res?.busy ?? "?")}`)
       setMessages(mapped)
+      if (res?.busy) {
+        const phase = res.activityPhase ?? "thinking"
+        markActivity(phase, res.activityTool ?? undefined)
+      } else if (typeof res?.busy === "boolean") {
+        clearActivity()
+      }
     } catch (e) { chatLog.warn("mensajes no disponibles (el agente aún está despertando o el backend falló); se conserva lo ya mostrado", errorMessage(e)) }
   }
 
@@ -288,6 +327,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     void reloadPermissions()
     void reloadProgress()
     const progressTimer = setInterval(() => { void reloadProgress() }, 20_000)
+    const messageTimer = setInterval(() => { void reloadMessages(); void reloadPermissions() }, 5_000)
     let unlisten: (() => void) | undefined
     let cancelled = false
     medfex.sessions.onEvent((envelope) => {
@@ -296,25 +336,48 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
       const data = (ev?.data ?? {}) as Record<string, any>
       if (data.sessionID && data.sessionID !== sessionID) return
       const type = envelope.type || ev?.type || ""
-      if (type && type !== "session.text.delta") chatLog.debug(`evento ${type} en sesión ${sessionID}`)
+      if (!type || type === "backend.connected") return
+      if (type !== "session.text.delta" && type !== "session.reasoning.delta" && type !== "session.tool.input.delta") chatLog.debug(`evento ${type} en sesión ${sessionID}`)
       if (type === "session.text.delta") {
-        setBusy(true)
-        if (typeof data.delta === "string" && data.delta) setStreaming((s) => s + data.delta)
-      } else if (type.includes("tool.called") || type.includes("tool.started") || type === "session.step.started") {
-        setBusy(true)
-        chatLog.debug(`el agente está usando ${String(data.tool ?? data.name ?? data.toolName ?? "una herramienta")} (no se muestra a la persona)`)
-      } else if (type === "permission.asked") {
-        void reloadPermissions()
-      } else if (type === "session.idle" || type.includes("execution.succeeded") || type.includes("execution.failed") || type.includes("execution.interrupted")) {
-        setBusy(false)
-        setStreaming("")
+        markActivity("writing")
+        if (typeof data.delta === "string" && data.delta) setStreaming((current) => current + data.delta)
+        return
+      }
+      if (isTerminalEvent(type)) {
+        chatLog.debug(`el agente terminó el turno (${type}) en sesión ${sessionID}`)
+        clearActivity()
         void reloadMessages()
         void reloadPermissions()
         void reloadProgress()
+        return
       }
-    }).then((fn) => { if (cancelled) fn(); else unlisten = fn }).catch((e) => chatLog.warn("no se pudo suscribir a eventos del chat", errorMessage(e)))
-    return () => { chatLog.debug(`desuscribiendo el chat de la sesión ${sessionID}`); cancelled = true; clearInterval(progressTimer); unlisten?.() }
+      if (type === "permission.asked") {
+        void reloadPermissions()
+        return
+      }
+      const nextActivity = activityFromEvent(type, data)
+      if (nextActivity) {
+        markActivity(nextActivity.phase, nextActivity.tool)
+        chatLog.debug(`actividad en sesión ${sessionID}: fase=${nextActivity.phase}${nextActivity.tool ? ` herramienta=${nextActivity.tool}` : ""} (sin mostrar detalle a la persona)`)
+      }
+    }).then((fn) => { if (cancelled) fn(); else unlisten = fn }).catch((e) => chatLog.warn("no se pudo suscribir a eventos del chat; sigo refrescando mensajes cada 5s", errorMessage(e)))
+    return () => { chatLog.debug(`desuscribiendo el chat de la sesión ${sessionID}`); cancelled = true; clearInterval(progressTimer); clearInterval(messageTimer); unlisten?.() }
   }, [sessionID, campaign.id])
+
+  useEffect(() => {
+    if (refreshSignalRef.current === refreshSignal) return
+    refreshSignalRef.current = refreshSignal
+    chatLog.info(`actualizando el chat de la campaña ${campaign.id} a petición de la persona`)
+    void reloadMessages()
+    void reloadPermissions()
+    void reloadProgress()
+  }, [refreshSignal, campaign.id])
+
+  useEffect(() => {
+    if (!busy) return
+    const timer = setInterval(() => setNowTs(Date.now()), 1_000)
+    return () => clearInterval(timer)
+  }, [busy])
 
   useEffect(() => {
     return () => {
@@ -332,7 +395,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     if (!el || !stickToBottomRef.current) return
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion ? "auto" : "smooth" })
-  }, [messages, streaming, permissions, drafts, accounts, landings, notifications, replies])
+  }, [messages, streaming, busy, permissions, drafts, accounts, landings, notifications, replies])
 
   function onChatScroll() {
     const el = scrollRef.current
@@ -404,6 +467,36 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     ]
     return items.sort((a, b) => (a.sortTs - b.sortTs) || (a.order - b.order))
   }, [messages, progressItems])
+
+  const activityLabel = !activity
+    ? t.agentWorking
+    : activity.phase === "thinking"
+      ? t.activityThinking
+      : activity.phase === "writing"
+        ? t.activityWriting
+        : activity.phase === "compacting"
+          ? t.activityCompacting
+          : activity.phase === "retrying"
+            ? t.activityRetrying
+            : activity.phase === "tool"
+              ? activity.tool === "reading"
+                ? t.activityToolReading
+                : activity.tool === "searching"
+                  ? t.activityToolSearching
+                  : activity.tool === "saving"
+                    ? t.activityToolSaving
+                    : activity.tool === "running"
+                      ? t.activityToolRunning
+                      : activity.tool === "browser"
+                        ? t.activityToolBrowser
+                        : activity.tool === "image"
+                          ? t.activityToolImage
+                          : activity.tool === "video"
+                            ? t.activityToolVideo
+                            : activity.tool === "subagent"
+                              ? t.activityToolSubagent
+                              : t.activityToolGeneric
+              : t.agentWorking
 
   async function onAttach(files: File[]) {
     if (!files.length) return
@@ -477,7 +570,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     setDraftText("")
     setAttachments([])
     stickToBottomRef.current = true
-    setBusy(true)
+    markActivity("thinking")
     try {
       await medfex.promotion.sendMessage(campaign.id, payloadText, payloadAttachments.length ? payloadAttachments : undefined)
       chatLog.info(`mensaje entregado a la sesión ${sessionID}${payloadAttachments.length ? ` con ${payloadAttachments.length} adjunto(s)` : ""}`)
@@ -487,7 +580,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
       setError(err instanceof Error ? err.message : t.sendMessageError)
       setDraftText((current) => (current ? current : text))
       if (payloadAttachments.length) setAttachments(attachments)
-      setBusy(false)
+      clearActivity()
     }
   }
 
@@ -496,8 +589,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     chatLog.info(`interrumpiendo la ejecución en sesión ${sessionID}`)
     try {
       await medfex.sessions.interrupt(sessionID)
-      setBusy(false)
-      setStreaming("")
+      clearActivity()
     } catch (e) {
       chatLog.warn("falló la interrupción de la sesión; dejo el estado «trabajando» para que se refleje el fallo", errorMessage(e))
       setError(e instanceof Error ? e.message : t.interruptError)
@@ -578,8 +670,12 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
               <div className="msg-meta">{t.promoterTyping}</div>
             </div>
           )}
-          {busy && !streaming && (
-            <div className="activity-group"><Loader2 size={13} className="spin" /> {t.agentWorking}</div>
+          {busy && (
+            <div className="activity-group" role="status" aria-live="polite">
+              <Loader2 size={13} className="spin activity-pulse" />
+              <span>{activityLabel}</span>
+              {activity && <span className="activity-elapsed">{formatElapsed(nowTs - activity.startedAt)}</span>}
+            </div>
           )}
           {permissions.map((p) => (
             <div key={p.id} className="permission-card" role="group" aria-label={t.permissionTitle}>

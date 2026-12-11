@@ -132,10 +132,10 @@ test("ChannelCatalogService: 'available'/'capital' no puntúan como IA/devtools"
 test("LandingService: el CTA solo admite http(s)/mailto/relativo seguro", () => {
   const { store, ws, campaignsDir } = setup()
   const landing = new LandingService({ campaigns: store, sessions: {} as never, mcp: {} as never, connectors: {} as never })
-  const evil = store.save(ws.createWorkspace({ prompt: "p", appName: "Evil", appUrl: "javascript:alert(1)" }))
+  const evil = store.save(ws.createWorkspace({ prompt: "p", appName: "Evil", appUrl: "javascript:alert(1)", websiteMode: "create" }))
   const html = readFileSync(join(landing.generate(evil.id).localDir, "index.html"), "utf8")
   assert.equal(html.includes('href="javascript:alert(1)"'), false)
-  const good = store.save(new WorkspaceService(campaignsDir).createWorkspace({ prompt: "p", appName: "Good", appUrl: "https://example.com/app" }))
+  const good = store.save(new WorkspaceService(campaignsDir).createWorkspace({ prompt: "p", appName: "Good", appUrl: "https://example.com/app", websiteMode: "create" }))
   const html2 = readFileSync(join(landing.generate(good.id).localDir, "index.html"), "utf8")
   assert.match(html2, /href="https:\/\/example\.com\/app"/)
 })

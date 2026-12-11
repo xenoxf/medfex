@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import type { Campaign, CampaignStatus } from "../../types/promotion.js"
+import type { Campaign, CampaignStatus, PromotionInput } from "../../types/promotion.js"
+import { isValidWebsiteMode } from "./websiteMode.js"
 import { AppError, badRequest, notFound } from "../errors.js"
 import { writeFileAtomicSync } from "../jsonStore.js"
 import { createLogger, errorMessage } from "../logger.js"
@@ -92,6 +93,29 @@ export class CampaignStore {
     rmSync(dir, { recursive: true, force: true })
     storeLog.info(`campaña ${id} borrada: ya no aparece en el listado`)
     return campaign
+  }
+
+  findBySessionID(sessionID: string): Campaign | null {
+    if (!sessionID) return null
+    return this.list().find((campaign) => campaign.sessionID === sessionID) ?? null
+  }
+
+  applyExecutionOutcome(sessionID: string, outcome: "started" | "failed"): Campaign | null {
+    const campaign = this.findBySessionID(sessionID)
+    if (!campaign) return null
+    if (campaign.status === "done" || campaign.status === "archived") return campaign
+    const next: CampaignStatus = outcome === "failed" ? "failed" : "researching"
+    if (campaign.status === next) return campaign
+    storeLog.info(`campaña ${campaign.id}: estado ${campaign.status} -> ${next} por evento de ejecución (${outcome})`)
+    return this.update(campaign.id, { status: next })
+  }
+
+  updateInput(id: string, patch: Partial<PromotionInput>): Campaign {
+    if (patch.websiteMode !== undefined && !isValidWebsiteMode(patch.websiteMode)) throw badRequest(`websiteMode inválido: ${String(patch.websiteMode)}. Válidos: none, create, existing`)
+    const campaign = this.get(id)
+    campaign.input = { ...campaign.input, ...patch }
+    storeLog.info(`campaña ${id}: input actualizado (${Object.keys(patch).join(", ")}) websiteMode=${campaign.input.websiteMode ?? "sin definir"}`)
+    return this.save(campaign)
   }
 
   addDraft(id: string, draftID: string): Campaign {

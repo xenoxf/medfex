@@ -309,7 +309,7 @@ test("LandingService.deploy: si el prompt al agente falla, la landing queda en f
   const dir = mkdtempSync(join(tmpdir(), "medfex-landing-"))
   const workspaceDir = join(dir, "ws")
   mkdirSync(workspaceDir, { recursive: true })
-  const campaign: any = { id: "c1", slug: "app", status: "draft", createdAt: 1, updatedAt: 1, input: { prompt: "mi app" }, workspaceDir, briefPath: "", channelIDs: [], draftIDs: [], sessionID: "ses_1" }
+  const campaign: any = { id: "c1", slug: "app", status: "draft", createdAt: 1, updatedAt: 1, input: { prompt: "mi app", websiteMode: "create" }, workspaceDir, briefPath: "", channelIDs: [], draftIDs: [], sessionID: "ses_1" }
   const landing = new LandingService({
     campaigns: { get: () => campaign } as never,
     sessions: { prompt: async () => { throw new Error("sesión no responde") } } as never,

@@ -2,6 +2,7 @@ import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import { badRequest, requiredString } from "../errors.js"
 import type { ModelRefInput, PermissionRuleInput, PromptAgentInput, PromptFileInput, PromptSkillInput } from "../../types/opencode.js"
 import { createLogger } from "../logger.js"
+import { toVisibleChatMessages } from "./ChatMessageVisibility.js"
 
 const sessionLog = createLogger("sessions")
 
@@ -154,7 +155,11 @@ export class SessionService {
   }
 
   async messages(sessionID: string, input: { limit?: number; order?: "asc" | "desc"; cursor?: string; type?: string } = {}) {
-    return (await this.host()).message.list({ sessionID: this.assertSessionID(sessionID), ...input } as never)
+    const raw = await (await this.host()).message.list({ sessionID: this.assertSessionID(sessionID), ...input } as never) as { data?: unknown; cursor?: unknown }
+    if (input.type) return raw
+    const visible = toVisibleChatMessages(raw)
+    sessionLog.debug(`mensajes visibles en sesión ${sessionID}: ${visible.data.length} (ocupado=${visible.busy})`)
+    return { data: visible.data, cursor: raw.cursor ?? null, busy: visible.busy, activityPhase: visible.activityPhase ?? null, activityTool: visible.activityTool ?? null }
   }
 
   async message(sessionID: string, messageID: string) {

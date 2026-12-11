@@ -3,6 +3,16 @@ import { Search, X } from "lucide-react"
 
 type BannerTone = "warn" | "err" | "info" | "ok"
 
+export function campaignTitle(campaign: { slug: string; input?: { appName?: string; prompt?: string } }): string {
+  if (campaign.input?.appName?.trim()) return campaign.input.appName.trim()
+  const prompt = campaign.input?.prompt?.trim().split("\n")[0]?.trim() ?? ""
+  if (!prompt) return campaign.slug
+  if (prompt.length <= 56) return prompt
+  const cut = prompt.slice(0, 56)
+  const lastSpace = cut.lastIndexOf(" ")
+  return `${(lastSpace > 24 ? cut.slice(0, lastSpace) : cut).trim()}…`
+}
+
 export function Banner({ tone, children, action }: { tone: BannerTone; children: ReactNode; action?: ReactNode }) {
   return (
     <div className={`banner banner-${tone}`} role={tone === "info" || tone === "ok" ? "status" : "alert"}>

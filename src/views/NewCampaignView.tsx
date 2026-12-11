@@ -8,7 +8,7 @@ import { useI18n, type Dict } from "../i18n"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
 import { useAppStore } from "../store"
-import type { AppResource } from "../types/promotion"
+import type { AppResource, WebsiteMode } from "../types/promotion"
 
 interface AttachedFile { name: string; isImage: boolean; isVideo?: boolean; base64?: string; content?: string; mime?: string; previewUrl?: string }
 interface ResourceModule { id: string; title: string; text: string; files: AttachedFile[] }
@@ -57,6 +57,8 @@ export default function NewCampaignView() {
   const { t } = useI18n()
 
   const [prompt, setPrompt] = useState("")
+  const [websiteMode, setWebsiteMode] = useState<WebsiteMode>("none")
+  const [websiteTouched, setWebsiteTouched] = useState(false)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [modules, setModules] = useState<ResourceModule[]>([
@@ -176,8 +178,9 @@ export default function NewCampaignView() {
       return
     }
     const meta = extractMeta([prompt, ...modules.map((m) => m.text)].join("\n"))
+    const effectiveWebsiteMode: WebsiteMode = websiteTouched ? websiteMode : meta.appUrl || meta.githubRepo ? "existing" : "none"
 
-    newCampaignLog.info(`creando campaña: prompt=${finalPrompt.length} chars módulos=${modules.length} recursos=${resources.length} canales=auto (los elige el agente) autónoma=true app=${meta.appName ?? "sin nombre"} url=${meta.appUrl ?? "sin url"}`)
+    newCampaignLog.info(`creando campaña: prompt=${finalPrompt.length} chars módulos=${modules.length} recursos=${resources.length} canales=auto (los elige el agente) autónoma=true app=${meta.appName ?? "sin nombre"} url=${meta.appUrl ?? "sin url"} websiteMode=${effectiveWebsiteMode}`)
     setCreating(true)
     try {
       const campaign = await medfex.promotion.startCampaign({
@@ -187,6 +190,7 @@ export default function NewCampaignView() {
         appUrl: meta.appUrl,
         githubRepo: meta.githubRepo,
         contactEmail: meta.contactEmail,
+        websiteMode: effectiveWebsiteMode,
         resources,
       })
       newCampaignLog.info(`campaña creada ${campaign.id} sesión=${campaign.sessionID ?? "pendiente"} workspace=${campaign.workspaceDir}`)
@@ -198,6 +202,14 @@ export default function NewCampaignView() {
       setCreating(false)
     }
   }
+
+  const previewMeta = extractMeta([prompt, ...modules.map((m) => m.text)].join("\n"))
+  const effectiveWebsiteMode: WebsiteMode = websiteTouched ? websiteMode : previewMeta.appUrl || previewMeta.githubRepo ? "existing" : "none"
+  const websiteOptions: Array<{ mode: WebsiteMode; label: string; desc: string }> = [
+    { mode: "none", label: t.websiteNone, desc: t.websiteNoneDesc },
+    { mode: "existing", label: t.websiteExisting, desc: t.websiteExistingDesc },
+    { mode: "create", label: t.websiteCreate, desc: t.websiteCreateDesc },
+  ]
 
   const iconFor = (title: string) => PRESETS.find((p) => p.title === title)?.icon ?? StickyNote
   const hintFor = (title: string) => { const preset = PRESETS.find((p) => p.title === title); return preset ? t[preset.hintKey] : t.hintFreeModule }
@@ -240,6 +252,25 @@ export default function NewCampaignView() {
             <span className="spacer" />
           </div>
           <p className="muted" style={{ margin: "10px 0 0", fontSize: 13, lineHeight: 1.5 }}>{t.afterSubmitHint}</p>
+        </section>
+
+        <section className="card" style={{ padding: 14, marginTop: 16 }} aria-label={t.websiteTitle}>
+          <span className="field-label">{t.websiteTitle}</span>
+          <div className="segmented" role="radiogroup" aria-label={t.websiteTitle}>
+            {websiteOptions.map((option) => (
+              <button
+                key={option.mode}
+                type="button"
+                role="radio"
+                aria-checked={effectiveWebsiteMode === option.mode}
+                className={`segmented-option${effectiveWebsiteMode === option.mode ? " is-selected" : ""}`}
+                onClick={() => { setWebsiteTouched(true); setWebsiteMode(option.mode); newCampaignLog.info(`persona eligió página web: ${option.mode}`) }}
+              >
+                <strong>{option.label}</strong>
+                <span>{option.desc}</span>
+              </button>
+            ))}
+          </div>
         </section>
 
         <div className="toolbar" style={{ marginTop: 22, marginBottom: 10 }}>

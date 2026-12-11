@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { ArrowLeft, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react"
-import { EmptyState } from "../components/primitives"
+import { EmptyState, campaignTitle } from "../components/primitives"
 import { useI18n, type Dict } from "../i18n"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
@@ -43,6 +43,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [refreshSignal, setRefreshSignal] = useState(0)
   const { t } = useI18n()
 
   async function load() {
@@ -58,7 +59,11 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
     }
   }
 
-  useEffect(() => { void load() }, [campaignID])
+  useEffect(() => {
+    void load()
+    const timer = setInterval(() => { void load() }, 15_000)
+    return () => clearInterval(timer)
+  }, [campaignID])
 
   function backToCampaigns() {
     void refreshCampaigns()
@@ -118,7 +123,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
         <button className="btn btn-ghost btn-sm" onClick={backToCampaigns} aria-label={t.backToCampaigns}>
           <ArrowLeft size={14} /> {t.campaigns}
         </button>
-        <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{campaign.input?.appName ?? campaign.slug}</h1>
+        <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{campaignTitle(campaign)}</h1>
         <span className={`chip ${status.cls}`}>{status.text}</span>
         <span className="spacer" />
         {confirmingDelete ? (
@@ -137,7 +142,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
         <button className="btn btn-primary btn-sm" onClick={() => setView({ kind: "new" })}>
           <Plus size={14} /> {t.newCampaign}
         </button>
-        <button className="btn btn-sm btn-icon" onClick={() => void load()} aria-label={t.updateAction} title={t.updateAction}>
+        <button className="btn btn-sm btn-icon" onClick={() => { void load(); setRefreshSignal((signal) => signal + 1) }} aria-label={t.updateAction} title={t.updateAction}>
           <RefreshCw size={14} />
         </button>
       </div>
@@ -148,7 +153,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
         <div style={{ padding: "0 var(--gutter) 8px", fontSize: 13, color: "var(--err)" }} role="alert">{deleteError}</div>
       )}
 
-      <CampaignChat campaign={campaign} />
+      <CampaignChat campaign={campaign} refreshSignal={refreshSignal} />
     </div>
   )
 }

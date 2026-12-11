@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react"
 import { Plus, Trash2 } from "lucide-react"
-import { Banner, EmptyState, SearchField } from "../components/primitives"
+import { Banner, EmptyState, SearchField, campaignTitle } from "../components/primitives"
 import { useI18n, type Dict } from "../i18n"
 import { useAppStore } from "../store"
 import { medfex } from "../services"
@@ -37,7 +37,7 @@ function fmtDate(ts: number, locale: string): string {
 }
 
 function PaperCard({ campaign, index, onOpen, onDelete }: { campaign: Campaign; index: number; onOpen: () => void; onDelete: () => void }) {
-  const title = campaign.input?.appName ?? campaign.slug
+  const title = campaignTitle(campaign)
   const desc = campaign.input?.tagline ?? campaign.input?.prompt ?? ""
   const { t, locale } = useI18n()
   const [confirming, setConfirming] = useState(false)
@@ -111,7 +111,7 @@ export default function BoardView() {
   const { t } = useI18n()
 
   async function removeCampaign(campaign: Campaign) {
-    const name = campaign.input?.appName ?? campaign.slug
+    const name = campaignTitle(campaign)
     boardLog.info(`borrando campaña ${campaign.id} (${name}) desde el tablero`)
     setDeleteError(null)
     try {

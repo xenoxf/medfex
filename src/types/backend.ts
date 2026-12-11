@@ -32,6 +32,21 @@ export interface AppEventEnvelope {
   event: { type: string; data?: Record<string, unknown> & { sessionID?: string }; [k: string]: unknown } | null
 }
 
+export interface VisibleChatImage { url: string; name?: string }
+
+export interface VisibleChatMessage {
+  id: string
+  role: "user" | "assistant"
+  kind: "message" | "error"
+  text: string
+  ts: number
+  images: VisibleChatImage[]
+  errorCode?: string
+  errorMessage?: string
+}
+
+export type ActivityPhase = "thinking" | "writing" | "tool" | "compacting" | "retrying" | "working"
+
 export interface BackendHealth { ok: boolean; service?: string; version?: string }
 
 export interface BackendStatus { running: boolean; ready?: boolean; transport?: string }

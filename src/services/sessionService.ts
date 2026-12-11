@@ -1,9 +1,37 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event"
-import { api } from "./transport"
+import { api, inTauri } from "./transport"
 import { createLogger, errorMessage } from "./logger"
-import type { AppEventEnvelope, BackendSession, PermissionRequestDTO } from "../types/backend"
+import type { AppEventEnvelope, BackendSession, PermissionRequestDTO, VisibleChatMessage, ActivityPhase } from "../types/backend"
 
 const sessionLog = createLogger("sessions")
+
+export interface SessionMessagesResult {
+  data: VisibleChatMessage[]
+  busy?: boolean
+  activityPhase?: ActivityPhase | null
+  activityTool?: string | null
+}
+
+function subscribeSse(handler: (event: AppEventEnvelope) => void): UnlistenFn {
+  sessionLog.info("suscribiendo a eventos en vivo por SSE (/api/events)")
+  const source = new EventSource("/api/events")
+  source.onmessage = (message) => {
+    try {
+      const parsed = JSON.parse(String(message.data)) as AppEventEnvelope
+      if (parsed && typeof parsed === "object" && parsed.type && parsed.type !== "backend.connected") handler(parsed)
+    } catch (err) {
+      sessionLog.debug("evento SSE no interpretable; lo ignoro", errorMessage(err))
+    }
+  }
+  source.onerror = () => {
+    sessionLog.debug("SSE de eventos con error; el navegador reintentará solo y el chat sigue refrescando")
+  }
+  sessionLog.info("suscripción SSE a eventos activa")
+  return () => {
+    sessionLog.debug("cerrando suscripción SSE a eventos")
+    source.close()
+  }
+}
 
 export const sessionService = {
   list: (params: { archived?: boolean; search?: string } = {}) =>
@@ -19,7 +47,7 @@ export const sessionService = {
 
   remove: (sessionID: string) => api.delete(`/api/sessions/${encodeURIComponent(sessionID)}`),
 
-  messages: (sessionID: string) => api.get<{ data: unknown[] }>(`/api/sessions/${encodeURIComponent(sessionID)}/messages?limit=100`),
+  messages: (sessionID: string) => api.get<SessionMessagesResult>(`/api/sessions/${encodeURIComponent(sessionID)}/messages?limit=100`),
 
   pendingPermissions: (sessionID: string) => api.get<PermissionRequestDTO[]>(`/api/sessions/${encodeURIComponent(sessionID)}/permissions`),
 
@@ -29,6 +57,10 @@ export const sessionService = {
   recentEvents: (limit = 100, since?: number) => api.get<AppEventEnvelope[]>(`/api/events/recent?limit=${limit}${since ? `&since=${since}` : ""}`),
 
   async onEvent(handler: (event: AppEventEnvelope) => void): Promise<UnlistenFn> {
+    if (!inTauri()) {
+      sessionLog.info("fuera de Tauri: uso SSE para los eventos en vivo en vez del puente de escritorio")
+      return subscribeSse(handler)
+    }
     sessionLog.info("suscribiendo a eventos en vivo opencode://event")
     try {
       const unlisten = await listen<AppEventEnvelope>("opencode://event", (e) => handler(e.payload))
@@ -38,7 +70,7 @@ export const sessionService = {
         unlisten()
       }
     } catch (err) {
-      sessionLog.error("no se pudo suscribir a eventos", errorMessage(err))
+      sessionLog.error("no se pudo suscribir a eventos por Tauri", errorMessage(err))
       throw err
     }
   },

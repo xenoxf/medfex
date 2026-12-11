@@ -27,7 +27,7 @@ test("LandingService genera HTML escapado y despliega por la vía preferida", as
   const campaignsDir = join(dir, "campaigns")
   const ws = new WorkspaceService(campaignsDir)
   const store = new CampaignStore(campaignsDir)
-  const campaign = store.save(ws.createWorkspace({ prompt: "promociona <script>alert(1)</script>", appName: "A<B>pp", appUrl: "https://example.com" }))
+  const campaign = store.save(ws.createWorkspace({ prompt: "promociona <script>alert(1)</script>", appName: "A<B>pp", appUrl: "https://example.com", websiteMode: "create" }))
   store.update(campaign.id, { sessionID: "ses_land" })
 
   const prompts: string[] = []
