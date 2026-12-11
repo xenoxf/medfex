@@ -41,13 +41,14 @@ export class ConfigService {
       databasePath: overrides.databasePath ?? join(dataDir, "opencode.db"),
       campaignsDir: overrides.campaignsDir ?? join(dataDir, "campaigns"),
       defaultModel: overrides.defaultModel ?? (process.env.MEDFEX_DEFAULT_MODEL || undefined),
+      modelFallbacks: overrides.modelFallbacks ?? (process.env.MEDFEX_MODEL_FALLBACKS ? process.env.MEDFEX_MODEL_FALLBACKS.split(",").map((part) => part.trim()).filter(Boolean) : undefined),
       logLevel,
       autoPermission: overrides.autoPermission ?? process.env.MEDFEX_AUTO_PERMISSION !== "false",
 
       requireApprovalBeforePublish: overrides.requireApprovalBeforePublish ?? process.env.MEDFEX_REQUIRE_APPROVAL === "true",
     }
     const c = this.config
-    configLog.info(`configuración resuelta transporte=${c.transport} host=${c.host}:${c.port} dataDir=${c.dataDir} campaignsDir=${c.campaignsDir} database=${c.databasePath} modelo=${c.defaultModel ?? "sin fijar"} logLevelSdk=${c.logLevel} autoPermiso=${c.autoPermission} requiereAprobación=${c.requireApprovalBeforePublish}`)
+    configLog.info(`configuración resuelta transporte=${c.transport} host=${c.host}:${c.port} dataDir=${c.dataDir} campaignsDir=${c.campaignsDir} database=${c.databasePath} modelo=${c.defaultModel ?? "sin fijar"} fallbacksExplícitos=${c.modelFallbacks?.length ?? 0} logLevelSdk=${c.logLevel} autoPermiso=${c.autoPermission} requiereAprobación=${c.requireApprovalBeforePublish}`)
     configLog.debug("token del backend cargado/generado en <dataDir>/token (0600); nunca se imprime")
   }
 

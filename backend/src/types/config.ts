@@ -15,6 +15,8 @@ export interface BackendConfig {
 
   defaultModel?: string
 
+  modelFallbacks?: string[]
+
   logLevel: "debug" | "info" | "warn" | "error"
 
   autoPermission: boolean

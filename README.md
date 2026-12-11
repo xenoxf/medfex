@@ -155,6 +155,7 @@ npm run tauri dev                      # app completa (compila sidecar vía befo
 | `MEDFEX_BACKEND_BIN` | auto (bundle/binaries) | Ruta manual al worker (dev); `MEDFEX_BACKEND_ENTRY`, entry JS del backend |
 | `MEDFEX_TEMPLATE_DIR` | buscado hacia arriba desde cwd/módulo | Plantilla `.opencode` a copiar en campañas |
 | `MEDFEX_DEFAULT_MODEL` | — | `provider/model` por defecto de las sesiones |
+| `MEDFEX_MODEL_FALLBACKS` | — | Cadena explícita `provider/model,provider/model` a probar si el modelo falla (cuota, auth, 5xx, no encontrado…), antes que el catálogo auto-ordenado por poder multimodal (entradas imagen/video/audio/PDF, herramientas y contexto) |
 | `MEDFEX_REQUIRE_APPROVAL` | `false` (auto-permiso) | `true` reactiva la degradación always→once |
 | `MEDFEX_AUTO_PERMISSION` | `true` | `false` desactiva el plugin de auto-permiso del host SDK |
 | `TAVILY_API_KEY` | — | Activa el MCP remoto de Tavily si quitas su `disabled` |

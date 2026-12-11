@@ -57,6 +57,7 @@ function activityFromEvent(type: string, data: Record<string, any>): ActivitySta
   if (type.startsWith("session.text")) return { phase: "writing", startedAt }
   if (type.startsWith("session.compaction")) return { phase: "compacting", startedAt }
   if (type === "session.retry.scheduled") return { phase: "retrying", startedAt }
+  if (type === "session.model.selected") return { phase: "model", startedAt }
   if (type.startsWith("session.tool")) {
     const toolName = typeof data.name === "string" ? data.name : typeof data.tool === "string" ? data.tool : undefined
     return { phase: "tool", tool: toolCategoryForEvent(toolName), startedAt }
@@ -470,7 +471,9 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
 
   const activityLabel = !activity
     ? t.agentWorking
-    : activity.phase === "thinking"
+    : activity.phase === "model"
+      ? t.activityModelSwitching
+      : activity.phase === "thinking"
       ? t.activityThinking
       : activity.phase === "writing"
         ? t.activityWriting

@@ -17,6 +17,7 @@ import { ApprovalGateService } from "./services/promotion/ApprovalGateService.js
 import { PromotionService } from "./services/promotion/PromotionService.js"
 import { BrowserService } from "./services/browser/BrowserService.js"
 import { ComputerUseService } from "./services/computer-use/ComputerUseService.js"
+import { ModelFallbackService, parseModelFallbackChain } from "./services/opencode/ModelFallbackService.js"
 import { ConnectorService } from "./services/landing/ConnectorService.js"
 import { LandingService } from "./services/landing/LandingService.js"
 import { NotificationService } from "./services/promotion/NotificationService.js"
@@ -76,6 +77,7 @@ export class AppContainer {
   readonly library: LibraryService
   readonly vault: VaultService
   readonly doctor: DoctorService
+  readonly modelFallbacks: ModelFallbackService
 
   constructor(configOverrides: Partial<BackendConfig> = {}) {
     this.configService = new ConfigService(configOverrides)
@@ -137,12 +139,29 @@ export class AppContainer {
     this.connectors = new ConnectorService()
     this.landing = new LandingService({ campaigns: this.campaignsStore, sessions: this.sessions, mcp: this.mcp, connectors: this.connectors })
     this.doctor = new DoctorService({ config: this.config, hosts: this.hosts, mcp: this.mcp, browser: this.browser, computerUse: this.computerUse, workspaces: this.workspaces, schedules: this.schedules })
+    this.modelFallbacks = new ModelFallbackService({
+      hosts: this.hosts,
+      sessions: this.sessions,
+      campaigns: this.campaignsStore,
+      configuredChain: parseModelFallbackChain(this.config.modelFallbacks?.join(",")),
+    })
+    this.sessions.setPromptObserver((sessionID, text) => this.modelFallbacks.notePrompt(sessionID, text))
     this.events.on((appEvent) => {
-      const event = appEvent.event as { type?: string; data?: { sessionID?: string } } | null
+      const event = appEvent.event as { type?: string; data?: { sessionID?: string; error?: unknown } } | null
       const sessionID = event?.data?.sessionID
       if (!sessionID) return
       if (event?.type === "session.execution.started") this.campaignsStore.applyExecutionOutcome(sessionID, "started")
       else if (event?.type === "session.execution.failed" || event?.type === "session.execution.interrupted") this.campaignsStore.applyExecutionOutcome(sessionID, "failed")
+    })
+    this.events.on(async (appEvent) => {
+      const event = appEvent.event as { type?: string; data?: { sessionID?: string; error?: unknown } } | null
+      const sessionID = event?.data?.sessionID
+      if (!sessionID) return
+      if (event?.type === "session.execution.succeeded") this.modelFallbacks.resetEpisode(sessionID)
+      else if (event?.type === "session.execution.failed") {
+        const result = await this.modelFallbacks.handleExecutionFailed(sessionID, event.data?.error)
+        if (result.switched) containerLog.info(`fallback de modelo: sesión ${sessionID} sigue con ${result.model ? `${result.model.providerID}/${result.model.id}` : "otro modelo"}`)
+      }
     })
   }
 

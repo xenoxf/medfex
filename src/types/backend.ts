@@ -45,7 +45,7 @@ export interface VisibleChatMessage {
   errorMessage?: string
 }
 
-export type ActivityPhase = "thinking" | "writing" | "tool" | "compacting" | "retrying" | "working"
+export type ActivityPhase = "thinking" | "writing" | "tool" | "compacting" | "retrying" | "working" | "model"
 
 export interface BackendHealth { ok: boolean; service?: string; version?: string }
 

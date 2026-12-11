@@ -33,7 +33,9 @@ export class CommandService {
 export class ModelService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async list(directory?: string, types?: string[]) {
-    return (await this.hosts.ensure()).model.list({ ...(directory ? { location: { directory } } : {}), types } as never)
+    const host = await this.hosts.ensure()
+    if (!directory && !types?.length) return host.model.list()
+    return host.model.list({ ...(directory ? { location: { directory } } : {}), types } as never)
   }
   async default(directory?: string) {
     return (await this.hosts.ensure()).model.default(directory ? { location: { directory } } : undefined)

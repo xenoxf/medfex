@@ -1,7 +1,7 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import { badRequest, requiredString } from "../errors.js"
 import type { ModelRefInput, PermissionRuleInput, PromptAgentInput, PromptFileInput, PromptSkillInput } from "../../types/opencode.js"
-import { createLogger } from "../logger.js"
+import { createLogger, errorMessage } from "../logger.js"
 import { toVisibleChatMessages } from "./ChatMessageVisibility.js"
 
 const sessionLog = createLogger("sessions")
@@ -28,10 +28,16 @@ export interface PromptInput {
 }
 
 export class SessionService {
+  private promptObserver: ((sessionID: string, text: string) => void) | undefined
+
   constructor(
     private readonly hostService: OpenCodeHostService,
     private readonly autoPermission = true,
   ) {}
+
+  setPromptObserver(observer: (sessionID: string, text: string) => void): void {
+    this.promptObserver = observer
+  }
 
   private async host() {
     return this.hostService.ensure()
@@ -104,6 +110,11 @@ export class SessionService {
     if (input?.text !== undefined && typeof input.text !== "string") throw badRequest("text debe ser un string")
     if (!input?.text?.trim() && !input?.files?.length) throw badRequest("El prompt necesita texto o archivos")
     sessionLog.info(`prompt a la sesión ${sessionID}: texto=${input.text?.length ?? 0} chars archivos=${input.files?.length ?? 0} skills=${input.skills?.map((s) => s.id).join(",") || "ninguna"} entrega=${input.delivery ?? "defecto"}`)
+    try {
+      this.promptObserver?.(this.assertSessionID(sessionID), input.text ?? "")
+    } catch (err) {
+      sessionLog.debug("el observador de prompts falló; el prompt sigue su curso", errorMessage(err))
+    }
     return (await this.host()).sessions.prompt({
       sessionID: this.assertSessionID(sessionID),
       text: input.text,
