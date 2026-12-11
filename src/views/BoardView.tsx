@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react"
 import { Plus, Trash2 } from "lucide-react"
-import { Banner, EmptyState, SearchField, campaignTitle } from "../components/primitives"
+import { Banner, EmptyState, SearchField, Skeleton, campaignTitle } from "../components/primitives"
 import { useI18n, type Dict } from "../i18n"
 import { useAppStore } from "../store"
 import { medfex } from "../services"
@@ -32,6 +32,8 @@ function statusText(t: Dict, status: CampaignStatus): string {
   }
 }
 
+const PAPER_TILTS = [-0.8, 0.6, -0.4, 0.9, -0.6]
+
 function fmtDate(ts: number, locale: string): string {
   return new Date(ts).toLocaleDateString(locale, { day: "numeric", month: "short" })
 }
@@ -42,7 +44,7 @@ function PaperCard({ campaign, index, onOpen, onDelete }: { campaign: Campaign; 
   const { t, locale } = useI18n()
   const [confirming, setConfirming] = useState(false)
   const status = { text: statusText(t, campaign.status), cls: STATUS_CLS[campaign.status] ?? "chip-neutral" }
-  const rotate = [-0.8, 0.6, -0.4, 0.9, -0.6][index % 5]
+  const rotate = PAPER_TILTS[index % PAPER_TILTS.length]
 
   function stop(e: ReactMouseEvent) {
     e.stopPropagation()
@@ -176,9 +178,28 @@ export default function BoardView() {
       )}
 
       {backendOk === null ? (
-        <div className="notes-grid" aria-label={t.loadingCampaigns}>
-          <div className="skeleton" />
-          <div className="skeleton" />
+        <div className="notes-grid" role="status" aria-label={t.loadingCampaigns} aria-busy="true">
+          {[0, 1, 2, 3, 4, 5].map((index) => (
+            <div
+              key={index}
+              className="paper-note paper-note-skeleton"
+              style={{ ["--tilt" as string]: `${PAPER_TILTS[index % PAPER_TILTS.length]}deg` }}
+              aria-hidden="true"
+            >
+              <div className="toolbar" style={{ gap: 6 }}>
+                <Skeleton className="skeleton-chip" style={{ width: 76 }} />
+                <span className="spacer" />
+                <Skeleton className="skeleton-line" style={{ width: 34, height: 11 }} />
+              </div>
+              <Skeleton className="skeleton-title-line" style={{ width: "68%" }} />
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, flex: 1 }}>
+                <Skeleton className="skeleton-line" style={{ width: "92%" }} />
+                <Skeleton className="skeleton-line" style={{ width: "80%" }} />
+                <Skeleton className="skeleton-line" style={{ width: "58%" }} />
+              </div>
+              <Skeleton className="skeleton-line" style={{ width: "44%", height: 11 }} />
+            </div>
+          ))}
         </div>
       ) : filtered.length === 0 ? (
         <div style={{ padding: "26px var(--gutter)" }}>

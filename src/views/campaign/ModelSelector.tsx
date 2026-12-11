@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, ChevronDown, ChevronRight, Clock, Loader2, Search, Star, Tag, X } from "lucide-react"
+import { Skeleton } from "../../components/primitives"
 import { useI18n } from "../../i18n"
 import { medfex } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
@@ -505,8 +506,17 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
             )}
           </div>
           {loading && options.length === 0 ? (
-            <div className="model-popover-state" role="status">
-              <Loader2 size={14} className="spin" /> <span>{t.modelLoading}</span>
+            <div className="model-popover-state model-popover-loading" role="status" aria-label={t.modelLoading} aria-busy="true">
+              <div className="model-skeleton-stack" aria-hidden="true">
+                <Skeleton className="skeleton-line" style={{ width: "42%", height: 12 }} />
+                {[88, 64, 76, 52, 70].map((width) => (
+                  <div key={width} className="model-skeleton-row">
+                    <Skeleton className="skeleton-mark" />
+                    <Skeleton className="skeleton-line" style={{ width: `${width}%`, flex: 1 }} />
+                    <Skeleton className="skeleton-chip" style={{ width: 44, height: 20 }} />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : loadError ? (
             <div className="model-popover-state" role="alert">

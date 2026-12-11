@@ -147,10 +147,21 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-vis
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 .skeleton {
-  border-radius: var(--radius); background: var(--surface-3); min-height: 96px;
+  border-radius: var(--radius); background: var(--surface-3); flex-shrink: 0;
   animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
 @keyframes skeleton-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+.skeleton-line { height: 14px; border-radius: 7px; }
+.skeleton-title-line { height: 18px; border-radius: 7px; }
+.skeleton-chip { height: 24px; border-radius: 999px; }
+.skeleton-circle { width: 32px; height: 32px; border-radius: 50%; }
+.skeleton-mark { width: 20px; height: 20px; border-radius: 6px; }
+.skeleton-group { gap: 9px; max-width: 88%; width: 100%; }
+.skeleton-user-bubble {
+  align-self: flex-end; width: min(430px, 74%); height: 54px;
+  border-radius: 14px; border-bottom-right-radius: 4px;
+}
+.paper-note-skeleton { cursor: default; }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
@@ -313,7 +324,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-vis
 .composer textarea { border: 0; outline: none; resize: none; font-size: 14.5px; line-height: 1.5; padding: 6px 8px; background: transparent; color: var(--text); width: 100%; }
 .composer.is-dragging { border: 1.5px dashed var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); }
 .drop-hint { padding: 8px 10px 2px; font-size: 13px; font-weight: 600; color: var(--accent); text-align: center; }
-.msg-image { max-width: min(320px, 100%); height: auto; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow); }
+.msg-image { max-width: min(320px, 100%); height: auto; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow); background: var(--surface-3); }
 .composer-row { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
 .mic-on { background: var(--err-soft); color: var(--err); border-color: var(--err); }
 
@@ -503,6 +514,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-vis
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   min-height: 48px; padding: 10px 12px; color: var(--text-3); font-size: 13px;
 }
+.model-popover-loading { display: block; }
+.model-skeleton-stack { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.model-skeleton-row { display: flex; align-items: center; gap: 8px; }
 @media (pointer: coarse) {
   .model-chip { height: 40px; }
   .model-popover-footer { display: none; }

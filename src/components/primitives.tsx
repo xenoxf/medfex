@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import { Search, X } from "lucide-react"
 
 type BannerTone = "warn" | "err" | "info" | "ok"
@@ -12,6 +12,42 @@ export function campaignTitle(campaign: { slug: string; input?: { targetName?: s
   const cut = prompt.slice(0, 56)
   const lastSpace = cut.lastIndexOf(" ")
   return `${(lastSpace > 24 ? cut.slice(0, lastSpace) : cut).trim()}…`
+}
+
+export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {
+  return <div className={`skeleton${className ? ` ${className}` : ""}`} style={style} aria-hidden="true" />
+}
+
+export function ChatMessagesSkeleton() {
+  return (
+    <div className="chat-col" aria-hidden="true">
+      <div className="msg skeleton-group">
+        <Skeleton className="skeleton-line" style={{ width: "92%" }} />
+        <Skeleton className="skeleton-line" style={{ width: "78%" }} />
+        <Skeleton className="skeleton-line" style={{ width: "61%" }} />
+      </div>
+      <Skeleton className="skeleton-user-bubble" />
+      <div className="msg skeleton-group">
+        <Skeleton className="skeleton-line" style={{ width: "85%" }} />
+        <Skeleton className="skeleton-line" style={{ width: "66%" }} />
+      </div>
+    </div>
+  )
+}
+
+export function ChatComposerSkeleton() {
+  return (
+    <div className="composer-wrap" aria-hidden="true">
+      <div className="composer">
+        <Skeleton className="skeleton-line" style={{ width: "52%", height: 18, margin: "6px 8px 10px" }} />
+        <div className="composer-row">
+          <Skeleton className="skeleton-chip" style={{ width: 120 }} />
+          <span className="spacer" />
+          <Skeleton className="skeleton-circle" />
+        </div>
+      </div>
+    </div>
+  )
 }
 
 export function Banner({ tone, children, action }: { tone: BannerTone; children: ReactNode; action?: ReactNode }) {

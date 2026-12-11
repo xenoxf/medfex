@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { ArrowLeft, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react"
-import { EmptyState, campaignTitle } from "../components/primitives"
+import { ChatComposerSkeleton, ChatMessagesSkeleton, EmptyState, Skeleton, campaignTitle } from "../components/primitives"
 import { useI18n, type Dict } from "../i18n"
 import { medfex } from "../services"
 import { createLogger, errorMessage } from "../services/logger"
@@ -108,9 +108,19 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
   }
   if (!campaign) {
     return (
-      <div className="pad" aria-label={t.campaignLoading}>
-        <div className="skeleton" style={{ minHeight: 44, marginBottom: 14 }} />
-        <div className="skeleton" />
+      <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }} role="status" aria-label={t.campaignLoading} aria-busy="true">
+        <div className="toolbar" style={{ padding: "14px var(--gutter) 10px" }} aria-hidden="true">
+          <Skeleton className="skeleton-chip" style={{ width: 92 }} />
+          <Skeleton className="skeleton-title-line" style={{ width: 180, maxWidth: "38vw" }} />
+          <Skeleton className="skeleton-chip" style={{ width: 84 }} />
+          <span className="spacer" />
+          <Skeleton className="skeleton-chip" style={{ width: 112 }} />
+          <Skeleton className="skeleton-chip" style={{ width: 34 }} />
+        </div>
+        <div className="chat-scroll">
+          <ChatMessagesSkeleton />
+        </div>
+        <ChatComposerSkeleton />
       </div>
     )
   }

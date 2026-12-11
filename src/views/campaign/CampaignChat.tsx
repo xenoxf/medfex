@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type ReactNode } from "react"
 import { ArrowUp, Bot, Brain, Check, ChevronDown, ChevronRight, FileText, Globe, Image as ImageIcon, Loader2, LogIn, Mic, MicOff, Paperclip, Pencil, Search, Square, Terminal, Video, Wrench, X } from "lucide-react"
-import { Banner, EmptyState } from "../../components/primitives"
+import { Banner, ChatMessagesSkeleton, EmptyState } from "../../components/primitives"
 import { useI18n, type Dict } from "../../i18n"
 import { medfex } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
@@ -844,6 +844,8 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
     return urls
   }, [progressItems])
 
+  const showChatSkeleton = messages.length === 0 && progressItems.length === 0 && !streaming && liveVisible.length === 0
+
   const timeline = useMemo(() => {
     type Item = { sortTs: number; order: number; message?: ChatMessage; progress?: ProgressItem }
     const items: Item[] = [
@@ -1038,8 +1040,13 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
-      <div className="chat-scroll" ref={scrollRef} onScroll={onChatScroll} aria-label={t.campaignSections}>
+      <div className="chat-scroll" ref={scrollRef} onScroll={onChatScroll} aria-label={t.campaignSections} aria-busy={showChatSkeleton || undefined}>
         <div className="chat-col">
+          {showChatSkeleton && (
+            <div role="status" aria-label={t.chatLoading} aria-busy="true">
+              <ChatMessagesSkeleton />
+            </div>
+          )}
           {timeline.map((item) =>
             item.message
               ? <MessageBubble key={item.message.id} campaign={campaign} message={item.message} t={t} existingUrls={existingUrls} locale={locale} />
@@ -1094,9 +1101,6 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
               </div>
             </div>
           ))}
-          {messages.length === 0 && progressItems.length === 0 && !streaming && (
-            <EmptyState title={t.agentStarting}><p>{t.agentActivityHint}</p></EmptyState>
-          )}
         </div>
       </div>
 
