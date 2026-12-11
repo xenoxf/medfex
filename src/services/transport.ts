@@ -12,52 +12,31 @@ export function inTauri(): boolean {
   return typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window)
 }
 
+export const BACKEND_IPC_UNAVAILABLE = "Medfex solo funciona dentro de la app de escritorio: el backend es un proceso hijo de Tauri/Rust y se le habla por IPC (invoke api_request), sin HTTP ni puerto. Arranca la app con `pnpm tauri dev` (o la app instalada), no con Vite solo en el navegador."
+
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase()
   const startedAt = performance.now()
-  const transportKind = inTauri() ? "tauri-ipc" : "http-fetch"
-  transportLog.debug(`-> ${method} ${path}`, { transport: transportKind })
-  if (inTauri()) {
-    const { invoke } = await import("@tauri-apps/api/core")
-    try {
-      const call = invoke<T>("api_request", { method, path, body: options.body ?? null })
-      const out = options.timeoutMs
-        ? await Promise.race([
-            call,
-            new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`La petición ${method} ${path} tardó más de ${Math.round(options.timeoutMs! / 1000)}s, puede que el backend esté ocupado o colgado`)), options.timeoutMs)),
-          ])
-        : await call
-      transportLog.info(`<- ${method} ${path} OK (${Math.round(performance.now() - startedAt)}ms)`, { transport: transportKind })
-      return out
-    } catch (err) {
-      transportLog.error(`<- ${method} ${path} FALLÓ (${Math.round(performance.now() - startedAt)}ms)`, errorMessage(err))
-      throw new Error(typeof err === "string" ? err : `Backend: ${method} ${path} falló`)
-    }
+  transportLog.debug(`-> ${method} ${path}`, { transport: "tauri-ipc" })
+  if (!inTauri()) {
+    transportLog.error(`<- ${method} ${path} sin Tauri: no hay backend HTTP al que llamar`)
+    throw new Error(BACKEND_IPC_UNAVAILABLE)
   }
-  if (!import.meta.env.DEV) {
-    transportLog.error(`<- ${method} ${path} sin Tauri y sin servidor de desarrollo`)
-    throw new Error("La interfaz necesita Tauri (invoke al worker interno) o el servidor de desarrollo de Vite.")
-  }
-  let res: Response
+  const { invoke } = await import("@tauri-apps/api/core")
   try {
-    res = await fetch(path, {
-      method,
-      headers: { "content-type": "application/json" },
-      body: options.body ? JSON.stringify(options.body) : undefined,
-      signal: options.timeoutMs ? AbortSignal.timeout(options.timeoutMs) : undefined,
-    })
+    const call = invoke<T>("api_request", { method, path, body: options.body ?? null })
+    const out = options.timeoutMs
+      ? await Promise.race([
+          call,
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`La petición IPC ${method} ${path} tardó más de ${Math.round(options.timeoutMs! / 1000)}s, puede que el backend esté ocupado o colgado`)), options.timeoutMs)),
+        ])
+      : await call
+    transportLog.info(`<- ${method} ${path} OK (${Math.round(performance.now() - startedAt)}ms)`, { transport: "tauri-ipc" })
+    return out
   } catch (err) {
     transportLog.error(`<- ${method} ${path} FALLÓ (${Math.round(performance.now() - startedAt)}ms)`, errorMessage(err))
-    if ((err as { name?: string })?.name === "TimeoutError") throw new Error(`La petición ${method} ${path} tardó demasiado; puede que el backend esté ocupado o colgado`)
-    throw err
+    throw new Error(typeof err === "string" ? err : `Backend IPC: ${method} ${path} falló`)
   }
-  const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
-  if (!res.ok) {
-    transportLog.error(`<- ${method} ${path} -> ${res.status} (${Math.round(performance.now() - startedAt)}ms)`, json.error?.message ?? "")
-    throw new Error(json.error?.message ?? `${method} ${path} -> ${res.status}`)
-  }
-  transportLog.info(`<- ${method} ${path} -> ${res.status} (${Math.round(performance.now() - startedAt)}ms)`, { transport: transportKind })
-  return json as T
 }
 
 export const api = {

@@ -1,5 +1,5 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event"
-import { api, inTauri } from "./transport"
+import { api, BACKEND_IPC_UNAVAILABLE, inTauri } from "./transport"
 import { createLogger, errorMessage } from "./logger"
 import type { AppEventEnvelope, BackendSession, ModelRefDTO, PermissionRequestDTO, VisibleChatMessage, ActivityPhase } from "../types/backend"
 
@@ -10,27 +10,6 @@ export interface SessionMessagesResult {
   busy?: boolean
   activityPhase?: ActivityPhase | null
   activityTool?: string | null
-}
-
-function subscribeSse(handler: (event: AppEventEnvelope) => void): UnlistenFn {
-  sessionLog.info("suscribiendo a eventos en vivo por SSE (/api/events)")
-  const source = new EventSource("/api/events")
-  source.onmessage = (message) => {
-    try {
-      const parsed = JSON.parse(String(message.data)) as AppEventEnvelope
-      if (parsed && typeof parsed === "object" && parsed.type && parsed.type !== "backend.connected") handler(parsed)
-    } catch (err) {
-      sessionLog.debug("evento SSE no interpretable; lo ignoro", errorMessage(err))
-    }
-  }
-  source.onerror = () => {
-    sessionLog.debug("SSE de eventos con error; el navegador reintentará solo y el chat sigue refrescando")
-  }
-  sessionLog.info("suscripción SSE a eventos activa")
-  return () => {
-    sessionLog.debug("cerrando suscripción SSE a eventos")
-    source.close()
-  }
 }
 
 export const sessionService = {
@@ -60,8 +39,8 @@ export const sessionService = {
 
   async onEvent(handler: (event: AppEventEnvelope) => void): Promise<UnlistenFn> {
     if (!inTauri()) {
-      sessionLog.info("fuera de Tauri: uso SSE para los eventos en vivo en vez del puente de escritorio")
-      return subscribeSse(handler)
+      sessionLog.error("sin Tauri no hay eventos en vivo: el backend emite por IPC a Rust y Rust los reenvía con opencode://event, sin SSE ni HTTP")
+      throw new Error(BACKEND_IPC_UNAVAILABLE)
     }
     sessionLog.info("suscribiendo a eventos en vivo opencode://event")
     try {

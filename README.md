@@ -29,6 +29,8 @@ El backend **no es un servidor aparte**: no hay HTTP, ni puerto, ni token en la 
 
 **Por qué el worker sigue siendo un proceso hijo y no un hilo de Rust (honestidad técnica):** el backend y `@opencode/sdk` son Node/Bun (`node:fs`, `child_process`, `worker_threads`, addons nativos `.node` de pty/photon/watcher, `bun:sqlite`); un runtime JS embebido en Rust (Boa/QuickJS/V8 sin Node) no puede ejecutarlo. La única vía a un solo proceso OS sería linkar libnode completo (~90MB, ABI exacto por plataforma) dentro del binario Rust: desproporcionado y frágil frente a empaquetar el worker dentro del bundle. El resultado práctico cumple el objetivo: **un único instalable/ejecutable visible** (`.app`, instalador NSIS o AppImage de un solo archivo), ningún servidor escuchando, nada que configurar, y ciclo de vida atado a Rust — al salir de la app se cierra stdin y el worker apaga limpio por EOF (sin huérfanos); si el worker muere, el hilo lector libera las peticiones pendientes con error y el siguiente `api_request` lo relanza.
 
+La webview **no hace ninguna petición HTTP al backend**: `src/services/transport.ts` solo usa `invoke("api_request")` de Tauri, los eventos llegan por `opencode://event` y no hay proxy de Vite ni fallback `fetch`/`EventSource`. Abrir Vite solo en un navegador no conecta con ningún backend (el worker solo existe como hijo IPC de Rust): la app se arranca con `pnpm tauri dev`, y si la UI se ejecuta fuera de Tauri falla enseguida con ese aviso en vez de martillear un puerto que nunca se abre.
+
 El servidor HTTP con token + SSE (`backend/src/http/ApiServer.ts`) queda solo como herramienta de desarrollo opt-in (`MEDFEX_TRANSPORT=http`, p. ej. `npm run backend:dev` en terminal o los smokes). Ambas vías comparten el mismo `RequestDispatcher` (sin transporte).
 
 ## Estructura (por capas)
@@ -36,7 +38,7 @@ El servidor HTTP con token + SSE (`backend/src/http/ApiServer.ts`) queda solo co
 ```
 src/                          # Frontend (sin UI por ahora)
   services/                   # Fachada que consumirá la UI
-    transport.ts              #   invoke Tauri (o fetch en dev sin Tauri)
+    transport.ts              #   invoke Tauri (único transporte; sin HTTP)
     sessionService.ts         #   sesiones, prompts, permisos, eventos en vivo
     promotionService.ts       #   campañas, borradores, aprobación, toolchain
     catalogService.ts         #   agentes, skills, modelos, MCPs, salud
