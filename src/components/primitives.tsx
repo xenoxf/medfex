@@ -3,15 +3,19 @@ import { Search, X } from "lucide-react"
 
 type BannerTone = "warn" | "err" | "info" | "ok"
 
-export function campaignTitle(campaign: { slug: string; input?: { targetName?: string; appName?: string; prompt?: string } }): string {
-  if (campaign.input?.targetName?.trim()) return campaign.input.targetName.trim()
-  if (campaign.input?.appName?.trim()) return campaign.input.appName.trim()
-  const prompt = campaign.input?.prompt?.trim().split("\n")[0]?.trim() ?? ""
-  if (!prompt) return campaign.slug
-  if (prompt.length <= 56) return prompt
-  const cut = prompt.slice(0, 56)
+function truncateTitle(text: string): string {
+  if (text.length <= 56) return text
+  const cut = text.slice(0, 56)
   const lastSpace = cut.lastIndexOf(" ")
   return `${(lastSpace > 24 ? cut.slice(0, lastSpace) : cut).trim()}…`
+}
+
+export function campaignTitle(campaign: { slug: string; input?: { targetName?: string; appName?: string; prompt?: string } }): string {
+  if (campaign.input?.targetName?.trim()) return truncateTitle(campaign.input.targetName.trim())
+  if (campaign.input?.appName?.trim()) return truncateTitle(campaign.input.appName.trim())
+  const prompt = campaign.input?.prompt?.trim().split("\n")[0]?.trim() ?? ""
+  if (!prompt) return campaign.slug
+  return truncateTitle(prompt)
 }
 
 export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {

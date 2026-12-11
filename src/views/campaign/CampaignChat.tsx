@@ -92,7 +92,6 @@ function contentTextOf(content: unknown): string {
 
 function formatDuration(ms: number | undefined): string {
   if (ms === undefined || !Number.isFinite(ms) || ms < 0) return ""
-  if (ms < 1000) return `${Math.round(ms)}ms`
   return `${(ms / 1000).toFixed(1)}s`
 }
 
@@ -349,7 +348,7 @@ function friendlyAgentError(message: ChatMessage, t: Dict): string {
 }
 
 function ActivityBubble({ view, t }: { view: ActivityView; t: Dict }) {
-  const [open, setOpen] = useState(Boolean(view.live))
+  const [open, setOpen] = useState(false)
   if (view.activityKind === "reasoning") {
     return (
       <div className="msg msg-assistant">
@@ -378,7 +377,7 @@ function ActivityBubble({ view, t }: { view: ActivityView; t: Dict }) {
           {view.summary && <span className="tool-summary">{view.summary}</span>}
           <span className="spacer" />
           {view.durationMs !== undefined && <span className="tool-duration">{formatDuration(view.durationMs)}</span>}
-          <span className={`agent-activity-status${status === "completed" ? " agent-activity-status-ok" : status === "error" ? " agent-activity-status-err" : ""}`}>
+          <span title={status === "error" ? t.activityStepFailed : undefined} className={`agent-activity-status${status === "completed" ? " agent-activity-status-ok" : status === "error" ? " agent-activity-status-err" : ""}`}>
             {status === "running" ? <Loader2 size={13} className="spin" /> : status === "error" ? <X size={14} /> : <Check size={14} />}
           </span>
           {hasBody && (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}
@@ -394,17 +393,16 @@ function ActivityBubble({ view, t }: { view: ActivityView; t: Dict }) {
   )
 }
 
-function ActivityGroup({ campaign, messages, t, existingUrls, locale }: { campaign: Campaign; messages: ChatMessage[]; t: Dict; existingUrls?: Set<string>; locale?: string }) {
-  const [open, setOpen] = useState(messages.some((m) => m.toolStatus === "running"))
-  const title = messages.length === 1 ? t.activityGroupOne : t.activityGroupTitle.replace("{count}", String(messages.length))
+function ActivityDisclosure({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
   return (
     <div className="activity-run">
       <button type="button" className="activity-run-head" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         <Wrench size={14} />
-        <span>{title}</span>
+        <span>{label}</span>
       </button>
-      {open && messages.map((m) => <MessageBubble key={m.id} campaign={campaign} message={m} t={t} existingUrls={existingUrls} locale={locale} />)}
+      {open && children}
     </div>
   )
 }
@@ -1070,6 +1068,31 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     )
   }
 
+  const renderLiveActivity = (item: LiveActivity) => (
+    <ActivityBubble
+      key={item.key}
+      t={t}
+      view={{
+        activityKind: item.kind,
+        text: item.text,
+        toolName: item.toolName,
+        category: item.category,
+        status: item.status,
+        summary: item.summary || (item.kind === "tool" && item.text ? summarizeToolInputForEvent(item.text) : undefined),
+        inputDetail: item.inputDetail || (item.kind === "tool" && item.text ? item.text : undefined),
+        output: item.output,
+        live: true,
+      }}
+    />
+  )
+
+  const streamingTrimmed = streaming.trim()
+  const streamingPersisted = streamingTrimmed.length > 0 && messages.some((m) => {
+    if (m.role !== "assistant" || m.kind === "activity" || m.kind === "error") return false
+    const persisted = (m.text ?? "").trim()
+    return persisted.length > 0 && (persisted === streamingTrimmed || streamingTrimmed.startsWith(persisted) || persisted.startsWith(streamingTrimmed))
+  })
+
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
       <div className="chat-scroll" ref={scrollRef} onScroll={onChatScroll} aria-label={t.campaignSections} aria-busy={showChatSkeleton || undefined}>
@@ -1081,31 +1104,23 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
           )}
           {timelineGroups.map((group) =>
             group.kind === "activity" && group.messages.length > 1
-              ? <ActivityGroup key={`activity-${group.messages[0]!.id}`} campaign={campaign} messages={group.messages} t={t} existingUrls={existingUrls} locale={locale} />
+              ? (
+                <ActivityDisclosure key={`activity-${group.messages[0]!.id}`} label={t.activityGroupTitle.replace("{count}", String(group.messages.length))}>
+                  {group.messages.map((m) => <MessageBubble key={m.id} campaign={campaign} message={m} t={t} existingUrls={existingUrls} locale={locale} />)}
+                </ActivityDisclosure>
+              )
               : group.kind === "activity"
                 ? <MessageBubble key={group.messages[0]!.id} campaign={campaign} message={group.messages[0]!} t={t} existingUrls={existingUrls} locale={locale} />
                 : group.kind === "message"
                   ? <MessageBubble key={group.message.id} campaign={campaign} message={group.message} t={t} existingUrls={existingUrls} locale={locale} />
                   : <ProgressCard key={group.progress.id} item={group.progress} />,
           )}
-          {liveVisible.map((item) => (
-            <ActivityBubble
-              key={item.key}
-              t={t}
-              view={{
-                activityKind: item.kind,
-                text: item.kind === "reasoning" ? item.text : item.text,
-                toolName: item.toolName,
-                category: item.category,
-                status: item.status,
-                summary: item.summary || (item.kind === "tool" && item.text ? summarizeToolInputForEvent(item.text) : undefined),
-                inputDetail: item.inputDetail || (item.kind === "tool" && item.text ? item.text : undefined),
-                output: item.output,
-                live: true,
-              }}
-            />
-          ))}
-          {streaming && (
+          {liveVisible.length > 1 ? (
+            <ActivityDisclosure label={t.activityGroupTitle.replace("{count}", String(liveVisible.length))}>
+              {liveVisible.map(renderLiveActivity)}
+            </ActivityDisclosure>
+          ) : liveVisible.map(renderLiveActivity)}
+          {streaming && !streamingPersisted && (
             <div className="msg msg-assistant">
               {parseChatSegments(streaming).map((segment, i) =>
                 segment.kind === "login"
@@ -1120,6 +1135,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
               <Loader2 size={13} className="spin activity-pulse" />
               <span>{activityLabel}</span>
               {activity && <span className="activity-elapsed">{formatElapsed(nowTs - activity.startedAt)}</span>}
+              <span className="muted">{t.busyHint}</span>
             </div>
           )}
           {permissions.map((p) => (
@@ -1172,8 +1188,9 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
               <Paperclip size={15} />
               <input type="file" multiple hidden onChange={(e) => { const list = e.target.files; e.target.value = ""; if (list?.length) void onAttach(Array.from(list)) }} />
             </label>
-            <button className={`btn btn-icon${listening ? " mic-on" : ""}`} onClick={() => void toggleMic()} disabled={!micEnabled || transcribing} aria-label={transcribing ? t.micTranscribing : listening ? t.listeningStop : t.dictationStart} aria-pressed={listening} title={!captureSupported || sttCheckFailed ? t.sttUnavailable : sttStatus && !sttStatus.available ? t.sttUnavailable : t.dictationStart}>
+            <button className={`btn ${micEnabled || listening || transcribing ? "btn-icon" : "btn-sm"}${listening ? " mic-on" : ""}`} onClick={() => void toggleMic()} disabled={!micEnabled || transcribing} aria-label={transcribing ? t.micTranscribing : listening ? t.listeningStop : t.dictationStart} aria-pressed={listening} title={!captureSupported || sttCheckFailed ? t.sttUnavailable : sttStatus && !sttStatus.available ? t.sttUnavailable : t.dictationStart}>
               {transcribing ? <Loader2 size={15} className="spin" /> : listening ? <MicOff size={15} /> : <Mic size={15} />}
+              {!micEnabled && !listening && !transcribing && <span>{t.micUnavailableShort}</span>}
             </button>
             <span className="spacer" />
             <ModelSelector current={currentModel} switching={switchingModel} onSelectModel={handleSelectModel} />

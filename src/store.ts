@@ -9,6 +9,29 @@ export type View =
   | { kind: "new" }
   | { kind: "campaign"; id: string }
 
+const VIEW_STORAGE_KEY = "medfex:view"
+
+function loadView(): View {
+  try {
+    const raw = window.sessionStorage.getItem(VIEW_STORAGE_KEY)
+    if (!raw) return { kind: "board" }
+    const parsed = JSON.parse(raw) as View
+    if (parsed?.kind === "campaign" && typeof parsed.id === "string" && parsed.id) return parsed
+    if (parsed?.kind === "new") return parsed
+    return { kind: "board" }
+  } catch {
+    return { kind: "board" }
+  }
+}
+
+function saveView(view: View): void {
+  try {
+    window.sessionStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify(view))
+  } catch {
+    return
+  }
+}
+
 interface AppState {
   view: View
   campaigns: Campaign[]
@@ -23,7 +46,7 @@ interface AppState {
 const storeLog = createLogger("store")
 
 export const useAppStore = create<AppState>((set, get) => ({
-  view: { kind: "board" },
+  view: loadView(),
   campaigns: [],
   backendOk: null,
   prefs: loadPreferences(),
@@ -35,6 +58,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   setView: (view) => {
     storeLog.info(`cambio de vista -> ${view.kind}${view.kind === "campaign" ? `:${view.id}` : ""}`)
+    saveView(view)
     set({ view })
   },
   refreshCampaigns: async () => {

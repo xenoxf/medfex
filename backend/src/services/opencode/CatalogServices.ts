@@ -1,6 +1,9 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import { badRequest } from "../errors.js"
+import { createLogger } from "../logger.js"
 import { MUSE_EMBER_FREE_REFS } from "../config/ConfigService.js"
+
+const catalogLog = createLogger("catalog")
 
 export class AgentService {
   constructor(private readonly hosts: OpenCodeHostService) {}
@@ -35,8 +38,16 @@ export class ModelService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async list(directory?: string, types?: string[]) {
     const host = await this.hosts.ensure()
-    if (!directory && !types?.length) return host.model.list()
-    return host.model.list({ ...(directory ? { location: { directory } } : {}), types } as never)
+    const call = () => (!directory && !types?.length ? host.model.list() : host.model.list({ ...(directory ? { location: { directory } } : {}), types } as never)) as Promise<{ data?: unknown }>
+    const first = await call()
+    if (Array.isArray(first?.data) && first.data.length === 0) {
+      catalogLog.warn("el catálogo de modelos llegó vacío al arrancar; reintento tras una breve espera")
+      await new Promise((resolve) => setTimeout(resolve, 1_200))
+      const second = await call()
+      if (Array.isArray(second?.data) && second.data.length > 0) return second as never
+      return first as never
+    }
+    return first as never
   }
   async default() {
     const ref = MUSE_EMBER_FREE_REFS[0]

@@ -48,9 +48,13 @@ function extractMeta(allText: string) {
   const github = urls.find((u) => /github\.com/.test(u))
   const targetUrl = urls.find((u) => u !== github)
   const email = allText.match(/[\w.+-]+@[\w-]+\.[\w.]+/)?.[0]
-  const nameMatch = allText.match(/(?:nombre|name|producto|negocio|marca|tienda|perfil|app)[:=]\s*([^\n]{2,60})/i)
+  const nameMatch = allText.match(/(?:nombre|name|producto|negocio|marca|tienda|perfil|app)[:=]\s*([^\n(]{2,60})/i)
+  const rawName = (nameMatch?.[1]?.split(",")[0]?.trim() ?? "")
+  const nameCut = rawName.length > 40 ? rawName.slice(0, 40) : rawName
+  const nameSpace = nameCut.lastIndexOf(" ")
+  const targetName = (rawName.length > 40 && nameSpace > 10 ? nameCut.slice(0, nameSpace) : nameCut).trim() || undefined
   const locationMatch = allText.match(/(?:ubicación|ubicacion|zona|location|ciudad)[:=]\s*([^\n]{2,60})/i)
-  return { githubRepo: github, targetUrl, contactEmail: email, targetName: nameMatch?.[1]?.trim(), location: locationMatch?.[1]?.trim() }
+  return { githubRepo: github, targetUrl, contactEmail: email, targetName, location: locationMatch?.[1]?.trim() }
 }
 
 export default function NewCampaignView() {
@@ -356,13 +360,14 @@ export default function NewCampaignView() {
               </button>
             ))}
           </div>
+          {!websiteTouched && effectiveWebsiteMode === "existing" && <p className="muted" style={{ margin: "8px 0 0", fontSize: 12.5 }}>{t.websiteAutoExistingHint}</p>}
         </section>
 
         <div className="toolbar" style={{ marginTop: 22, marginBottom: 10 }}>
           <span className="section-title">{t.resourcesTitle}</span>
           <span className="spacer" />
           {PRESETS.map((p) => (
-            <button key={p.title} className="btn btn-sm" onClick={() => addModule(p.title)} disabled={modules.some((m) => m.title === p.title)}>
+            <button key={p.title} className="btn btn-sm" onClick={() => addModule(p.title)} disabled={modules.some((m) => m.title === p.title)} title={modules.some((m) => m.title === p.title) ? t.presetAlreadyAdded : undefined}>
               <Plus size={13} /> {t[p.labelKey]}
             </button>
           ))}

@@ -37,7 +37,11 @@ function statusText(t: Dict, status: CampaignStatus): string {
 const PAPER_TILTS = [-0.8, 0.6, -0.4, 0.9, -0.6]
 
 function fmtDate(ts: number, locale: string): string {
-  return new Date(ts).toLocaleDateString(locale, { day: "numeric", month: "short" })
+  const date = new Date(ts)
+  const options: Intl.DateTimeFormatOptions = date.getFullYear() === new Date().getFullYear()
+    ? { day: "numeric", month: "short" }
+    : { day: "numeric", month: "short", year: "numeric" }
+  return date.toLocaleDateString(locale, options)
 }
 
 function PaperCard({ campaign, index, onOpen, onDelete }: { campaign: Campaign; index: number; onOpen: () => void; onDelete: () => void }) {
@@ -73,17 +77,17 @@ function PaperCard({ campaign, index, onOpen, onDelete }: { campaign: Campaign; 
       title={rawDesc || undefined}
     >
       <div className="toolbar" style={{ gap: 6 }}>
-        <span className={`chip ${status.cls}`}>{status.text}</span>
+        <span className={`chip ${status.cls}`} title={campaign.status === "waiting" ? t.statusWaitingHint : undefined}>{status.text}</span>
         <span className="spacer" />
         <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{fmtDate(campaign.createdAt, locale)}</span>
         {!confirming && (
           <button
-            className="btn btn-ghost btn-sm btn-icon"
+            className="btn btn-ghost btn-sm"
             aria-label={t.deleteCampaignAria.replace("{name}", title)}
             title={t.deleteCampaign}
             onClick={(e) => { stop(e); setConfirming(true) }}
           >
-            <Trash2 size={14} />
+            <Trash2 size={14} /> {t.deleteShort}
           </button>
         )}
       </div>

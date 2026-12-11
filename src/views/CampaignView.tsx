@@ -156,7 +156,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
           <ArrowLeft size={14} /> {t.campaigns}
         </button>
         <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }} title={campaign.input?.prompt?.trim().split("\n")[0]?.trim() || campaignTitle(campaign)}>{campaignTitle(campaign)}</h1>
-        <span className={`chip ${status.cls}`}>{status.text}</span>
+        <span className={`chip ${status.cls}`} title={campaign.status === "waiting" ? t.statusWaitingHint : undefined}>{status.text}</span>
         <span className="spacer" />
         {confirmingDelete ? (
           <>
