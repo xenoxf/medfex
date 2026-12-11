@@ -60,6 +60,8 @@ export interface Campaign {
   draftIDs: string[]
 }
 
+export type LoginTier = "none" | "agent-account" | "user-login"
+
 export type ChannelKind = "launch" | "community" | "directory" | "social" | "marketplace"
 export type AutomationMode = "api" | "browser" | "computer_use" | "manual"
 
@@ -71,6 +73,7 @@ export interface PromotionChannel {
 
   automation: AutomationMode
   needsAccount: boolean
+  loginTier?: LoginTier
 
   riskLevel: "low" | "medium" | "high"
   bestFor: string[]

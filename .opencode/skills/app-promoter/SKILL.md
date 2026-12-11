@@ -28,6 +28,11 @@ Por cada canal aprobado para redactar, crea `drafts/<channel-id>.md`:
 ## Fase 1.5 — Reserva las colas el día 1
 Los launch gratuitos tienen cola (TinyLaunch ~4 semanas, MakerHunt meses…). Nada más elegir canales: registra cada reserva con fecha en el calendario de la campaña (ScheduleService vía API: `bookQueue` / revisión semanal con `weeklyReview`). Cuando llegue la fecha, el sistema despierta la sesión y ejecuta ese launch sin que nadie lo pida otra vez.
 
+## Fase 1.6 — Orden de ejecución con menos clics (obligatorio)
+Antes de publicar, ordena los canales por nivel de login (el kickoff ya los trae anotados):
+- **Fase 1 — cero clics**: primero todo lo que no necesita a la persona: canales sin cuenta (`loginTier=none`) y canales donde la app crea la cuenta del producto con el email del brief (`agent-account`). Publica y verifica uno a uno hasta agotar la fase o documentar cada bloqueo. Prohibido emitir bloques `medfex-login` durante esta fase.
+- **Fase 2 — sesión de la persona, solo al final**: con la Fase 1 completa, agrupa en un solo mensaje los canales que exigen su cuenta personal/OAuth (`user-login`: LinkedIn, X, YouTube, GitHub Discussions…) con sus bloques `medfex-login`, explicando que el resto ya está publicado. Las cuentas del producto que creas tú no son «iniciar sesión» y nunca van a la Fase 2.
+
 ## Fase 3 — Assets y cuentas (autonomía)
 En campaña autónoma (la instrucción inicial autoriza todo) no hay espera de revisión:
 1. Crea los assets que falten: imágenes (herramienta de generación de imagen de tu modelo si existe, o capturas reales de la app con navegador/Computer Use) y video corto si tu modelo/herramientas lo permiten (generación de video o grabar el flujo real). Guárdalos en `resources/` con nombres claros por canal.

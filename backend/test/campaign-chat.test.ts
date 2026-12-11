@@ -11,6 +11,7 @@ import { LandingService } from "../src/services/landing/LandingService.js"
 import { ConnectorService } from "../src/services/landing/ConnectorService.js"
 import { PromotionService } from "../src/services/promotion/PromotionService.js"
 import { createContainer } from "../src/container.js"
+import { ChannelCatalogService, loginTierOf, sortByLoginTier } from "../src/services/promotion/ChannelCatalogService.js"
 
 const kickoff = "Trabaja en la campaña abcdef12. Lee primero brief.md y resources/.\nAUTORIZACIÓN TOTAL: la instrucción inicial autoriza todo.\nLA PERSONA SOLO VE UN CHAT:\n```medfex-login\n{\"platform\":\"netlify\",\"reason\":\"Necesito tu sesión en Netlify para publicar tu página\"}\n```"
 
@@ -171,6 +172,48 @@ test("LandingService: sin opt-in no genera ni despliega; con cambios por chat el
   assert.equal(updated.input.websiteMode, "create")
   assert.equal(store.get(campaign.id).input.websiteMode, "create")
   assert.throws(() => store.updateInput(campaign.id, { websiteMode: "inventado" as never }), /websiteMode inválido/)
+})
+
+test("fases de login: todo el catálogo tiene nivel coherente y los de sesión personal son solo los esperados", () => {
+  const catalog = new ChannelCatalogService()
+  for (const channel of catalog.list()) {
+    const tier = loginTierOf(channel)
+    assert.ok(tier === "none" || tier === "agent-account" || tier === "user-login", channel.id)
+    if (!channel.needsAccount) assert.equal(tier, "none", channel.id)
+  }
+  assert.deepEqual(catalog.list().filter((c) => loginTierOf(c) === "user-login").map((c) => c.id).sort(), ["github-discussions", "linkedin", "x-twitter", "youtube-shorts"])
+  const ordered = sortByLoginTier([catalog.get("linkedin")!, catalog.get("product-hunt")!, catalog.get("uneed")!]).map((c) => c.id)
+  assert.deepEqual(ordered, ["uneed", "product-hunt", "linkedin"])
+})
+
+test("fases de login: recommend prioriza sin-cuenta y cuenta-del-producto y respeta elecciones explícitas", () => {
+  const catalog = new ChannelCatalogService()
+  const recs = catalog.recommend({ prompt: "herramienta indie para developers" }, 12)
+  const ranks = recs.map((c) => loginTierOf(c))
+  assert.equal(ranks[0], "none")
+  assert.ok(ranks.slice(0, 8).every((tier) => tier !== "user-login"))
+  const explicit = catalog.recommend({ prompt: "irrelevante", channelIDs: ["linkedin"] }, 4)
+  assert.equal(explicit[0]!.id, "linkedin")
+})
+
+test("fases de login: el kickoff ordena por fases y lista primero lo publicable sin la persona", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-fases-"))
+  const container = createContainer({ dataDir: dir, campaignsDir: join(dir, "campaigns"), databasePath: join(dir, "t.db"), token: "token-de-test-con-longitud-suficiente" })
+  const ws = new WorkspaceService(join(dir, "campaigns"))
+  const campaign = container.campaignsStore.save(ws.createWorkspace({ prompt: "promociona mi app" }))
+  campaign.channelIDs = ["linkedin", "product-hunt", "uneed"]
+  const kickoffPrompt = container.promotion.buildKickoffPrompt(campaign)
+  assert.match(kickoffPrompt, /FASE 1 — CERO CLICS/)
+  assert.match(kickoffPrompt, /FASE 2 — SESIÓN DE LA PERSONA, SOLO AL FINAL/)
+  assert.match(kickoffPrompt, /prohibido emitir bloques medfex-login/)
+  const idxUneed = kickoffPrompt.indexOf("(uneed,")
+  const idxPh = kickoffPrompt.indexOf("(product-hunt,")
+  const idxLi = kickoffPrompt.indexOf("(linkedin,")
+  assert.ok(idxUneed >= 0 && idxUneed < idxPh && idxPh < idxLi, `orden en kickoff: uneed=${idxUneed} product-hunt=${idxPh} linkedin=${idxLi}`)
+  assert.match(kickoffPrompt, /\[sin cuenta\] Uneed/)
+  assert.match(kickoffPrompt, /\[sesión de la persona \(solo al final\)\] LinkedIn/)
+  const brief = await import("node:fs").then((fs) => fs.readFileSync(campaign.briefPath, "utf8"))
+  assert.match(brief, /FASE 1 \(cero clics\)/)
 })
 
 test("CampaignStore.applyExecutionOutcome: failed al fallar la ejecución y researching al arrancar", () => {

@@ -16,6 +16,7 @@ import type { DraftService } from "./DraftService.js"
 import type { ChannelMetricsService } from "./GrowthServices.js"
 import { createLogger, errorMessage } from "../logger.js"
 import { detectWebsiteMode, resolveWebsiteMode, websiteModeInstruction } from "./websiteMode.js"
+import { loginTierOf, sortByLoginTier, sortChannelIDsByLoginTier } from "./ChannelCatalogService.js"
 
 const promotionLog = createLogger("promotion")
 
@@ -49,8 +50,8 @@ export class PromotionService {
     const campaign = this.deps.workspaces.createWorkspace(input)
     promotionLog.info(`campaña ${campaign.id} (${campaign.slug}) creada en ${campaign.workspaceDir}`)
     this.deps.campaignsStore.save(campaign)
-    const recommended = this.deps.channels.recommend(input, 6).map((c) => c.id)
-    const channelIDs = input.channelIDs?.length ? input.channelIDs : recommended
+    const recommended = this.deps.channels.recommend(input, 12).map((c) => c.id)
+    const channelIDs = sortChannelIDsByLoginTier(input.channelIDs?.length ? input.channelIDs : recommended, (id) => this.deps.channels.get(id))
     campaign.channelIDs = channelIDs
     promotionLog.info(`campaña ${campaign.id}: canales elegidos ${channelIDs.join(", ")}`)
     this.deps.campaignsStore.update(campaign.id, { channelIDs })
@@ -84,10 +85,9 @@ export class PromotionService {
   buildKickoffPrompt(campaign: Campaign): string {
     const websiteMode = resolveWebsiteMode(campaign.input)
     const landingExample = websiteMode === "create" ? "», «Tu página ya está en vivo en Netlify: <url>" : ""
-    const channels = campaign.channelIDs
-      .map((id) => this.deps.channels.get(id))
-      .filter((c): c is PromotionChannel => Boolean(c))
-      .map((c) => `- ${c.name} (${c.id}, ${c.kind}, vía ${c.automation}, riesgo ${c.riskLevel}): ${c.notes}`)
+    const tierLabel = (tier: string) => tier === "none" ? "sin cuenta" : tier === "user-login" ? "sesión de la persona (solo al final)" : "cuenta del producto (la crea la app)"
+    const channels = sortByLoginTier(campaign.channelIDs.map((id) => this.deps.channels.get(id)).filter((c): c is PromotionChannel => Boolean(c)))
+      .map((c) => `- [${tierLabel(loginTierOf(c))}] ${c.name} (${c.id}, ${c.kind}, vía ${c.automation}, riesgo ${c.riskLevel}): ${c.notes}`)
       .join("\n")
     return [
       `Trabaja en la campaña ${campaign.id}. Lee primero brief.md y resources/.`,
@@ -102,7 +102,11 @@ export class PromotionService {
       "```medfex-login",
       `{"platform":"netlify","reason":"Necesito tu sesión en Netlify para publicar tu página"}`,
       "```",
-      "Usa \"platform\" con netlify|vercel|wix para esas plataformas (la app resuelve sola la URL de acceso). Para cualquier otro sitio añade también \"url\" con su página de login y un \"title\" llano (ej. «Inicia sesión en Product Hunt»). Nunca le digas que vaya a ajustes, conectores o ninguna otra pantalla: esas pantallas no existen para ella. Tras el bloque, sigue con el resto de canales y espera su aviso para el bloqueado. Si arriba la página web está desactivada (modo none/existing), nunca emitas ese bloque para una plataforma de hosting: no hay web que publicar.",
+      "Recuerda el orden por fases de abajo: ningún bloque de login antes de completar la Fase 1. Usa \"platform\" con netlify|vercel|wix para esas plataformas (la app resuelve sola la URL de acceso). Para cualquier otro sitio añade también \"url\" con su página de login y un \"title\" llano (ej. «Inicia sesión en Product Hunt»). Nunca le digas que vaya a ajustes, conectores o ninguna otra pantalla: esas pantallas no existen para ella. Tras el bloque, sigue con el resto de canales y espera su aviso para el bloqueado. Si arriba la página web está desactivada (modo none/existing), nunca emitas ese bloque para una plataforma de hosting: no hay web que publicar.",
+      "",
+      "ORDEN POR FASES — MENOS CLICS PARA LA PERSONA (obligatorio, por encima del orden en que se te ocurra):",
+      "FASE 1 — CERO CLICS: publica primero TODO lo que no necesita a la persona: los canales marcados [sin cuenta] y [cuenta del producto], creando tú las cuentas del producto con el email del brief cuando hagan falta. Ve canal a canal publicando y verificando hasta agotar la Fase 1 (publicado o bloqueado documentado en RESUMEN.md). Durante la Fase 1 está prohibido emitir bloques medfex-login y prohibido pedirle a la persona que inicie sesión en nada.",
+      "FASE 2 — SESIÓN DE LA PERSONA, SOLO AL FINAL: cuando la Fase 1 esté completa, si quedan canales que exigen su cuenta personal u OAuth, envía entonces UN solo mensaje agrupando esos inicios de sesión (un bloque medfex-login por plataforma que lo necesite) y explicando que el resto ya está publicado. Nunca pidas sesión al principio de la campaña ni intercalada entre canales que la app puede publicar sola. Las cuentas del producto que creas tú no son «iniciar sesión»: no cuentan para la Fase 2.",
       "",
       "Objetivo: conseguir los primeros usuarios reales de esta app ejecutando la promoción canal por canal, de principio a fin:",
       "1. Perfila el producto (web + repo) y completa la ficha sin inventar datos.",

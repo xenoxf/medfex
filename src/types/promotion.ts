@@ -45,6 +45,8 @@ export interface Campaign {
   draftIDs: string[]
 }
 
+export type LoginTier = "none" | "agent-account" | "user-login"
+
 export interface PromotionChannel {
   id: string
   name: string
@@ -52,6 +54,7 @@ export interface PromotionChannel {
   kind: "launch" | "community" | "directory" | "social" | "marketplace"
   automation: "api" | "browser" | "computer_use" | "manual"
   needsAccount: boolean
+  loginTier?: LoginTier
   riskLevel: "low" | "medium" | "high"
   bestFor: string[]
   rulesUrl?: string

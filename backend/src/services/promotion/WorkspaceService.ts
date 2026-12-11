@@ -107,8 +107,9 @@ export class WorkspaceService {
       input.autonomous !== false
         ? "3. Publica directamente (navegador/MCPs primero, Computer Use si no llega) y verifica cada alta."
         : "3. Publica solo los borradores que la persona apruebe.",
-      "4. Al terminar, deja un resumen en `RESUMEN.md`: ficha, canales, cuentas creadas, URLs publicadas y bloqueos técnicos.",
-      "5. La persona solo ve el chat de la campaña (sin paneles ni pestañas): cuéntale cada avance en mensajes cortos y llanos («Subí tu app a …», «Creé tu cuenta en …»). Si necesita iniciar sesión en algún sitio, escribe en el chat el bloque ```medfex-login {\"platform\":\"netlify\"}``` (o con \"url\" y \"title\" para otros sitios) y continúa cuando te avise desde ahí que ya inició sesión.",
+      "4. Orden por fases, menos clics para la persona: FASE 1 (cero clics) publica primero todo lo que no necesita sesión suya (canales sin cuenta y cuentas del producto que crees con el email del brief); prohibido pedirle login durante la Fase 1. FASE 2 (solo al final, con la Fase 1 completa) agrupa en un solo mensaje los inicios de sesión que de verdad exijan su cuenta personal.",
+      "5. Al terminar, deja un resumen en `RESUMEN.md`: ficha, canales, cuentas creadas, URLs publicadas y bloqueos técnicos.",
+      "6. La persona solo ve el chat de la campaña (sin paneles ni pestañas): cuéntale cada avance en mensajes cortos y llanos («Subí tu app a …», «Creé tu cuenta en …»). Si necesita iniciar sesión en algún sitio (solo en la Fase 2), escribe en el chat el bloque ```medfex-login {\"platform\":\"netlify\"}``` (o con \"url\" y \"title\" para otros sitios) y continúa cuando te avise desde ahí que ya inició sesión.",
       "",
     ].filter((l) => l !== "").join("\n") + "\n"
     writeFileSync(briefPath, brief, "utf8")
