@@ -1,7 +1,7 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import { badRequest, requiredString } from "../errors.js"
 import { isAllowedModel } from "../config/ConfigService.js"
-import type { ModelRefInput, PermissionRuleInput, PromptAgentInput, PromptFileInput, PromptSkillInput } from "../../types/opencode.js"
+import type { JsonValueInput, ModelRefInput, PermissionRuleInput, PromptAgentInput, PromptFileInput, PromptSkillInput } from "../../types/opencode.js"
 import { createLogger, errorMessage } from "../logger.js"
 import { toVisibleChatMessages } from "./ChatMessageVisibility.js"
 
@@ -14,7 +14,7 @@ export interface CreateSessionInput {
 
   directory: string
   parentID?: string
-  metadata?: Record<string, unknown>
+  metadata?: { [key: string]: JsonValueInput }
   permissions?: PermissionRuleInput[]
 }
 
@@ -25,16 +25,13 @@ export interface PromptInput {
   skills?: PromptSkillInput[]
   delivery?: "steer" | "queue"
   resume?: boolean
-  metadata?: Record<string, unknown>
+  metadata?: { [key: string]: JsonValueInput }
 }
 
 export class SessionService {
   private promptObserver: ((sessionID: string, text: string) => void) | undefined
 
-  constructor(
-    private readonly hostService: OpenCodeHostService,
-    private readonly autoPermission = true,
-  ) {}
+  constructor(private readonly hostService: OpenCodeHostService) {}
 
   setPromptObserver(observer: (sessionID: string, text: string) => void): void {
     this.promptObserver = observer
@@ -58,15 +55,15 @@ export class SessionService {
 
   async create(input: CreateSessionInput) {
     requiredString(input?.directory, "directory (workspace)")
-    sessionLog.info(`creando sesión agente=${input.agent ?? "defecto"} título=${input.title ?? "sin título"} directorio=${input.directory} autoPermiso=${input.permissions ? "explícito" : this.autoPermission}`)
+    sessionLog.info(`creando sesión agente=${input.agent ?? "defecto"} título=${input.title ?? "sin título"} directorio=${input.directory} permisos=${input.permissions ? "explícitos" : "sin capa de sesión (Location/agente)"}`)
     return (await this.host()).sessions.create({
       title: input.title ?? null,
       agent: input.agent ?? null,
       model: input.model ?? null,
       location: { directory: input.directory },
       parentID: input.parentID ?? null,
-      metadata: (input.metadata ?? null) as never,
-      permissions: input.permissions ?? (this.autoPermission ? [{ action: "*", resource: "*", effect: "allow" }] : null),
+      metadata: input.metadata ?? null,
+      permissions: input.permissions ?? null,
     })
   }
 
@@ -97,9 +94,9 @@ export class SessionService {
     await (await this.host()).sessions.switchModel({ sessionID: this.assertSessionID(sessionID), model })
   }
 
-  async update(sessionID: string, patch: { title?: string; archived?: boolean; metadata?: Record<string, unknown>; permissions?: PermissionRuleInput[] }) {
+  async update(sessionID: string, patch: { title?: string; archived?: boolean; metadata?: { [key: string]: JsonValueInput }; permissions?: PermissionRuleInput[] }) {
     sessionLog.debug(`sesión ${sessionID}: actualizar ${JSON.stringify(Object.keys(patch))}`)
-    await (await this.host()).sessions.update({ sessionID: this.assertSessionID(sessionID), ...patch, metadata: patch.metadata as never })
+    await (await this.host()).sessions.update({ ...patch, metadata: patch.metadata, sessionID: this.assertSessionID(sessionID) })
   }
 
   async move(sessionID: string, directory: string, delivery?: "steer" | "queue") {
@@ -125,7 +122,7 @@ export class SessionService {
       skills: input.skills,
       delivery: input.delivery ?? null,
       resume: input.resume ?? null,
-      metadata: (input.metadata ?? undefined) as never,
+      metadata: input.metadata ?? undefined,
     })
   }
 
@@ -167,8 +164,8 @@ export class SessionService {
     await (await this.host()).experimental.session.wait({ sessionID: this.assertSessionID(sessionID) })
   }
 
-  async messages(sessionID: string, input: { limit?: number; order?: "asc" | "desc"; cursor?: string; type?: string } = {}) {
-    const raw = await (await this.host()).message.list({ sessionID: this.assertSessionID(sessionID), ...input } as never) as { data?: unknown; cursor?: unknown }
+  async messages(sessionID: string, input: { limit?: number; order?: "asc" | "desc"; cursor?: string; type?: "agent-switched" | "model-switched" | "location-switched" | "user" | "synthetic" | "system" | "skill" | "shell" | "assistant" | "compaction" | "idle" } = {}) {
+    const raw = await (await this.host()).message.list({ ...input, sessionID: this.assertSessionID(sessionID) })
     if (input.type) return raw
     const visible = toVisibleChatMessages(raw)
     sessionLog.debug(`mensajes visibles en sesión ${sessionID}: ${visible.data.length} (ocupado=${visible.busy})`)

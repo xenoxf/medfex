@@ -1,6 +1,6 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
 import { badRequest, requiredString } from "../errors.js"
-import type { PermissionDecision, PermissionRuleInput } from "../../types/opencode.js"
+import type { PermissionCreateInput, PermissionDecision } from "../../types/opencode.js"
 import { createLogger } from "../logger.js"
 
 const permissionLog = createLogger("permissions")
@@ -30,12 +30,14 @@ export class PermissionService {
     await (await this.hostService.ensure()).permission.reply({ sessionID, requestID, decision, message })
   }
 
-  async create(rule: PermissionRuleInput & { sessionID?: string }) {
-    requiredString(rule?.action, "action")
-    requiredString(rule?.resource, "resource")
-    requiredString(rule?.effect, "effect")
-    permissionLog.info(`creando regla de permiso ${rule.action} sobre ${rule.resource} (${rule.effect}) sesión=${rule.sessionID ?? "global"}`)
-    return (await this.hostService.ensure()).permission.create(rule as never)
+  async create(input: PermissionCreateInput) {
+    requiredString(input?.sessionID, "sessionID")
+    requiredString(input?.action, "action")
+    if (!Array.isArray(input?.resources) || input.resources.length === 0 || input.resources.some((r) => typeof r !== "string" || !r.trim())) {
+      throw badRequest("resources debe ser una lista no vacía de strings")
+    }
+    permissionLog.info(`creando petición de permiso ${input.action} sobre ${input.resources.join(", ")} sesión=${input.sessionID}`)
+    return (await this.hostService.ensure()).permission.create(input)
   }
 
   async savedList() {

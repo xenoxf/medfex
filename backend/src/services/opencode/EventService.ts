@@ -13,6 +13,7 @@ export class EventService {
   private static readonly BUFFER_MAX = 500
   private running = false
   private abort: AbortController | null = null
+  private loopPromise: Promise<void> | null = null
   private lastEventAt = 0
   droppedListeners = 0
   received = 0
@@ -31,8 +32,13 @@ export class EventService {
   async start(): Promise<void> {
     if (this.running) return
     this.running = true
+    this.abort = new AbortController()
     eventsLog.info("arrancando el stream de eventos del host (fan-out en proceso)")
-    void this.loop()
+    const runningLoop = this.loop()
+    this.loopPromise = runningLoop
+    void runningLoop.finally(() => {
+      if (this.loopPromise === runningLoop) this.loopPromise = null
+    }).catch(() => undefined)
   }
 
   async stop(): Promise<void> {
@@ -40,6 +46,11 @@ export class EventService {
     this.running = false
     this.abort?.abort()
     this.abort = null
+    const pending = this.loopPromise
+    if (pending) {
+      const finished = await Promise.race([pending.then(() => true).catch(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5_000))])
+      if (!finished) eventsLog.warn("el bucle de eventos no terminó en 5s tras abortar; quedará retirado cuando el stream cierre")
+    }
   }
 
   private async loop(): Promise<void> {
@@ -47,9 +58,9 @@ export class EventService {
     while (this.running) {
       try {
         const host = await this.hostService.ensure()
-        this.abort = new AbortController()
+        if (!this.abort || this.abort.signal.aborted) this.abort = new AbortController()
         eventsLog.info(`suscrito al stream de eventos del host (listeners=${this.listeners.size})`)
-        for await (const event of host.events.subscribe(undefined, { signal: this.abort.signal })) {
+        for await (const event of host.events.subscribe({ signal: this.abort.signal })) {
           this.received++
           this.lastEventAt = Date.now()
           backoffMs = 250

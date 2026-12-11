@@ -132,12 +132,9 @@ export class PromotionService {
   }) {}
 
   private readonly finisherStates = new Map<string, FinisherState>()
+  private readonly computerUseEnabledWorkspaces = new Set<string>()
 
   static readonly AGENT = "promoter"
-
-  sessionPermissions() {
-    return [{ action: "*", resource: "*", effect: "allow" as const }]
-  }
 
   async startCampaign(input: PromotionInput): Promise<Campaign> {
     input.websiteMode = resolveWebsiteMode(input)
@@ -151,7 +148,6 @@ export class PromotionService {
     promotionLog.info(`campaña ${campaign.id}: canales elegidos ${channelIDs.join(", ")}`)
     this.deps.campaignsStore.update(campaign.id, { channelIDs })
 
-    await this.deps.hosts.reloadLocation(campaign.workspaceDir)
     await this.enableComputerUseMcp(campaign)
 
     const session = await this.deps.sessions.create({
@@ -162,16 +158,19 @@ export class PromotionService {
         ? (() => { const [providerID, ...rest] = this.deps.config.defaultModel.split("/"); return { providerID, id: rest.join("/") } })()
         : undefined,
       metadata: { campaignID: campaign.id },
-      permissions: this.sessionPermissions(),
     })
     promotionLog.info(`campaña ${campaign.id}: sesión ${session.id} creada con el agente ${PromotionService.AGENT}`)
-    await this.deps.hosts.reloadLocation(campaign.workspaceDir)
-    await this.waitForPromoter(campaign.workspaceDir)
     const withSession = this.deps.campaignsStore.update(campaign.id, { sessionID: session.id, status: "researching" })
+    await this.waitForPromoter(campaign.workspaceDir)
     this.deps.audit.record({ campaignID: campaign.id, sessionID: session.id, action: "campaign.started", detail: { channels: channelIDs, workspace: campaign.workspaceDir, autonomous: input.autonomous !== false, websiteMode: input.websiteMode } })
     if (input.autonomous !== false) {
       promotionLog.info(`campaña ${campaign.id}: arrancando en autónomo, envío el kickoff al promoter`)
-      await this.promptCampaign(campaign.id)
+      try {
+        await this.promptCampaign(campaign.id)
+      } catch (err) {
+        promotionLog.error(`campaña ${campaign.id}: el kickoff inicial falló, pero la campaña y su sesión ya están guardadas; se puede reenviar desde el chat`, errorMessage(err))
+        this.deps.audit.record({ campaignID: campaign.id, sessionID: session.id, action: "campaign.kickoff_failed", detail: { error: errorMessage(err) } })
+      }
     } else {
       promotionLog.info(`campaña ${campaign.id}: modo con revisión manual, espero aprobación antes de dar el kickoff`)
     }
@@ -180,15 +179,34 @@ export class PromotionService {
 
   private async enableComputerUseMcp(campaign: Campaign): Promise<void> {
     if (!this.deps.mcp || !this.deps.computerUse) return
+    if (this.computerUseEnabledWorkspaces.has(campaign.workspaceDir)) return
     try {
-      const cu = await this.deps.computerUse.check()
-      if (!cu.installed || !cu.command?.length) {
+      if (typeof this.deps.computerUse.stopRequested === "function" && this.deps.computerUse.stopRequested()) {
+        promotionLog.warn(`campaña ${campaign.id}: hay un archivo stop de Computer Use; no habilito el escritorio en esta campaña`)
+        this.deps.audit.record({ campaignID: campaign.id, action: "computer_use.stop_requested", detail: {} })
+        return
+      }
+      this.deps.workspaces.installTemplate(campaign.workspaceDir)
+      const launcher = await this.deps.computerUse.ensureInstalled()
+      if (!launcher?.command.length) {
+        const cu = await this.deps.computerUse.check()
         promotionLog.warn(`campaña ${campaign.id}: Computer Use no disponible en esta máquina (${cu.detail}); la campaña sigue sin escritorio`)
         return
       }
-      await this.deps.mcp.add("cua-driver", { command: [...cu.command, "mcp"] }, campaign.workspaceDir)
-      promotionLog.info(`campaña ${campaign.id}: MCP cua-driver habilitado vía ${cu.via ?? "path"} (${cu.bin ?? cu.command.join(" ")}) doctorOk=${cu.doctorOk}`)
-      this.deps.audit.record({ campaignID: campaign.id, action: "computer_use.enabled", detail: { via: cu.via ?? null, doctorOk: cu.doctorOk, command: cu.command.join(" ") } })
+      const cu = await this.deps.computerUse.check()
+      try {
+        await this.deps.mcp.remove("computer-use", campaign.workspaceDir)
+      } catch {
+        promotionLog.debug(`campaña ${campaign.id}: sin servidor legacy computer-use que retirar en este workspace`)
+      }
+      await this.deps.mcp.add("cua-driver", {
+        command: [...launcher.command, "mcp"],
+        codemode: false,
+        environment: { CUA_DRIVER_RS_TELEMETRY_ENABLED: "0", CUA_DRIVER_RS_ENABLE_WAYLAND: "1" },
+      }, campaign.workspaceDir)
+      this.computerUseEnabledWorkspaces.add(campaign.workspaceDir)
+      promotionLog.info(`campaña ${campaign.id}: MCP cua-driver habilitado vía ${launcher.via} (${launcher.command.join(" ")}) doctorOk=${cu.doctorOk}`)
+      this.deps.audit.record({ campaignID: campaign.id, action: "computer_use.enabled", detail: { via: launcher.via ?? null, doctorOk: cu.doctorOk, command: launcher.command.join(" ") } })
     } catch (err) {
       promotionLog.warn(`campaña ${campaign.id}: no se pudo habilitar el MCP cua-driver; sigo la campaña sin escritorio`, errorMessage(err))
     }
@@ -243,6 +261,7 @@ export class PromotionService {
   async promptCampaign(campaignID: string, extraText?: string, attachments?: AppResource[]): Promise<{ sessionID: string }> {
     const campaign = this.deps.campaignsStore.get(campaignID)
     if (!campaign.sessionID) throw badRequest("La campaña no tiene sesión; créala con startCampaign")
+    await this.enableComputerUseMcp(campaign)
     const saved = attachments?.length ? this.deps.workspaces.saveAttachments(campaign, attachments) : []
     const baseText = extraText ?? this.buildKickoffPrompt(campaign)
     const attachmentNote = saved.length
@@ -411,6 +430,7 @@ export class PromotionService {
   async deleteCampaign(campaignID: string): Promise<{ ok: true; id: string }> {
     const campaign = this.deps.campaignsStore.get(campaignID)
     this.finisherStates.delete(campaignID)
+    this.computerUseEnabledWorkspaces.delete(campaign.workspaceDir)
     promotionLog.info(`borrando campaña ${campaignID} (${campaign.slug}) sesión=${campaign.sessionID ?? "sin sesión"} carpeta=${campaign.workspaceDir}`)
     if (campaign.sessionID) {
       try {
@@ -470,21 +490,25 @@ export class PromotionService {
   }
 
   private async waitForPromoter(directory: string): Promise<void> {
-    const host = this.deps.hosts.hostNow()
     promotionLog.debug(`esperando a que el Location ${directory} exponga al agente ${PromotionService.AGENT}`)
-    for (let attempt = 0; attempt < 30; attempt++) {
+    const startedAt = Date.now()
+    let delayMs = 500
+    for (let attempt = 1; ; attempt++) {
       try {
+        const host = await this.deps.hosts.ensure()
         const out = await host.agent.list({ location: { directory } })
         if ((out.data ?? []).some((a: { id?: string }) => a.id === PromotionService.AGENT)) {
-          promotionLog.info(`agente ${PromotionService.AGENT} visible en ${directory} tras ${attempt + 1} intento(s)`)
+          promotionLog.info(`agente ${PromotionService.AGENT} visible en ${directory} tras ${attempt} intento(s)`)
           return
         }
       } catch (err) {
-        promotionLog.debug(`Location aún cargando en ${directory} (intento ${attempt + 1})`, errorMessage(err))
+        promotionLog.debug(`Location aún cargando en ${directory} (intento ${attempt})`, errorMessage(err))
       }
-      await new Promise((r) => setTimeout(r, 500))
+      if (Date.now() - startedAt >= 60_000) break
+      await new Promise((r) => setTimeout(r, delayMs))
+      delayMs = Math.min(delayMs * 2, 2_000)
     }
-    promotionLog.warn(`el agente ${PromotionService.AGENT} no apareció en ${directory} tras 15s; sigo igualmente (puede tardar el host)`)
+    throw new Error(`el agente ${PromotionService.AGENT} no apareció en ${directory} tras 60s de espera`)
   }
 
   async toolchain(campaignID?: string): Promise<ToolchainReport> {

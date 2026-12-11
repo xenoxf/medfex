@@ -179,6 +179,7 @@ export interface FallbackDeps {
 export const MODEL_FALLBACK_CONTINUATION = "Nota interna de la app (no visible para la persona): la ruta anterior falló a mitad de camino y la app ya cambió de ruta por ti (Muse Ember 1.1 Free o, solo si ese falla, SubQ Savant 1.4 Free). Sigue la campaña desde donde iba: revisa el último mensaje, brief.md, RESUMEN.md y la carpeta drafts/ para saber qué queda pendiente, y continúa sin repetir lo ya hecho ni volver a pedir nada que ya tengas."
 
 export class ModelFallbackService {
+  private static readonly EPISODE_LIMIT = 200
   private readonly episodes = new Map<string, Episode>()
   private readonly maxAttempts: number
 
@@ -190,6 +191,7 @@ export class ModelFallbackService {
     const episode = this.episodes.get(sessionID)
     if (!episode) {
       this.episodes.set(sessionID, { tried: [], attempts: 0, locked: false, lastFailureAt: 0, lastPromptText: text })
+      this.pruneEpisodes(sessionID)
       return
     }
     episode.lastPromptText = text
@@ -197,6 +199,20 @@ export class ModelFallbackService {
       fallbackLog.info(`episodio de fallback reiniciado en sesión ${sessionID} (último fallo hace más de ${Math.round(MODEL_FALLBACK_EPISODE_RESET_MS / 60000)} min)`)
       episode.tried = []
       episode.attempts = 0
+    }
+  }
+
+  private pruneEpisodes(keepSessionID: string): void {
+    while (this.episodes.size > ModelFallbackService.EPISODE_LIMIT) {
+      let removed = false
+      for (const key of this.episodes.keys()) {
+        if (key === keepSessionID) continue
+        if (this.episodes.get(key)?.locked) continue
+        this.episodes.delete(key)
+        removed = true
+        break
+      }
+      if (!removed) return
     }
   }
 

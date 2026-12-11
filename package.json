@@ -16,7 +16,7 @@
     "backend:smoke:ipc": "tsx backend/scripts/smoke-ipc.ts",
     "sidecar:build": "node scripts/build-sidecar.mjs",
     "worker:build": "node scripts/build-sidecar.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p backend/tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p backend/tsconfig.json --noEmit && tsc -p backend/tsconfig.check.json",
     "typecheck:frontend": "tsc -p tsconfig.json --noEmit",
     "typecheck:backend": "tsc -p backend/tsconfig.json --noEmit",
     "test": "tsx --test backend/test/*.test.ts src/views/campaign/modelList.test.ts src/views/campaign/loginBlock.test.ts",

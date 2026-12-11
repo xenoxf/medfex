@@ -86,7 +86,7 @@ export class AppContainer {
     this.config = this.configService.config
     this.hosts = new OpenCodeHostService(this.config)
     this.events = new EventService(this.hosts)
-    this.sessions = new SessionService(this.hosts, this.config.autoPermission)
+    this.sessions = new SessionService(this.hosts)
     this.permissions = new PermissionService(this.hosts)
     this.agents = new AgentService(this.hosts)
     this.skills = new SkillService(this.hosts)

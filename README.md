@@ -91,7 +91,7 @@ scripts/build-sidecar.mjs     # genera src-tauri/binaries/medfex-backend-<triple
 
 - **Agente `promoter`** (auto-permiso total por configuración del usuario): perfila la oferta (categoría + objetivo) → investiga canales de su mercado (delega en `researcher`) → escribe borradores distintos por canal → publica en autonomía por fases (delega en `publisher` vía navegador o `computer-operator` vía escritorio).
 - **MCPs declarados** en `.opencode/opencode.jsonc`:
-  - `playwright` (`npx -y @playwright/mcp@latest`) — activo por defecto, headed.
+  - `playwright` (`npx -y @playwright/mcp@0.0.87`) — activo por defecto, headed.
   - `cua-driver` (`cua-driver mcp`) — la app lo resuelve por `MEDFEX_COMPUTER_USE_BIN`/`CUA_DRIVER_PATH`, PATH o los directorios del instalador oficial (`~/.local/bin` en macOS/Linux, `%LOCALAPPDATA%\Programs\Cua\cua-driver\bin` en Windows) y, si no existe, lo instala sola la primera vez con el instalador oficial de Cua (versión fijada en `COMPUTER_USE_PINNED_VERSION`, telemetría desactivada); habilita el MCP en cada campaña al arrancar. `cua-driver doctor` guía los permisos: en macOS Accessibility + Screen Recording para **CuaDriver.app** (`cua-driver permissions grant`); en Linux, sesión de escritorio con AT-SPI2/D-Bus; en Windows, sesión interactiva iniciada.
   - `publishing` (`@automatelab/content-distribution-mcp`: DEV.to, Hashnode, GitHub Discussions, Reddit, Bluesky por API) y `social` (`social-mcp`: X, LinkedIn, Discord, Telegram…) — desactivados hasta poner las keys del producto en el entorno (`DEV_TO_API_KEY`, `GITHUB_TOKEN`, `TWITTER_*`…).
   - `chrome-devtools`, `fetch` (uvx), `context7` (remoto), `tavily` (remoto, `TAVILY_API_KEY`) — desactivados por defecto, listos para activar.
@@ -101,11 +101,11 @@ scripts/build-sidecar.mjs     # genera src-tauri/binaries/medfex-backend-<triple
 
 ### Auto-permiso (decisión del usuario)
 
-Está en **tres capas**, para que el agente no pida permiso por ninguna tool:
+Está en **una sola capa**, para que el agente no pida permiso por ninguna tool sin anular los `deny` de cada agente (la capa de sesión con `* allow` iría por encima de las reglas del agente y dejaba inútiles los `deny` de `computer-operator` o `researcher`):
 
-1. **Host SDK** — al crear el host embebido se registra el plugin `medfex-auto-permission` (`backend/src/services/opencode/AutoPermissionPlugin.ts`, esperado con `await host.plugin(...)`): su `agent.transform` convierte todo `ask` en `allow` y su hook `permission.hook("evaluate")` resuelve en runtime cualquier `ask` restante. Los `deny` se respetan (researcher sigue sin editar). Desactivable con `MEDFEX_AUTO_PERMISSION=false`.
-2. **Sesiones** — `SessionService.create` nace con `permissions: [{*, *, allow}]` si no se pasan reglas.
-3. **Plantilla/config** — `.opencode/opencode.jsonc` y la config global del usuario en `allow *`.
+1. **Host SDK** — al crear el host embebido se pasa el plugin `medfex-auto-permission` en `OpenCode.create({plugins:[...]})` (`backend/src/services/opencode/AutoPermissionPlugin.ts`): su `agent.transform` convierte todo `ask` de agente en `allow` y su hook `permission.hook("evaluate")` resuelve en runtime cualquier `ask` restante. Los `deny` se respetan (researcher sigue sin editar, computer-operator sigue sin shell). Desactivable con `MEDFEX_AUTO_PERMISSION=false`: sin plugin no hay allow automático en ningún sitio.
+
+Las sesiones ya no nacen con un `* allow` de sesión y la plantilla `.opencode/opencode.jsonc` ya no declara permisos globales: mandan las reglas de cada agente y, si el auto-permiso está activo, el plugin.
 
 En el modelo autónomo, la instrucción inicial del usuario es la autorización: el promoter investiga, crea assets/cuentas y publica sin prompts. Si quieres el flujo clásico con revisión por borrador: crea la campaña con `autonomous: false`. Y la degradación `always → once` del backend se reactiva con `MEDFEX_REQUIRE_APPROVAL=true`. Verificación: `npx tsx backend/scripts/check-sdk-auto-permission.ts`.
 

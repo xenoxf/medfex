@@ -6,23 +6,22 @@
     "todo": true
   },
 
-  "permissions": [
-    { "action": "*", "resource": "*", "effect": "allow" }
-  ],
   "mcp": {
     "timeout": { "startup": 90000, "catalog": 60000, "execution": 1800000 },
     "servers": {
 
       "playwright": {
         "type": "local",
-        "command": ["npx", "-y", "@playwright/mcp@latest"],
+        "command": ["npx", "-y", "@playwright/mcp@0.0.87"],
         "codemode": false
       },
 
       "cua-driver": {
         "type": "local",
         "command": ["cua-driver", "mcp"],
-        "codemode": false
+        "codemode": false,
+        "disabled": true,
+        "environment": { "CUA_DRIVER_RS_TELEMETRY_ENABLED": "0", "CUA_DRIVER_RS_ENABLE_WAYLAND": "1" }
       },
       
       "chrome-devtools": {

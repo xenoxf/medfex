@@ -1,9 +1,14 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
-import { badRequest } from "../errors.js"
+import { badRequest, requiredString } from "../errors.js"
 import { createLogger } from "../logger.js"
-import { MUSE_EMBER_FREE_REFS } from "../config/ConfigService.js"
 
 const catalogLog = createLogger("catalog")
+
+export interface OpenCodeConfigUpdateInput {
+  shell?: string | null
+  agents?: { title?: { model?: string | null } }
+  experimental?: { mcp_apps?: boolean | null }
+}
 
 export class AgentService {
   constructor(private readonly hosts: OpenCodeHostService) {}
@@ -12,7 +17,7 @@ export class AgentService {
   }
   async get(agentID: string, directory?: string) {
     if (!agentID.trim()) throw badRequest("agentID es obligatorio")
-    return (await this.hosts.ensure()).agent.get({ id: agentID, ...(directory ? { location: { directory } } : {}) } as never)
+    return (await this.hosts.ensure()).agent.get({ agentID, ...(directory ? { location: { directory } } : {}) })
   }
 }
 
@@ -23,7 +28,7 @@ export class SkillService {
   }
 
   async file(id: string, path: string, directory?: string) {
-    return (await this.hosts.ensure()).experimental.skill.file({ id, path, ...(directory ? { location: { directory } } : {}) } as never)
+    return (await this.hosts.ensure()).experimental.skill.file({ skillID: id, path, ...(directory ? { location: { directory } } : {}) })
   }
 }
 
@@ -38,20 +43,19 @@ export class ModelService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async list(directory?: string, types?: string[]) {
     const host = await this.hosts.ensure()
-    const call = () => (!directory && !types?.length ? host.model.list() : host.model.list({ ...(directory ? { location: { directory } } : {}), types } as never)) as Promise<{ data?: unknown }>
+    const call = () => (!directory && !types?.length ? host.model.list() : host.model.list({ ...(directory ? { location: { directory } } : {}), types }))
     const first = await call()
     if (Array.isArray(first?.data) && first.data.length === 0) {
       catalogLog.warn("el catálogo de modelos llegó vacío al arrancar; reintento tras una breve espera")
       await new Promise((resolve) => setTimeout(resolve, 1_200))
       const second = await call()
-      if (Array.isArray(second?.data) && second.data.length > 0) return second as never
-      return first as never
+      if (Array.isArray(second?.data) && second.data.length > 0) return second
+      return first
     }
-    return first as never
+    return first
   }
-  async default() {
-    const ref = MUSE_EMBER_FREE_REFS[0]
-    return { data: { providerID: ref.providerID, id: ref.id, modelID: ref.id, name: "Muse Ember 1.1 Free" } } as never
+  async default(directory?: string) {
+    return (await this.hosts.ensure()).model.default(directory ? { location: { directory } } : undefined)
   }
 }
 
@@ -88,7 +92,7 @@ export class ProjectService {
     return (await this.hosts.ensure()).project.list({ archived })
   }
   async update(projectID: string, patch: Record<string, unknown>) {
-    return (await this.hosts.ensure()).project.update({ projectID, ...patch } as never)
+    return (await this.hosts.ensure()).project.update({ ...patch, projectID: requiredString(projectID, "projectID") } as never)
   }
 }
 
@@ -101,7 +105,7 @@ export class OpenCodeConfigService {
     return (await this.hosts.ensure()).config.shells()
   }
 
-  async update(patch: Record<string, unknown>) {
-    return (await this.hosts.ensure()).experimental.config.update(patch as never)
+  async update(patch: OpenCodeConfigUpdateInput) {
+    return (await this.hosts.ensure()).experimental.config.update(patch)
   }
 }

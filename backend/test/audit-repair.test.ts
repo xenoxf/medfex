@@ -14,7 +14,7 @@ import { VaultService } from "../src/services/promotion/VaultService.js"
 import { ChannelCatalogService } from "../src/services/promotion/ChannelCatalogService.js"
 import { CatalogFreshnessService } from "../src/services/promotion/GrowthServices.js"
 import { LandingService } from "../src/services/landing/LandingService.js"
-import { isCuaDoctorOk, ComputerUseService, COMPUTER_USE_BIN_ENV, CUA_DRIVER_PATH_ENV, computerUseCandidateDirs } from "../src/services/computer-use/ComputerUseService.js"
+import { isCuaDoctorOk, parseCuaDoctorReport, ComputerUseService, COMPUTER_USE_BIN_ENV, CUA_DRIVER_PATH_ENV, COMPUTER_USE_NO_AUTOINSTALL_ENV, computerUseCandidateDirs } from "../src/services/computer-use/ComputerUseService.js"
 import { chmodSync, writeFileSync as writeTextSync } from "node:fs"
 import { EventService } from "../src/services/opencode/EventService.js"
 import { promotionRoutes } from "../src/routes/promotionRoutes.js"
@@ -152,12 +152,34 @@ test("ComputerUse isCuaDoctorOk: probes [ok] sin errores ni warns bloqueantes cu
   assert.equal(isCuaDoctorOk(""), false)
 })
 
-test("ComputerUseService.check: resuelve el binario por MEDFEX_COMPUTER_USE_BIN y por CUA_DRIVER_PATH", async () => {
+test("ComputerUse parseCuaDoctorReport: el JSON de doctor manda sobre el texto", () => {
+  const okJson = JSON.stringify({ ok: true, probes: [{ label: "binary", message: "cua-driver 0.73.7", status: "ok" }, { label: "home dir", message: "/home/x/.cua-driver", status: "ok" }] })
+  assert.equal(parseCuaDoctorReport(okJson)?.ok, true)
+  const headlessJson = JSON.stringify({ ok: true, probes: [{ label: "binary", message: "cua-driver 0.73.7", status: "ok" }, { label: "display server", message: "neither DISPLAY nor WAYLAND_DISPLAY set", status: "warn" }, { label: "AT-SPI", message: "accessibility bus not reachable", status: "warn" }] })
+  const headless = parseCuaDoctorReport(headlessJson)
+  assert.equal(headless?.ok, false)
+  assert.ok(headless?.detail.includes("[warn] AT-SPI"))
+  const withUpdate = parseCuaDoctorReport(JSON.stringify({ probes: [{ label: "binary", message: "cua-driver 0.73.7", status: "ok" }, { label: "update", message: "0.74.0 available", status: "warn" }] }))
+  assert.equal(withUpdate?.ok, true)
+  const withError = parseCuaDoctorReport(JSON.stringify({ probes: [{ label: "binary", message: "boom", status: "error" }] }))
+  assert.equal(withError?.ok, false)
+  assert.equal(parseCuaDoctorReport("no es json"), null)
+  assert.equal(parseCuaDoctorReport("{}"), null)
+})
+
+function writeFakeCuaDoctor(dir: string): string {
+  const fake = join(dir, "cua-driver-fake")
+  const argsFile = join(dir, "doctor-args.txt")
+  const json = `{"probes":[{"label":"binary","message":"cua-driver 0.73.7","status":"ok"},{"label":"home dir","message":"ok","status":"ok"}]}`
+  writeTextSync(fake, ["#!/bin/sh", `echo "$@" > '${argsFile}'`, `printf '%s' '${json}'`, ""].join("\n"))
+  chmodSync(fake, 0o755)
+  return fake
+}
+
+test("ComputerUseService.check: resuelve el binario por MEDFEX_COMPUTER_USE_BIN y por CUA_DRIVER_PATH, y pide doctor --json", async () => {
   if (process.platform === "win32") return
   const dir = tmp()
-  const fake = join(dir, "cua-driver-fake")
-  writeTextSync(fake, "#!/bin/sh\nprintf '[ok  ] binary: cua-driver 0.73.7 (x86_64-linux)\\n[ok  ] home dir: /tmp\\n'\n")
-  chmodSync(fake, 0o755)
+  const fake = writeFakeCuaDoctor(dir)
   const prevEnv = process.env[COMPUTER_USE_BIN_ENV]
   const prevCuaPath = process.env[CUA_DRIVER_PATH_ENV]
   try {
@@ -175,11 +197,51 @@ test("ComputerUseService.check: resuelve el binario por MEDFEX_COMPUTER_USE_BIN 
     assert.equal(byCuaPath.via, "env")
     assert.deepEqual(byCuaPath.command, [fake])
     assert.equal(byCuaPath.doctorOk, true)
+    assert.equal(readFileSync(join(dir, "doctor-args.txt"), "utf8").trim(), "doctor --json")
   } finally {
     if (prevEnv === undefined) delete process.env[COMPUTER_USE_BIN_ENV]
     else process.env[COMPUTER_USE_BIN_ENV] = prevEnv
     if (prevCuaPath === undefined) delete process.env[CUA_DRIVER_PATH_ENV]
     else process.env[CUA_DRIVER_PATH_ENV] = prevCuaPath
+  }
+})
+
+test("ComputerUseService: un fallo de resolución no se cachea; al definir el binario después, resuelve", async () => {
+  if (process.platform === "win32") return
+  if (process.platform === "darwin" && existsSync("/Applications/CuaDriver.app/Contents/MacOS/cua-driver")) return
+  const dir = tmp()
+  const fake = writeFakeCuaDoctor(dir)
+  const emptyHome = tmp()
+  const saved = {
+    HOME: process.env.HOME,
+    PATH: process.env.PATH,
+    bin: process.env[COMPUTER_USE_BIN_ENV],
+    cuaPath: process.env[CUA_DRIVER_PATH_ENV],
+    noInstall: process.env[COMPUTER_USE_NO_AUTOINSTALL_ENV],
+  }
+  const restore = (key: string, value: string | undefined) => {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+  try {
+    process.env.HOME = emptyHome
+    process.env.PATH = join(emptyHome, "bin")
+    delete process.env[COMPUTER_USE_BIN_ENV]
+    delete process.env[CUA_DRIVER_PATH_ENV]
+    process.env[COMPUTER_USE_NO_AUTOINSTALL_ENV] = "1"
+    const svc = new ComputerUseService()
+    assert.equal(await svc.resolveLauncher(), null)
+    assert.equal(await svc.ensureInstalled(), null)
+    process.env[COMPUTER_USE_BIN_ENV] = fake
+    const retried = await svc.resolveLauncher()
+    assert.deepEqual(retried?.command, [fake])
+    assert.equal(retried?.via, "env")
+  } finally {
+    restore("HOME", saved.HOME)
+    restore("PATH", saved.PATH)
+    restore(COMPUTER_USE_BIN_ENV, saved.bin)
+    restore(CUA_DRIVER_PATH_ENV, saved.cuaPath)
+    restore(COMPUTER_USE_NO_AUTOINSTALL_ENV, saved.noInstall)
   }
 })
 

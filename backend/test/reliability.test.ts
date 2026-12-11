@@ -218,11 +218,11 @@ test("approveDraftForPublish: sin sesión no marca nada; si el prompt falla revi
     let status = "draft"
     const svc = new PromotionService({
       config: fakeConfig,
-      hosts: { hostNow: () => { throw new Error("sin host") }, reloadLocation: async () => {} },
+      hosts: { hostNow: () => { throw new Error("sin host") }, ensure: async () => { throw new Error("sin host") } },
       sessions: { prompt: promptImpl },
       mcp: { list: async () => ({ data: [] }) },
       browser: { check: async () => ({ playwrightMcp: true, detail: "ok" }) },
-      computerUse: { check: async () => ({ installed: false, doctorOk: false, detail: "no" }) },
+      computerUse: { check: async () => ({ installed: false, doctorOk: false, detail: "no" }), stopRequested: () => false, ensureInstalled: async () => null },
       workspaces: {},
       campaignsStore: { get: () => ({ id: "c1", sessionID, workspaceDir: "/tmp/x", channelIDs: [] }) },
       channels: { get: () => undefined, recommend: () => [] },

@@ -6,7 +6,7 @@ import type { AuditService } from "./AuditService.js"
 
 const PUBLISH_HINTS = ["producthunt", "product-hunt", "submit", "publish", "post", "launch", "show hn", "reddit", "indiehackers"]
 const BROWSER_HINTS = ["playwright", "browser", "chrome"]
-const COMPUTER_USE_HINTS = ["computer", "cua-driver", "cua", "desktop"]
+const COMPUTER_USE_HINTS = ["computer", "cua-driver", "desktop"]
 
 export class ApprovalGateService {
   constructor(

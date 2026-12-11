@@ -9,6 +9,8 @@ export function opencodeRoutes(c: AppContainer): Route[] {
     const n = Number(v)
     return Number.isFinite(n) ? n : undefined
   }
+  const MESSAGE_TYPES = ["agent-switched", "model-switched", "location-switched", "user", "synthetic", "system", "skill", "shell", "assistant", "compaction", "idle"] as const
+  const messageType = (v: string | null): (typeof MESSAGE_TYPES)[number] | undefined => (MESSAGE_TYPES.includes(v as (typeof MESSAGE_TYPES)[number]) ? (v as (typeof MESSAGE_TYPES)[number]) : undefined)
 
   return [
     { method: "GET", pattern: "/api/server/info", handler: () => hosts.serverInfo() },
@@ -33,7 +35,7 @@ export function opencodeRoutes(c: AppContainer): Route[] {
     { method: "POST", pattern: "/api/sessions/:sessionID/interrupt", handler: ({ params }) => sessions.interrupt(params.sessionID!).then(() => ({ ok: true })) },
     { method: "POST", pattern: "/api/sessions/:sessionID/background", handler: async ({ params }) => { await sessions.background(params.sessionID!); return { ok: true } } },
     { method: "POST", pattern: "/api/sessions/:sessionID/wait", handler: async ({ params }) => { await sessions.wait(params.sessionID!); return { ok: true } } },
-    { method: "GET", pattern: "/api/sessions/:sessionID/messages", handler: ({ params, query }) => sessions.messages(params.sessionID!, { limit: num(query.get("limit")), order: (query.get("order") as never) ?? undefined, cursor: query.get("cursor") ?? undefined, type: query.get("type") ?? undefined }) },
+    { method: "GET", pattern: "/api/sessions/:sessionID/messages", handler: ({ params, query }) => sessions.messages(params.sessionID!, { limit: num(query.get("limit")), order: (query.get("order") as never) ?? undefined, cursor: query.get("cursor") ?? undefined, type: messageType(query.get("type")) }) },
     { method: "GET", pattern: "/api/sessions/:sessionID/messages/:messageID", handler: ({ params }) => sessions.message(params.sessionID!, params.messageID!) },
     { method: "GET", pattern: "/api/sessions/:sessionID/context", handler: ({ params }) => sessions.context(params.sessionID!) },
     { method: "GET", pattern: "/api/sessions/:sessionID/diff", handler: ({ params }) => sessions.diff(params.sessionID!) },
@@ -62,7 +64,7 @@ export function opencodeRoutes(c: AppContainer): Route[] {
     { method: "GET", pattern: "/api/skills/:skillID/file", handler: ({ params, query }) => skills.file(params.skillID!, query.get("path") ?? "SKILL.md", dir(query)) },
     { method: "GET", pattern: "/api/commands", handler: ({ query }) => commands.list(dir(query)) },
     { method: "GET", pattern: "/api/models", handler: ({ query }) => models.list(dir(query)) },
-    { method: "GET", pattern: "/api/models/default", handler: () => models.default() },
+    { method: "GET", pattern: "/api/models/default", handler: ({ query }) => models.default(dir(query)) },
     { method: "GET", pattern: "/api/providers", handler: ({ query }) => providers.list(dir(query)) },
     { method: "GET", pattern: "/api/providers/:providerID", handler: ({ params, query }) => providers.get(params.providerID!, dir(query)) },
     { method: "GET", pattern: "/api/projects", handler: ({ query }) => projects.list(query.get("archived") === "true") },

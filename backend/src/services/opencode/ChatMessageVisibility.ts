@@ -154,14 +154,15 @@ function toolInputDetailOf(input: unknown): string {
 }
 
 function toolOutputOf(state: RawRecord): string {
+  const errorText = typeof state.error === "string" ? state.error.trim() : ""
   const content = state.content
-  if (!Array.isArray(content)) return ""
+  if (!Array.isArray(content)) return truncate(errorText, 6000)
   const text = content
     .filter((part) => asRecord(part).type === "text" && typeof asRecord(part).text === "string")
     .map((part) => String(asRecord(part).text))
     .join("\n")
     .trim()
-  return truncate(text, 6000)
+  return truncate([errorText, text].filter((part) => part.length > 0).join("\n"), 6000)
 }
 
 function toolStatusOf(state: RawRecord): string {
@@ -243,7 +244,7 @@ function deriveBusy(infos: RawRecord[]): { busy: boolean; activityPhase?: Activi
     }
     if (type === "assistant") {
       const finish = typeof info.finish === "string" ? info.finish : ""
-      if (finish === "error" || finish === "stop" || finish === "length" || finish === "content-filter") return { busy: false }
+      if (finish && finish !== "tool-calls") return { busy: false }
       if (finish === "tool-calls") return { busy: true, activityPhase: "working" }
       const content = Array.isArray(info.content) ? info.content : Array.isArray(info.parts) ? info.parts : []
       for (let j = content.length - 1; j >= 0; j--) {

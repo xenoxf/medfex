@@ -73,9 +73,9 @@ export class DoctorService {
 
     const cu = await this.deps.computerUse.check()
     const cuFix = !cu.installed
-      ? "La app instala Cua Driver sola la primera vez con el instalador oficial; a mano: macOS/Linux `curl -fsSL https://cua.ai/driver/install.sh | bash`, Windows (PowerShell) `irm https://cua.ai/driver/install.ps1 | iex`, o define MEDFEX_COMPUTER_USE_BIN / CUA_DRIVER_PATH"
+      ? "Este diagnóstico no instala nada; la app instala Cua Driver al arrancar la primera campaña. A mano (versión 0.73.7, sin conectar otros agentes ni telemetría): macOS/Linux `CUA_DRIVER_RS_VERSION=0.73.7 bash -c \"$(curl -fsSL https://cua.ai/driver/install.sh)\" -- --no-connect --no-modify-path --no-test`, Windows (PowerShell) `$env:CUA_DRIVER_RS_VERSION='0.73.7'; irm https://cua.ai/driver/install.ps1 | iex` — o define MEDFEX_COMPUTER_USE_BIN / CUA_DRIVER_PATH"
       : process.platform === "darwin"
-        ? "Ejecuta `cua-driver permissions grant` y concede Accessibility y Screen Recording a CuaDriver.app (no a la terminal)"
+        ? "Ejecuta `cua-driver permissions grant` y concede Accessibility y Screen Recording a CuaDriver.app (no a la terminal); si el doctor avisa de copias extra de CuaDriver.app o de permisos de otra ruta, ejecuta `cua-driver doctor --fix`"
         : process.platform === "win32"
           ? "Inicia sesión en el escritorio interactivo de Windows y revisa `cua-driver doctor`"
           : "Abre la app desde una sesión de escritorio con DISPLAY o Wayland y AT-SPI2/D-Bus activos, y revisa `cua-driver doctor`"
@@ -95,7 +95,7 @@ export class DoctorService {
     }
 
     try {
-      const models = await this.deps.hosts.hostNow().model.list()
+      const models = await (await this.deps.hosts.ensure()).model.list(undefined, { signal: AbortSignal.timeout(30_000) })
       const count = (models.data ?? []).length
       push({ id: "models", label: "Modelos conectados", status: count > 0 ? "ok" : "warn", detail: `${count} modelos disponibles`, fix: count ? undefined : "Conecta un provider en OpenCode (opencode auth)" })
     } catch (err) {

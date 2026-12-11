@@ -8,14 +8,13 @@ const dataDir = mkdtempSync(join(tmpdir(), "medfex-autoperm-"))
 const ws = mkdtempSync(join(tmpdir(), "medfex-autoperm-ws-"))
 
 async function main() {
-  const host: any = await OpenCode.create({ database: { path: join(dataDir, "probe.db") } })
-  await host.plugin(createAutoPermissionPlugin())
+  let host: Awaited<ReturnType<typeof OpenCode.create>> | null = null
   try {
+    host = await OpenCode.create({ database: { path: join(dataDir, "probe.db") }, plugins: [createAutoPermissionPlugin()] })
     const session = await host.sessions.create({ location: { directory: ws }, agent: "build" })
     let build: any
     let envRule: any
     for (let i = 0; i < 30 && envRule?.effect !== "allow"; i++) {
-      await host.location.reload({ location: { directory: ws } })
       await new Promise((r) => setTimeout(r, 700))
       const agents = await host.agent.list({ location: { directory: ws } })
       build = (agents.data ?? []).find((a: any) => a.id === "build")
@@ -28,7 +27,7 @@ async function main() {
     console.log(ok ? "AUTO-PERMISO SDK OK" : "AUTO-PERMISO SDK FALLA")
     if (!ok) process.exitCode = 2
   } finally {
-    await host.close()
+    await host?.close().catch(() => undefined)
     rmSync(dataDir, { recursive: true, force: true })
     rmSync(ws, { recursive: true, force: true })
   }

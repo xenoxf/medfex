@@ -80,12 +80,26 @@ test("chat visible: el resumen de una herramienta prioriza el comando ejecutado"
       id: "m_bash",
       type: "assistant",
       time: { created: 1000 },
-      content: [{ type: "tool", id: "t1", name: "bash", state: { status: "error", input: { command: "ls -la drafts", description: "listar" }, content: [{ type: "text", text: "sin drafts" }] } }],
+      content: [{ type: "tool", id: "t1", name: "bash", state: { status: "error", error: "exit 2: no existe drafts", input: { command: "ls -la drafts", description: "listar" }, content: [{ type: "text", text: "sin drafts" }] } }],
     }],
   })
   assert.equal(result.data[0]!.toolInputSummary, "ls -la drafts")
   assert.equal(result.data[0]!.toolStatus, "error")
+  assert.ok(result.data[0]!.toolOutput?.includes("exit 2: no existe drafts"))
   assert.equal(result.data[0]!.toolCategory, "running")
+})
+
+test("chat visible: finish unknown con la última parte ya ejecutada no queda ocupado para siempre", () => {
+  const result = toVisibleChatMessages({
+    data: [{
+      id: "m_unknown",
+      type: "assistant",
+      time: { created: 1000 },
+      finish: "unknown",
+      content: [{ type: "tool", id: "t1", name: "bash", state: { status: "completed", input: { command: "ls" }, content: [{ type: "text", text: "ok" }] } }],
+    }],
+  })
+  assert.equal(result.busy, false)
 })
 
 test("chat visible: un turno fallido se muestra UNA vez como error llano, sin JSON crudo", () => {

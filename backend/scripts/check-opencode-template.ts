@@ -16,7 +16,7 @@ async function main() {
     console.log("workspace:", campaign.workspaceDir)
     console.log("location.get:", JSON.stringify(await container.hosts.hostNow().location.get({ location: { directory: campaign.workspaceDir } })).slice(0, 400))
     for (let attempt = 1; attempt <= 5; attempt++) {
-      await container.hosts.hostNow().location.reload({ location: { directory: campaign.workspaceDir } })
+      await container.hosts.hostNow().location.reload()
       await new Promise((r) => setTimeout(r, 1000))
       const namesNow = ((await container.agents.list(campaign.workspaceDir)).data ?? []).map((a: any) => a.id)
       console.log(`intento ${attempt}: agentes = ${namesNow.join(", ")}`)

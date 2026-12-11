@@ -20,6 +20,18 @@ export interface PermissionRuleInput {
   effect: "allow" | "deny" | "ask"
 }
 
+export type JsonValueInput = string | number | boolean | null | JsonValueInput[] | { [key: string]: JsonValueInput }
+
+export interface PermissionCreateInput {
+  sessionID: string
+  id?: string
+  action: string
+  resources: string[]
+  save?: string[]
+  metadata?: { [key: string]: JsonValueInput }
+  agent?: string
+}
+
 export interface ModelRefInput {
   id: string
   providerID: string
