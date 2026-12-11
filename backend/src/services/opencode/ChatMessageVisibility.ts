@@ -6,12 +6,26 @@ export interface VisibleChatImage {
 export interface VisibleChatMessage {
   id: string
   role: "user" | "assistant"
-  kind: "message" | "error"
+  kind: "message" | "error" | "activity"
   text: string
   ts: number
   images: VisibleChatImage[]
   errorCode?: string
   errorMessage?: string
+  activityKind?: "reasoning" | "tool"
+  partOf?: string
+  ordinal?: number
+  toolId?: string
+  toolName?: string
+  toolCategory?: string
+  toolStatus?: string
+  toolInputSummary?: string
+  toolInputDetail?: string
+  toolOutput?: string
+  durationMs?: number
+  modelLabel?: string
+  turnDurationMs?: number
+  endedAt?: number
 }
 
 export type ActivityPhase = "thinking" | "writing" | "tool" | "compacting" | "retrying" | "working"
@@ -59,6 +73,82 @@ export function toolCategory(toolName: string | undefined): string {
 
 function asRecord(value: unknown): RawRecord {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as RawRecord) : {}
+}
+
+const SUMMARY_KEYS = ["command", "cmd", "file_path", "filepath", "path", "filename", "file", "url", "query", "pattern", "prompt", "description", "title", "name"]
+
+function truncate(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text
+}
+
+function relativizeSummary(value: string): string {
+  const campaignMarker = "/campaigns/"
+  const markerIndex = value.indexOf(campaignMarker)
+  if (markerIndex >= 0) {
+    const rest = value.slice(markerIndex + campaignMarker.length)
+    const slash = rest.indexOf("/")
+    if (slash >= 0) return rest.slice(slash + 1)
+  }
+  return value
+}
+
+export function summarizeToolInput(input: unknown): string {
+  if (typeof input === "string") {
+    const trimmed = input.trim()
+    if (!trimmed) return ""
+    try {
+      return summarizeToolInput(JSON.parse(trimmed))
+    } catch {
+      return truncate(trimmed.replace(/\s+/g, " "), 160)
+    }
+  }
+  const record = asRecord(input)
+  for (const key of SUMMARY_KEYS) {
+    const value = record[key]
+    if (typeof value === "string" && value.trim()) return truncate(relativizeSummary(value.trim().replace(/\s+/g, " ")), 160)
+    if (typeof value === "number" || typeof value === "boolean") return String(value)
+  }
+  const pairs: string[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (pairs.length >= 3) break
+    if (typeof value === "string" && value.trim()) pairs.push(`${key}=${truncate(value.trim().replace(/\s+/g, " "), 60)}`)
+    else if (typeof value === "number" || typeof value === "boolean") pairs.push(`${key}=${value}`)
+  }
+  return pairs.join(" · ")
+}
+
+function toolInputDetailOf(input: unknown): string {
+  if (input === undefined || input === null) return ""
+  if (typeof input === "string") return truncate(input, 3000)
+  try {
+    return truncate(JSON.stringify(input, null, 2), 3000)
+  } catch {
+    return ""
+  }
+}
+
+function toolOutputOf(state: RawRecord): string {
+  const content = state.content
+  if (!Array.isArray(content)) return ""
+  const text = content
+    .filter((part) => asRecord(part).type === "text" && typeof asRecord(part).text === "string")
+    .map((part) => String(asRecord(part).text))
+    .join("\n")
+    .trim()
+  return truncate(text, 6000)
+}
+
+function toolStatusOf(state: RawRecord): string {
+  const status = String(state.status ?? "").toLowerCase()
+  if (status === "completed") return "completed"
+  if (status === "error") return "error"
+  return "running"
+}
+
+function durationOf(part: RawRecord): number | undefined {
+  const time = asRecord(part.time)
+  if (typeof time.created === "number" && typeof time.completed === "number" && time.completed >= time.created) return time.completed - time.created
+  return undefined
 }
 
 function textFromParts(parts: unknown): string {
@@ -176,13 +266,65 @@ export function toVisibleChatMessages(rawResponse: unknown): VisibleMessagesResu
 
     if (type === "assistant" || (!type && String(info.role ?? "").toLowerCase() === "assistant")) {
       const content = Array.isArray(info.content) ? info.content : Array.isArray(info.parts) ? info.parts : Array.isArray(rawRecord.parts) ? rawRecord.parts : []
-      const text = textFromParts(content)
       const images = [...imagesFromFiles(info.files), ...imagesFromParts(content)]
       const error = errorInfo(info.error ?? rawRecord.error)
-      if (text.trim() || images.length > 0) {
-        visible.push({ id, role: "assistant", kind: "message", text: text.trim(), ts, images })
+      let reasoningOrdinal = 0
+      let emittedText = false
+      const localEntries: VisibleChatMessage[] = []
+      for (const [partIndex, rawPart] of content.entries()) {
+        const part = asRecord(rawPart)
+        if (part.type === "text" && typeof part.text === "string" && part.text.trim()) {
+          localEntries.push({ id: `${id}#${partIndex}`, role: "assistant", kind: "message", text: part.text.trim(), ts, images: emittedText ? [] : images })
+          emittedText = true
+          continue
+        }
+        if (part.type === "reasoning") {
+          const reasoningText = typeof part.text === "string" ? part.text.trim() : ""
+          const hasEncryptedDetail = Array.isArray(asRecord(part.native).reasoningDetails) && asRecord(part.native).reasoningDetails.length > 0
+          if (reasoningText || hasEncryptedDetail) {
+            localEntries.push({ id: `${id}#${partIndex}`, role: "assistant", kind: "activity", activityKind: "reasoning", partOf: id, ordinal: reasoningOrdinal, text: truncate(reasoningText, 20000), ts, images: [] })
+            reasoningOrdinal++
+          }
+          continue
+        }
+        if (part.type === "tool") {
+          const state = asRecord(part.state)
+          const toolName = typeof part.name === "string" ? part.name : "tool"
+          const durationMs = durationOf(part)
+          localEntries.push({
+            id: `${id}#${partIndex}`,
+            role: "assistant",
+            kind: "activity",
+            activityKind: "tool",
+            partOf: id,
+            toolId: typeof part.id === "string" ? part.id : undefined,
+            toolName,
+            toolCategory: toolCategory(toolName),
+            toolStatus: toolStatusOf(state),
+            toolInputSummary: summarizeToolInput(state.input),
+            toolInputDetail: toolInputDetailOf(state.input),
+            toolOutput: toolOutputOf(state),
+            ...(durationMs !== undefined ? { durationMs } : {}),
+            text: "",
+            ts,
+            images: [],
+          })
+        }
       }
-      if (error && (info.finish === "error" || !text.trim())) {
+      if (!emittedText && images.length > 0) {
+        visible.push({ id, role: "assistant", kind: "message", text: "", ts, images })
+      }
+      const lastTextEntry = [...localEntries].reverse().find((entry) => entry.kind === "message")
+      if (lastTextEntry) {
+        const modelRecord = asRecord(info.model)
+        if (typeof modelRecord.id === "string" && modelRecord.id) lastTextEntry.modelLabel = modelRecord.id
+        const createdAt = asRecord(info.time).created
+        const completedAt = asRecord(info.time).completed
+        if (typeof createdAt === "number" && typeof completedAt === "number" && completedAt >= createdAt) lastTextEntry.turnDurationMs = completedAt - createdAt
+        if (typeof completedAt === "number") lastTextEntry.endedAt = completedAt
+      }
+      visible.push(...localEntries)
+      if (error && (info.finish === "error" || !emittedText)) {
         if (!(error.message === lastErrorMessage && Math.abs(ts - lastErrorTs) < 10_000)) {
           visible.push({ id: `${id}-error`, role: "assistant", kind: "error", text: "", ts, images: [], errorCode: error.code, errorMessage: error.message })
         }

@@ -37,12 +37,26 @@ export interface VisibleChatImage { url: string; name?: string }
 export interface VisibleChatMessage {
   id: string
   role: "user" | "assistant"
-  kind: "message" | "error"
+  kind: "message" | "error" | "activity"
   text: string
   ts: number
   images: VisibleChatImage[]
   errorCode?: string
   errorMessage?: string
+  activityKind?: "reasoning" | "tool"
+  partOf?: string
+  ordinal?: number
+  toolId?: string
+  toolName?: string
+  toolCategory?: string
+  toolStatus?: string
+  toolInputSummary?: string
+  toolInputDetail?: string
+  toolOutput?: string
+  durationMs?: number
+  modelLabel?: string
+  turnDurationMs?: number
+  endedAt?: number
 }
 
 export type ActivityPhase = "thinking" | "writing" | "tool" | "compacting" | "retrying" | "working" | "model"

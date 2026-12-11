@@ -33,26 +33,58 @@ test("chat visible: el kickoff interno no aparece como mensaje de la persona ni 
   assert.equal(result.activityPhase, "thinking")
 })
 
-test("chat visible: del asistente solo se muestra el texto; razonamiento y herramientas quedan fuera", () => {
+test("chat visible: del asistente se muestra texto, pensamiento y herramienta en orden, estilo OpenChamber", () => {
   const result = toVisibleChatMessages({
     data: [
       {
         id: "m_asst",
         type: "assistant",
+        model: { id: "meta/muse-ember-1.1:free", providerID: "openrouter" },
         time: { created: 5000, completed: 6000 },
         finish: "stop",
         content: [
           { type: "reasoning", text: "estoy pensando en voz interna" },
           { type: "text", text: "Subí tu app a DevHunt: https://devhunt.org/x" },
-          { type: "tool", name: "read", state: { status: "completed", input: {}, content: [{ type: "text", text: "salida de herramienta" }] } },
+          { type: "tool", id: "tool_1", name: "read", time: { created: 5100, completed: 5600 }, state: { status: "completed", input: { file_path: "brief.md" }, content: [{ type: "text", text: "salida de herramienta" }] } },
         ],
       },
       { id: "m_idle", type: "idle", time: { created: 6100 }, outcome: "succeeded" },
     ],
   })
-  assert.equal(result.data.length, 1)
-  assert.equal(result.data[0]!.text, "Subí tu app a DevHunt: https://devhunt.org/x")
+  assert.equal(result.data.length, 3)
+  assert.equal(result.data[0]!.kind, "activity")
+  assert.equal(result.data[0]!.activityKind, "reasoning")
+  assert.equal(result.data[0]!.text, "estoy pensando en voz interna")
+  assert.equal(result.data[0]!.partOf, "m_asst")
+  assert.equal(result.data[0]!.ordinal, 0)
+  assert.equal(result.data[1]!.kind, "message")
+  assert.equal(result.data[1]!.text, "Subí tu app a DevHunt: https://devhunt.org/x")
+  assert.equal(result.data[2]!.kind, "activity")
+  assert.equal(result.data[2]!.activityKind, "tool")
+  assert.equal(result.data[2]!.toolName, "read")
+  assert.equal(result.data[2]!.toolCategory, "reading")
+  assert.equal(result.data[2]!.toolStatus, "completed")
+  assert.equal(result.data[2]!.toolInputSummary, "brief.md")
+  assert.equal(result.data[2]!.toolOutput, "salida de herramienta")
+  assert.equal(result.data[2]!.durationMs, 500)
+  assert.equal(result.data[1]!.modelLabel, "meta/muse-ember-1.1:free")
+  assert.equal(result.data[1]!.turnDurationMs, 1000)
+  assert.equal(result.data[1]!.endedAt, 6000)
   assert.equal(result.busy, false)
+})
+
+test("chat visible: el resumen de una herramienta prioriza el comando ejecutado", () => {
+  const result = toVisibleChatMessages({
+    data: [{
+      id: "m_bash",
+      type: "assistant",
+      time: { created: 1000 },
+      content: [{ type: "tool", id: "t1", name: "bash", state: { status: "error", input: { command: "ls -la drafts", description: "listar" }, content: [{ type: "text", text: "sin drafts" }] } }],
+    }],
+  })
+  assert.equal(result.data[0]!.toolInputSummary, "ls -la drafts")
+  assert.equal(result.data[0]!.toolStatus, "error")
+  assert.equal(result.data[0]!.toolCategory, "running")
 })
 
 test("chat visible: un turno fallido se muestra UNA vez como error llano, sin JSON crudo", () => {
@@ -75,7 +107,9 @@ test("chat visible: ocupado cuando el último mensaje es del asistente sin termi
   const thinking = toVisibleChatMessages({ data: [{ id: "a1", type: "assistant", time: { created: 100 }, content: [{ type: "reasoning", text: "..." }] }] })
   assert.equal(thinking.busy, true)
   assert.equal(thinking.activityPhase, "thinking")
-  assert.equal(thinking.data.length, 0)
+  assert.equal(thinking.data.length, 1)
+  assert.equal(thinking.data[0]!.kind, "activity")
+  assert.equal(thinking.data[0]!.activityKind, "reasoning")
 
   const tooling = toVisibleChatMessages({ data: [{ id: "a2", type: "assistant", time: { created: 100 }, content: [{ type: "tool", name: "playwright_browser_navigate", state: { status: "running", input: {} } }] }] })
   assert.equal(tooling.busy, true)

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type ReactNode } from "react"
-import { Check, FileText, Loader2, LogIn, Mic, MicOff, Paperclip, SendHorizonal, Square, X } from "lucide-react"
+import { ArrowUp, Bot, Brain, Check, ChevronDown, ChevronRight, FileText, Globe, Image as ImageIcon, Loader2, LogIn, Mic, MicOff, Paperclip, Pencil, Search, Square, Terminal, Video, Wrench, X } from "lucide-react"
 import { Banner, EmptyState } from "../../components/primitives"
 import { useI18n, type Dict } from "../../i18n"
 import { medfex } from "../../services"
@@ -12,6 +12,8 @@ const chatLog = createLogger("chat")
 
 interface ChatMessage extends VisibleChatMessage {}
 interface ActivityState { phase: ActivityPhase; tool?: string; startedAt: number }
+interface LiveActivity { key: string; kind: "reasoning" | "tool"; text: string; toolId?: string; toolName?: string; category?: string; status: string; summary?: string; inputDetail?: string; output?: string; startedAt: number }
+interface ActivityView { activityKind: "reasoning" | "tool"; text: string; toolName?: string; category?: string; status?: string; summary?: string; inputDetail?: string; output?: string; durationMs?: number; live?: boolean }
 interface AccountRow { channelID: string; username: string; email?: string; profileUrl?: string; passwordSet: boolean; createdAt: number }
 interface ProgressItem { id: string; ts: number; title: string; body?: string; url?: string; linkLabel?: string; tone: "ok" | "warn" }
 interface AttachedFile { name: string; isImage: boolean; base64?: string; content?: string; mime?: string; previewUrl?: string }
@@ -50,6 +52,60 @@ function toolCategoryForEvent(toolName: string | undefined): string {
   return "generic"
 }
 
+function relativizePathForDisplay(value: string): string {
+  const marker = "/campaigns/"
+  const index = value.indexOf(marker)
+  if (index < 0) return value
+  const rest = value.slice(index + marker.length)
+  const slash = rest.indexOf("/")
+  return slash >= 0 ? rest.slice(slash + 1) : value
+}
+
+function summarizeToolInputForEvent(input: unknown): string {
+  if (typeof input === "string") {
+    const trimmed = input.trim()
+    if (!trimmed) return ""
+    try { return summarizeToolInputForEvent(JSON.parse(trimmed)) } catch { return trimmed.replace(/\s+/g, " ").slice(0, 160) }
+  }
+  if (!input || typeof input !== "object" || Array.isArray(input)) return ""
+  const record = input as Record<string, unknown>
+  for (const key of ["command", "cmd", "file_path", "filepath", "path", "filename", "file", "url", "query", "pattern", "prompt", "description", "title", "name"]) {
+    const value = record[key]
+    if (typeof value === "string" && value.trim()) return relativizePathForDisplay(value.trim().replace(/\s+/g, " ")).slice(0, 160)
+    if (typeof value === "number" || typeof value === "boolean") return String(value)
+  }
+  const pairs: string[] = []
+  for (const [key, value] of Object.entries(record)) {
+    if (pairs.length >= 3) break
+    if (typeof value === "string" && value.trim()) pairs.push(`${key}=${value.trim().replace(/\s+/g, " ").slice(0, 60)}`)
+    else if (typeof value === "number" || typeof value === "boolean") pairs.push(`${key}=${value}`)
+  }
+  return pairs.join(" · ")
+}
+
+function contentTextOf(content: unknown): string {
+  if (!Array.isArray(content)) return ""
+  return content.filter((part) => part && typeof part === "object" && (part as Record<string, unknown>).type === "text" && typeof (part as Record<string, unknown>).text === "string").map((part) => String((part as Record<string, unknown>).text)).join("\n").trim()
+}
+
+function formatDuration(ms: number | undefined): string {
+  if (ms === undefined || !Number.isFinite(ms) || ms < 0) return ""
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  return `${(ms / 1000).toFixed(1)}s`
+}
+
+function toolIconFor(category: string | undefined) {
+  if (category === "reading") return FileText
+  if (category === "searching") return Search
+  if (category === "saving") return Pencil
+  if (category === "running") return Terminal
+  if (category === "browser") return Globe
+  if (category === "image") return ImageIcon
+  if (category === "video") return Video
+  if (category === "subagent") return Bot
+  return Wrench
+}
+
 function activityFromEvent(type: string, data: Record<string, any>): ActivityState | null {
   const startedAt = Date.now()
   if (type === "session.execution.started" || type === "session.step.started" || type === "session.step.first-token") return { phase: "thinking", startedAt }
@@ -77,12 +133,133 @@ function formatElapsed(ms: number): string {
   return `${minutes}:${seconds}`
 }
 
+const INLINE_TOKEN = /(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__|\*[^*\n]+\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s)`]+|>)/g
+
+function renderInlineRich(text: string, keyPrefix: string): ReactNode[] {
+  const nodes: ReactNode[] = []
+  let last = 0
+  let key = 0
+  for (const match of text.matchAll(INLINE_TOKEN)) {
+    const index = match.index ?? 0
+    if (index > last) nodes.push(<Fragment key={`${keyPrefix}-t${key++}`}>{text.slice(last, index)}</Fragment>)
+    const token = match[0]
+    if (token.startsWith("`") && token.endsWith("`") && token.length > 1) {
+      nodes.push(<code key={`${keyPrefix}-c${key++}`} className="bubble-code">{token.slice(1, -1)}</code>)
+    } else if (token.startsWith("**") && token.endsWith("**")) {
+      nodes.push(<strong key={`${keyPrefix}-b${key++}`}>{token.slice(2, -2)}</strong>)
+    } else if (token.startsWith("__") && token.endsWith("__")) {
+      nodes.push(<strong key={`${keyPrefix}-b${key++}`}>{token.slice(2, -2)}</strong>)
+    } else if (token.startsWith("*") && token.endsWith("*") && token.length > 2) {
+      nodes.push(<em key={`${keyPrefix}-i${key++}`}>{token.slice(1, -1)}</em>)
+    } else if (token.startsWith("[")) {
+      const label = token.slice(1, token.indexOf("]"))
+      const url = token.slice(token.indexOf("(") + 1, -1)
+      nodes.push(<a key={`${keyPrefix}-a${key++}`} href={url} target="_blank" rel="noreferrer">{label}</a>)
+    } else if (token.startsWith("http")) {
+      nodes.push(<a key={`${keyPrefix}-u${key++}`} href={token} target="_blank" rel="noreferrer">{token}</a>)
+    } else {
+      nodes.push(<Fragment key={`${keyPrefix}-x${key++}`}>{token}</Fragment>)
+    }
+    last = index + token.length
+  }
+  if (last < text.length) nodes.push(<Fragment key={`${keyPrefix}-e`}>{text.slice(last)}</Fragment>)
+  return nodes
+}
+
+function renderRichText(text: string): ReactNode {
+  const lines = text.split("\n")
+  const blocks: ReactNode[] = []
+  let paragraph: string[] = []
+  let listItems: Array<{ ordered: boolean; text: string }> = []
+  let key = 0
+
+  function flushParagraph() {
+    if (!paragraph.length) return
+    const joined = paragraph.join(" ").trim()
+    if (joined) blocks.push(<p key={`p${key++}`} style={{ margin: "0 0 8px" }}>{renderInlineRich(joined, `p${key}`)}</p>)
+    paragraph = []
+  }
+  function flushList() {
+    if (!listItems.length) return
+    const items = listItems.map((item, i) => <li key={`li${key}-${i}`}>{renderInlineRich(item.text, `li${key}-${i}`)}</li>)
+    blocks.push(listItems[0]!.ordered ? <ol key={`ol${key++}`} className="bubble-list">{items}</ol> : <ul key={`ul${key++}`} className="bubble-list">{items}</ul>)
+    listItems = []
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    const fence = line.match(/^```([a-zA-Z0-9_-]*)\s*$/)
+    if (fence) {
+      flushParagraph()
+      flushList()
+      const codeLines: string[] = []
+      i++
+      while (i < lines.length && !lines[i]!.startsWith("```")) {
+        codeLines.push(lines[i]!)
+        i++
+      }
+      blocks.push(
+        <div key={`pre${key++}`} className="bubble-prewrap">
+          {fence[1] ? <div className="bubble-pre-head">{fence[1]}</div> : null}
+          <div className="bubble-pre-lines">{codeLines.map((codeLine, lineIndex) => <div key={lineIndex} className="bubble-code-line"><span className="bubble-code-ln">{lineIndex + 1}</span><span className="bubble-code-text">{codeLine || " "}</span></div>)}</div>
+        </div>,
+      )
+      continue
+    }
+    const heading = line.match(/^(#{1,6})\s+(.+)$/)
+    if (heading) {
+      flushParagraph()
+      flushList()
+      const level = heading[1]!.length
+      blocks.push(<div key={`h${key++}`} style={{ fontWeight: 700, fontSize: level <= 2 ? 16 : 14.5, margin: "10px 0 5px" }}>{renderInlineRich(heading[2]!, `h${key}`)}</div>)
+      continue
+    }
+    const bullet = line.match(/^\s*[-*+]\s+(.+)$/)
+    const numbered = line.match(/^\s*\d+[.)]\s+(.+)$/)
+    if (bullet || numbered) {
+      flushParagraph()
+      listItems.push({ ordered: Boolean(numbered), text: (bullet ?? numbered)![1]! })
+      continue
+    }
+    if (!line.trim()) {
+      flushParagraph()
+      flushList()
+      continue
+    }
+    flushList()
+    paragraph.push(line.trim())
+  }
+  flushParagraph()
+  flushList()
+  return <>{blocks}</>
+}
+
 function renderText(text: string): ReactNode {
-  return text.split(/(https?:\/\/[^\s)]+)/g).map((part, i) =>
-    /^https?:\/\//.test(part)
-      ? <a key={i} href={part} target="_blank" rel="noreferrer">{part}</a>
-      : <Fragment key={i}>{part}</Fragment>,
-  )
+  return renderRichText(text)
+}
+
+function extractUrls(text: string): string[] {
+  const found = text.match(/https?:\/\/[^\s)`]+/g) ?? []
+  const seen = new Set<string>()
+  const urls: string[] = []
+  for (const raw of found) {
+    const url = raw.replace(/[.,;:`]+$/, "")
+    if (seen.has(url)) continue
+    seen.add(url)
+    urls.push(url)
+  }
+  return urls
+}
+
+function urlCardLabel(url: string): { host: string; path: string } {
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.replace(/^www\./, "")
+    const path = parsed.pathname === "/" ? "" : parsed.pathname
+    return { host, path }
+  } catch {
+    return { host: url, path: "" }
+  }
 }
 
 function displayPlatform(platform: string | undefined): string {
@@ -178,7 +355,53 @@ function friendlyAgentError(message: ChatMessage, t: Dict): string {
   return detail ? `${t.agentErrorGeneric} ${detail.slice(0, 220)}` : t.agentErrorGeneric
 }
 
-function MessageBubble({ campaign, message, t }: { campaign: Campaign; message: ChatMessage; t: Dict }) {
+function ActivityBubble({ view, t }: { view: ActivityView; t: Dict }) {
+  const [open, setOpen] = useState(Boolean(view.live))
+  if (view.activityKind === "reasoning") {
+    return (
+      <div className="msg msg-assistant">
+        <div className="agent-activity" style={{ maxWidth: "100%" }}>
+          <button type="button" className="agent-activity-head agent-think-head" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+            <Brain size={14} />
+            <span style={{ fontWeight: 600 }}>{t.activityReasoningTitle}</span>
+            {view.live && view.status === "running" && <Loader2 size={13} className="spin" />}
+            <span className="spacer" />
+            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
+          {open && <div className="agent-activity-body think-body">{view.text?.trim() ? view.text : t.activityReasoningUnavailable}</div>}
+        </div>
+      </div>
+    )
+  }
+  const Icon = toolIconFor(view.category)
+  const hasBody = Boolean(view.inputDetail || view.output)
+  const status = view.status ?? "running"
+  return (
+    <div className="msg msg-assistant">
+      <div className="agent-activity" style={{ maxWidth: "100%" }}>
+        <button type="button" className="agent-activity-head" onClick={() => { if (hasBody) setOpen((value) => !value) }} aria-expanded={hasBody ? open : undefined} disabled={!hasBody}>
+          <Icon size={14} />
+          <span className="mono">{view.toolName ?? "tool"}</span>
+          {view.summary && <span className="tool-summary">{view.summary}</span>}
+          <span className="spacer" />
+          {view.durationMs !== undefined && <span className="tool-duration">{formatDuration(view.durationMs)}</span>}
+          <span className={`agent-activity-status${status === "completed" ? " agent-activity-status-ok" : status === "error" ? " agent-activity-status-err" : ""}`}>
+            {status === "running" ? <Loader2 size={13} className="spin" /> : status === "error" ? <X size={14} /> : <Check size={14} />}
+          </span>
+          {hasBody && (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}
+        </button>
+        {open && hasBody && (
+          <div className="agent-activity-body">
+            {view.inputDetail && <><div className="agent-activity-label">{t.activityToolInput}</div><pre>{view.inputDetail}</pre></>}
+            {view.output && <><div className="agent-activity-label">{t.activityToolOutput}</div><pre>{view.output}</pre></>}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function MessageBubble({ campaign, message, t, existingUrls, locale }: { campaign: Campaign; message: ChatMessage; t: Dict; existingUrls?: Set<string>; locale?: string }) {
   if (message.kind === "error") {
     return (
       <div className="msg msg-assistant">
@@ -193,6 +416,24 @@ function MessageBubble({ campaign, message, t }: { campaign: Campaign; message: 
       </div>
     )
   }
+  if (message.kind === "activity") {
+    return (
+      <ActivityBubble
+        t={t}
+        view={{
+          activityKind: message.activityKind ?? "tool",
+          text: message.text,
+          toolName: message.toolName,
+          category: message.toolCategory,
+          status: message.toolStatus,
+          summary: message.toolInputSummary,
+          inputDetail: message.toolInputDetail,
+          output: message.toolOutput,
+          durationMs: message.durationMs,
+        }}
+      />
+    )
+  }
   const segments = parseChatSegments(message.text)
   return (
     <div className={`msg ${message.role === "user" ? "msg-user" : "msg-assistant"}`}>
@@ -202,9 +443,29 @@ function MessageBubble({ campaign, message, t }: { campaign: Campaign; message: 
       {segments.map((segment, i) =>
         segment.kind === "login"
           ? <LoginCard key={i} campaign={campaign} spec={segment.spec} />
-          : <div key={i} className="bubble">{renderText(segment.text)}</div>,
+          : segment.text.trim() ? <div key={i} className="bubble">{renderText(segment.text)}</div> : null,
       )}
-      <div className="msg-meta">{message.role === "user" ? t.youLabel : t.promoterLabel}</div>
+      {message.role === "assistant" && extractUrls(message.text).filter((url) => !existingUrls?.has(url)).map((url) => {
+        const label = urlCardLabel(url)
+        return (
+          <a key={url} className="link-card" href={url} target="_blank" rel="noreferrer">
+            <Globe size={15} />
+            <span className="link-card-main">
+              <strong>{label.host}</strong>
+              {label.path && <span className="link-card-path">{label.path}</span>}
+            </span>
+            <span className="link-card-open">{t.visitPage}</span>
+          </a>
+        )
+      })}
+      {message.role === "assistant" && (message.modelLabel || message.turnDurationMs !== undefined || message.endedAt) && (
+        <div className="turn-footer">
+          <Bot size={12} />
+          <span>{message.modelLabel ?? t.promoterLabel}</span>
+          {message.turnDurationMs !== undefined && <span>· {formatDuration(message.turnDurationMs)}</span>}
+          {message.endedAt && <span>· {new Date(message.endedAt).toLocaleTimeString(locale ?? "es-ES", { hour: "2-digit", minute: "2-digit" })}</span>}
+        </div>
+      )}
     </div>
   )
 }
@@ -236,6 +497,8 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
   const [streaming, setStreaming] = useState("")
   const [busy, setBusy] = useState(false)
   const [activity, setActivity] = useState<ActivityState | null>(null)
+  const [liveActivities, setLiveActivities] = useState<LiveActivity[]>([])
+  const [composerModelLabel, setComposerModelLabel] = useState<string | undefined>(undefined)
   const [nowTs, setNowTs] = useState(() => Date.now())
   const activityRef = useRef<ActivityState | null>(null)
   const refreshSignalRef = useRef(refreshSignal)
@@ -254,7 +517,7 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
   const stickToBottomRef = useRef(true)
   const recognitionRef = useRef<any>(null)
   const [listening, setListening] = useState(false)
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const sttSupported = useMemo(() => typeof window !== "undefined" && Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition), [])
 
   function markActivity(nextPhase: ActivityPhase, nextTool?: string) {
@@ -270,13 +533,69 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
     setActivity(null)
     setBusy(false)
     setStreaming("")
+    setLiveActivities([])
+  }
+
+  function updateLiveActivity(type: string, data: Record<string, any>) {
+    const assistantID = typeof data.assistantMessageID === "string" ? data.assistantMessageID : "live"
+    if (type.startsWith("session.reasoning")) {
+      const key = `${assistantID}:reasoning:${typeof data.ordinal === "number" ? data.ordinal : 0}`
+      setLiveActivities((items) => {
+        const existing = items.find((item) => item.key === key)
+        if (type === "session.reasoning.delta") {
+          const delta = typeof data.delta === "string" ? data.delta : ""
+          if (!delta) return items
+          return existing ? items.map((item) => item.key === key ? { ...item, text: item.text + delta, status: "running" } : item) : [...items, { key, kind: "reasoning", text: delta, status: "running", startedAt: Date.now() }]
+        }
+        if (type === "session.reasoning.ended") {
+          const fullText = typeof data.text === "string" && data.text ? data.text : existing?.text ?? ""
+          return existing ? items.map((item) => item.key === key ? { ...item, text: fullText, status: "completed" } : item) : fullText ? [...items, { key, kind: "reasoning", text: fullText, status: "completed", startedAt: Date.now() }] : items
+        }
+        return existing ? items : [...items, { key, kind: "reasoning", text: "", status: "running", startedAt: Date.now() }]
+      })
+      return
+    }
+    if (!type.startsWith("session.tool")) return
+    const toolId = typeof data.id === "string" ? data.id : undefined
+    if (!toolId) return
+    const key = `${assistantID}:tool:${toolId}`
+    setLiveActivities((items) => {
+      const existing = items.find((item) => item.key === key)
+      const toolName = typeof data.name === "string" ? data.name : existing?.toolName
+      const category = toolCategoryForEvent(toolName)
+      if (type === "session.tool.input.delta") {
+        const delta = typeof data.delta === "string" ? data.delta : ""
+        if (!delta) return items
+        return existing ? items.map((item) => item.key === key ? { ...item, text: item.text + delta, status: "running" } : item) : [...items, { key, kind: "tool", text: delta, toolId, toolName, category, status: "running", startedAt: Date.now() }]
+      }
+      if (type === "session.tool.input.ended") {
+        const fullText = typeof data.text === "string" && data.text ? data.text : existing?.text ?? ""
+        const updated: LiveActivity = { key, kind: "tool", text: fullText, toolId, toolName, category, status: "running", summary: summarizeToolInputForEvent(fullText) || existing?.summary, inputDetail: fullText || existing?.inputDetail, output: existing?.output, startedAt: existing?.startedAt ?? Date.now() }
+        return existing ? items.map((item) => item.key === key ? updated : item) : [...items, updated]
+      }
+      if (type === "session.tool.called") {
+        const detail = data.input && typeof data.input === "object" ? JSON.stringify(data.input, null, 2) : existing?.inputDetail ?? existing?.text ?? ""
+        const updated: LiveActivity = { key, kind: "tool", text: existing?.text ?? "", toolId, toolName, category, status: "running", summary: summarizeToolInputForEvent(data.input) || existing?.summary, inputDetail: detail, output: existing?.output, startedAt: existing?.startedAt ?? Date.now() }
+        return existing ? items.map((item) => item.key === key ? updated : item) : [...items, updated]
+      }
+      if (type === "session.tool.success") {
+        const output = contentTextOf(data.content) || existing?.output
+        return existing ? items.map((item) => item.key === key ? { ...item, status: "completed", output } : item) : [...items, { key, kind: "tool", text: "", toolId, toolName, category, status: "completed", output, startedAt: Date.now() }]
+      }
+      if (type === "session.tool.failed") {
+        const errorText = typeof data.error?.message === "string" ? data.error.message : contentTextOf(data.content)
+        const output = errorText || existing?.output
+        return existing ? items.map((item) => item.key === key ? { ...item, status: "error", output } : item) : [...items, { key, kind: "tool", text: "", toolId, toolName, category, status: "error", output, startedAt: Date.now() }]
+      }
+      return existing ? items : [...items, { key, kind: "tool", text: "", toolId, toolName, category, status: "running", startedAt: Date.now() }]
+    })
   }
 
   async function reloadMessages() {
     if (!sessionID) return
     try {
       const res = await medfex.sessions.messages(sessionID)
-      const mapped = (Array.isArray(res?.data) ? res.data : []).filter((m) => m && (m.text?.trim() || m.images?.length || m.kind === "error"))
+      const mapped = (Array.isArray(res?.data) ? res.data : []).filter((m) => m && (m.text?.trim() || m.images?.length || m.kind === "error" || m.kind === "activity"))
       chatLog.debug(`mensajes recargados en sesión ${sessionID}: ${mapped.length} ocupado=${String(res?.busy ?? "?")}`)
       setMessages(mapped)
       if (res?.busy) {
@@ -356,6 +675,7 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
         void reloadPermissions()
         return
       }
+      if (type.startsWith("session.reasoning") || type.startsWith("session.tool")) updateLiveActivity(type, data)
       const nextActivity = activityFromEvent(type, data)
       if (nextActivity) {
         markActivity(nextActivity.phase, nextActivity.tool)
@@ -364,6 +684,17 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
     }).then((fn) => { if (cancelled) fn(); else unlisten = fn }).catch((e) => chatLog.warn("no se pudo suscribir a eventos del chat; sigo refrescando mensajes cada 5s", errorMessage(e)))
     return () => { chatLog.debug(`desuscribiendo el chat de la sesión ${sessionID}`); cancelled = true; clearInterval(progressTimer); clearInterval(messageTimer); unlisten?.() }
   }, [sessionID, campaign.id])
+
+  useEffect(() => {
+    if (!sessionID) return
+    let cancelled = false
+    medfex.sessions.get(sessionID).then((session) => {
+      if (cancelled) return
+      const model = (session as { model?: { providerID?: string; id?: string } } | undefined)?.model
+      if (model?.id) setComposerModelLabel(model.providerID === "openrouter" ? model.id : `${model.providerID ?? ""}/${model.id}`)
+    }).catch((err) => chatLog.debug("modelo de la sesión no disponible para el composer", errorMessage(err)))
+    return () => { cancelled = true }
+  }, [sessionID])
 
   useEffect(() => {
     if (refreshSignalRef.current === refreshSignal) return
@@ -459,6 +790,24 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
     }
     return items.sort((a, b) => a.ts - b.ts)
   }, [drafts, accounts, landings, notifications, replies, t])
+
+  const persistedActivityKeys = useMemo(() => {
+    const keys = new Set<string>()
+    for (const m of messages) {
+      if (m.kind !== "activity" || !m.partOf) continue
+      if (m.activityKind === "reasoning") keys.add(`${m.partOf}:reasoning:${m.ordinal ?? 0}`)
+      else if (m.toolId) keys.add(`${m.partOf}:tool:${m.toolId}`)
+    }
+    return keys
+  }, [messages])
+
+  const liveVisible = liveActivities.filter((item) => !persistedActivityKeys.has(item.key) && !(item.kind === "reasoning" && item.status === "completed" && !item.text.trim()))
+
+  const existingUrls = useMemo(() => {
+    const urls = new Set<string>()
+    for (const item of progressItems) if (item.url) urls.add(item.url)
+    return urls
+  }, [progressItems])
 
   const timeline = useMemo(() => {
     type Item = { sortTs: number; order: number; message?: ChatMessage; progress?: ProgressItem }
@@ -658,11 +1007,28 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
         <div className="chat-col">
           {timeline.map((item) =>
             item.message
-              ? <MessageBubble key={item.message.id} campaign={campaign} message={item.message} t={t} />
+              ? <MessageBubble key={item.message.id} campaign={campaign} message={item.message} t={t} existingUrls={existingUrls} locale={locale} />
               : item.progress
                 ? <ProgressCard key={item.progress.id} item={item.progress} />
                 : null,
           )}
+          {liveVisible.map((item) => (
+            <ActivityBubble
+              key={item.key}
+              t={t}
+              view={{
+                activityKind: item.kind,
+                text: item.kind === "reasoning" ? item.text : item.text,
+                toolName: item.toolName,
+                category: item.category,
+                status: item.status,
+                summary: item.summary || (item.kind === "tool" && item.text ? summarizeToolInputForEvent(item.text) : undefined),
+                inputDetail: item.inputDetail || (item.kind === "tool" && item.text ? item.text : undefined),
+                output: item.output,
+                live: true,
+              }}
+            />
+          ))}
           {streaming && (
             <div className="msg msg-assistant">
               {parseChatSegments(streaming).map((segment, i) =>
@@ -737,11 +1103,12 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
               {listening ? <MicOff size={15} /> : <Mic size={15} />}
             </button>
             <span className="spacer" />
+            {composerModelLabel && <span className="composer-model" title={composerModelLabel}>{composerModelLabel}</span>}
             {busy && (
               <button className="btn btn-sm" onClick={() => void stop()}><Square size={13} /> {t.stop}</button>
             )}
-            <button className="btn btn-primary btn-sm" onClick={() => void send()} disabled={!draftText.trim() && attachments.length === 0}>
-              <SendHorizonal size={14} /> {t.send}
+            <button className="send-circle" onClick={() => void send()} disabled={!draftText.trim() && attachments.length === 0} aria-label={t.send} title={t.send}>
+              <ArrowUp size={16} />
             </button>
           </div>
         </div>
