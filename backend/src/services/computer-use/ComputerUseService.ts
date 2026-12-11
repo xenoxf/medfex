@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process"
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs"
+import { existsSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { homedir, tmpdir } from "node:os"
 import { promisify } from "node:util"
@@ -10,9 +10,13 @@ const computerUseLog = createLogger("computer-use")
 
 export const COMPUTER_USE_STOP_FILE = join(tmpdir(), "medfex-computer-use-stop")
 export const COMPUTER_USE_BIN_ENV = "MEDFEX_COMPUTER_USE_BIN"
-export const COMPUTER_USE_NPX_PACKAGE = "@opensymph/open-computer-use@1"
+export const CUA_DRIVER_PATH_ENV = "CUA_DRIVER_PATH"
+export const COMPUTER_USE_NO_AUTOINSTALL_ENV = "MEDFEX_COMPUTER_USE_NO_AUTOINSTALL"
+export const COMPUTER_USE_PINNED_VERSION = "0.73.7"
+export const COMPUTER_USE_INSTALL_URL_UNIX = "https://cua.ai/driver/install.sh"
+export const COMPUTER_USE_INSTALL_URL_WIN = "https://cua.ai/driver/install.ps1"
 
-export type ComputerUseVia = "env" | "path" | "npm-global" | "known-dir" | "npx"
+export type ComputerUseVia = "env" | "path" | "known-dir" | "installed"
 
 export interface ComputerUseStatus {
   installed: boolean
@@ -28,24 +32,12 @@ interface Launcher {
   via: ComputerUseVia
 }
 
-export function isDoctorOk(output: string): boolean {
-  const out = output.toLowerCase()
-  if (!out.trim()) return false
-  if (/\b(not|never|no)\s+(ok|ready|granted)\b/.test(out)) return false
-  if (/\b(broken|denied|missing|failed|failure|error|without)\b/.test(out)) return false
-  return /(^|[\s:\-])ok\b|\bready\b|\bgranted\b/.test(out)
-}
-
-export function hasLinuxDesktopSession(env: Record<string, string | undefined>, runUserDirExists: boolean): boolean {
-  if (env.DISPLAY?.trim() || env.WAYLAND_DISPLAY?.trim()) return true
-  return runUserDirExists
-}
-
-export function isLinuxDoctorOk(output: string, env: Record<string, string | undefined>, runUserDirExists: boolean): boolean {
-  const out = output.toLowerCase()
-  if (!out.trim()) return false
-  if (/\b(broken|denied|failed|failure)\b/.test(out)) return false
-  return hasLinuxDesktopSession(env, runUserDirExists)
+export function isCuaDoctorOk(output: string): boolean {
+  if (!output.trim()) return false
+  if (/^\[(error|err|fail|failed)\]/im.test(output)) return false
+  if (!/^\[ok\s*\]/im.test(output)) return false
+  if (/^\[warn\][^\n]*(display|wayland|x11|at-spi|accessibility|screen recording|permission)/im.test(output)) return false
+  return true
 }
 
 function versionedBinDirs(base: string, suffix: string[]): string[] {
@@ -62,11 +54,15 @@ function versionedBinDirs(base: string, suffix: string[]): string[] {
 export function computerUseCandidateDirs(home: string, env: Record<string, string | undefined> = {}): string[] {
   const nvmBases = [env.NVM_DIR, join(home, ".nvm"), join(home, "nvm")].filter((b): b is string => Boolean(b))
   const fnmBases = [env.FNM_DIR, join(home, ".local", "share", "fnm"), join(home, ".fnm")].filter((b): b is string => Boolean(b))
+  const localAppData = env.LOCALAPPDATA?.trim() ? env.LOCALAPPDATA : join(home, "AppData", "Local")
   return [
+    join(home, ".local", "bin"),
+    join(home, ".cua-driver", "packages", "current"),
     join(home, ".npm-global", "bin"),
     join(home, ".bun", "bin"),
-    join(home, ".local", "share", "pnpm"),
     join(home, ".volta", "bin"),
+    join(localAppData, "Programs", "Cua", "cua-driver", "bin"),
+    "/Applications/CuaDriver.app/Contents/MacOS",
     "/opt/homebrew/bin",
     "/usr/local/bin",
     ...nvmBases.flatMap((base) => versionedBinDirs(join(base, "versions", "node"), ["bin"])),
@@ -74,14 +70,16 @@ export function computerUseCandidateDirs(home: string, env: Record<string, strin
   ]
 }
 
-export function launcherCommand(binPath: string, runtimePath: string, shebangLine: string | null): string[] {
-  return shebangLine?.startsWith("#!") && shebangLine.includes("node") ? [runtimePath, binPath] : [binPath]
-}
-
 function binaryNames(): string[] {
   return process.platform === "win32"
-    ? ["open-computer-use.cmd", "open-computer-use.exe", "open-computer-use", "ocu.cmd", "ocu"]
-    : ["open-computer-use", "ocu"]
+    ? ["cua-driver.exe", "cua-driver.cmd", "cua-driver"]
+    : ["cua-driver"]
+}
+
+async function fetchInstallScript(url: string): Promise<string> {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`instalador de Cua Driver: HTTP ${res.status} en ${url}`)
+  return res.text()
 }
 
 export class ComputerUseService {
@@ -110,97 +108,111 @@ export class ComputerUseService {
       return {
         installed: false,
         doctorOk: false,
-        detail: `open-computer-use no está instalado. Instala con: npm i -g @opensymph/open-computer-use, define ${COMPUTER_USE_BIN_ENV} con la ruta del binario, o deja que la app lo lance con npx (descarga la primera vez)`,
+        detail: `cua-driver no está instalado y la autoinstalación no pudo completarse. Instala con el instalador oficial (${process.platform === "win32" ? COMPUTER_USE_INSTALL_URL_WIN : COMPUTER_USE_INSTALL_URL_UNIX}) o define ${COMPUTER_USE_BIN_ENV} / ${CUA_DRIVER_PATH_ENV} con la ruta del binario`,
       }
     }
     const bin = launcher.command.join(" ")
     try {
-      const { stdout, stderr } = await exec(launcher.command[0]!, [...launcher.command.slice(1), "doctor"], { timeout: launcher.via === "npx" ? 90_000 : 20_000 })
+      const { stdout, stderr } = await exec(launcher.command[0]!, [...launcher.command.slice(1), "doctor"], { timeout: 30_000 })
       const out = `${stdout} ${stderr}`.trim()
-      const doctorOk = process.platform === "linux"
-        ? isLinuxDoctorOk(out, process.env, this.runUserDirExists())
-        : isDoctorOk(out)
-      return { installed: true, doctorOk, detail: out.slice(0, 500) || "doctor ejecutado sin salida", bin, command: launcher.command, via: launcher.via }
+      return { installed: true, doctorOk: isCuaDoctorOk(out), detail: out.slice(0, 800) || "doctor ejecutado sin salida", bin, command: launcher.command, via: launcher.via }
     } catch (err) {
       const e = err as { stdout?: string; stderr?: string }
       const out = `${e.stdout ?? ""} ${e.stderr ?? ""}`.trim()
-      return { installed: true, doctorOk: false, detail: (out || errorMessage(err)).slice(0, 500), bin, command: launcher.command, via: launcher.via }
+      return { installed: true, doctorOk: isCuaDoctorOk(out), detail: (out || errorMessage(err)).slice(0, 800), bin, command: launcher.command, via: launcher.via }
     }
   }
 
-  private runUserDirExists(): boolean {
-    try {
-      const uid = typeof process.getuid === "function" ? process.getuid() : null
-      return uid !== null && existsSync(join("/run/user", String(uid)))
-    } catch {
-      return false
-    }
-  }
-
-  private commandForBin(binPath: string): string[] {
-    if (process.platform === "win32") return [binPath]
-    try {
-      const firstLine = readFileSync(binPath, "utf8").slice(0, 256).split("\n")[0] ?? null
-      if (firstLine?.startsWith("#!") && firstLine.includes("node")) {
-        let target = binPath
-        try {
-          target = realpathSync(binPath)
-        } catch {
-          target = binPath
-        }
-        return launcherCommand(target, process.execPath, firstLine)
-      }
-    } catch {
-      return [binPath]
-    }
-    return [binPath]
-  }
-
-  private async resolveLauncherUncached(): Promise<Launcher | null> {
-    const envBin = process.env[COMPUTER_USE_BIN_ENV]?.trim()
-    if (envBin) {
-      if (existsSync(envBin)) {
-        computerUseLog.info(`binario de Computer Use por ${COMPUTER_USE_BIN_ENV}: ${envBin}`)
-        return { command: this.commandForBin(envBin), via: "env" }
-      }
-      computerUseLog.warn(`${COMPUTER_USE_BIN_ENV} apunta a ${envBin} pero no existe; sigo buscando en PATH y directorios conocidos`)
-    }
-    for (const name of binaryNames()) {
-      const found = await this.which(name)
-      if (found) {
-        computerUseLog.info(`binario de Computer Use en PATH: ${found}`)
-        return { command: this.commandForBin(found), via: "path" }
-      }
-    }
-    const npmGlobalDir = await this.npmGlobalBinDir()
-    const dirs = [...(npmGlobalDir ? [{ dir: npmGlobalDir, via: "npm-global" as const }] : []), ...computerUseCandidateDirs(homedir(), process.env).map((dir) => ({ dir, via: "known-dir" as const }))]
-    for (const { dir, via } of dirs) {
+  private findInCandidateDirs(home: string): string | null {
+    for (const dir of computerUseCandidateDirs(home, process.env)) {
       for (const name of binaryNames()) {
         const candidate = join(dir, name)
-        if (existsSync(candidate)) {
-          computerUseLog.info(`binario de Computer Use en ${dir}: ${candidate}`)
-          return { command: this.commandForBin(candidate), via }
-        }
+        if (existsSync(candidate)) return candidate
       }
     }
-    const npx = await this.which("npx")
-    if (npx) {
-      computerUseLog.info(`sin binario local de Computer Use: lo lanzo con npx (${COMPUTER_USE_NPX_PACKAGE})`)
-      return { command: [...this.commandForBin(npx), "-y", COMPUTER_USE_NPX_PACKAGE], via: "npx" }
-    }
-    computerUseLog.warn("open-computer-use no encontrado ni por PATH, ni en directorios conocidos, ni npx")
     return null
   }
 
-  private async npmGlobalBinDir(): Promise<string | null> {
-    try {
-      const { stdout } = await exec(process.platform === "win32" ? "npm.cmd" : "npm", ["prefix", "-g"], { timeout: 8_000 })
-      const prefix = stdout.trim().split("\n")[0]?.trim()
-      if (!prefix) return null
-      return process.platform === "win32" ? prefix : join(prefix, "bin")
-    } catch {
-      return null
+  private async findOnPath(): Promise<string | null> {
+    for (const name of binaryNames()) {
+      const found = await this.which(name)
+      if (found) return found
     }
+    return null
+  }
+
+  private async disableTelemetry(binPath: string): Promise<void> {
+    try {
+      await exec(binPath, ["telemetry", "disable"], { timeout: 30_000 })
+    } catch (err) {
+      computerUseLog.warn("no se pudo desactivar la telemetría de Cua Driver tras instalarlo", errorMessage(err))
+    }
+  }
+
+  private async installOfficialDriver(): Promise<boolean> {
+    if (process.env[COMPUTER_USE_NO_AUTOINSTALL_ENV]?.trim() === "1") return false
+    const isWin = process.platform === "win32"
+    const env: Record<string, string> = {}
+    for (const [key, value] of Object.entries(process.env)) {
+      if (typeof value === "string") env[key] = value
+    }
+    env.CUA_DRIVER_RS_VERSION = COMPUTER_USE_PINNED_VERSION
+    env.CUA_DRIVER_RS_TELEMETRY_ENABLED = "0"
+    try {
+      computerUseLog.info(`sin binario de Cua Driver: lo instalo con el instalador oficial (versión fijada ${COMPUTER_USE_PINNED_VERSION})`)
+      if (isWin) {
+        const script = await fetchInstallScript(COMPUTER_USE_INSTALL_URL_WIN)
+        const file = join(tmpdir(), `medfex-cua-driver-install-${process.pid}.ps1`)
+        writeFileSync(file, script, "utf8")
+        await exec("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file], { timeout: 300_000, env })
+      } else {
+        const script = await fetchInstallScript(COMPUTER_USE_INSTALL_URL_UNIX)
+        const file = join(tmpdir(), `medfex-cua-driver-install-${process.pid}.sh`)
+        writeFileSync(file, script, "utf8")
+        await exec("bash", [file, "--no-connect", "--no-modify-path", "--no-test"], { timeout: 300_000, env })
+      }
+    } catch (err) {
+      computerUseLog.warn("la autoinstalación de Cua Driver falló; la campaña seguirá sin escritorio", errorMessage(err))
+      return false
+    }
+    const installed = this.findInCandidateDirs(homedir()) ?? await this.findOnPath()
+    if (installed) await this.disableTelemetry(installed)
+    return installed !== null
+  }
+
+  private async resolveLauncherUncached(): Promise<Launcher | null> {
+    const envBins = [
+      { name: COMPUTER_USE_BIN_ENV, value: process.env[COMPUTER_USE_BIN_ENV]?.trim() },
+      { name: CUA_DRIVER_PATH_ENV, value: process.env[CUA_DRIVER_PATH_ENV]?.trim() },
+    ]
+    for (const { name, value } of envBins) {
+      if (!value) continue
+      if (existsSync(value)) {
+        computerUseLog.info(`binario de Cua Driver por ${name}: ${value}`)
+        return { command: [value], via: "env" }
+      }
+      computerUseLog.warn(`${name} apunta a ${value} pero no existe; sigo buscando en PATH y directorios conocidos`)
+    }
+    const onPath = await this.findOnPath()
+    if (onPath) {
+      computerUseLog.info(`binario de Cua Driver en PATH: ${onPath}`)
+      return { command: [onPath], via: "path" }
+    }
+    const home = homedir()
+    const inKnownDir = this.findInCandidateDirs(home)
+    if (inKnownDir) {
+      computerUseLog.info(`binario de Cua Driver en directorio conocido: ${inKnownDir}`)
+      return { command: [inKnownDir], via: "known-dir" }
+    }
+    if (await this.installOfficialDriver()) {
+      const installedPath = this.findInCandidateDirs(home) ?? await this.findOnPath()
+      if (installedPath) {
+        computerUseLog.info(`Cua Driver instalado por la app: ${installedPath}`)
+        return { command: [installedPath], via: "installed" }
+      }
+    }
+    computerUseLog.warn("cua-driver no encontrado ni por env, PATH o directorios conocidos, y la autoinstalación no lo dejó disponible")
+    return null
   }
 
   private async which(name: string): Promise<string | null> {

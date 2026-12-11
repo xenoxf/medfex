@@ -14,7 +14,7 @@ import { VaultService } from "../src/services/promotion/VaultService.js"
 import { ChannelCatalogService } from "../src/services/promotion/ChannelCatalogService.js"
 import { CatalogFreshnessService } from "../src/services/promotion/GrowthServices.js"
 import { LandingService } from "../src/services/landing/LandingService.js"
-import { isDoctorOk, isLinuxDoctorOk, hasLinuxDesktopSession, ComputerUseService, COMPUTER_USE_BIN_ENV, launcherCommand, computerUseCandidateDirs } from "../src/services/computer-use/ComputerUseService.js"
+import { isCuaDoctorOk, ComputerUseService, COMPUTER_USE_BIN_ENV, CUA_DRIVER_PATH_ENV, computerUseCandidateDirs } from "../src/services/computer-use/ComputerUseService.js"
 import { chmodSync, writeFileSync as writeTextSync } from "node:fs"
 import { EventService } from "../src/services/opencode/EventService.js"
 import { promotionRoutes } from "../src/routes/promotionRoutes.js"
@@ -141,57 +141,53 @@ test("LandingService: el CTA solo admite http(s)/mailto/relativo seguro", () => 
   assert.match(html2, /href="https:\/\/example\.com\/app"/)
 })
 
-test("ComputerUse isDoctorOk: 'broken'/'not ok' no cuentan como ok", () => {
-  assert.equal(isDoctorOk("accessibility: granted\nscreen recording: granted"), true)
-  assert.equal(isDoctorOk("doctor: ok"), true)
-  assert.equal(isDoctorOk("permission broken: accessibility denied"), false)
-  assert.equal(isDoctorOk("status: not ok"), false)
-  assert.equal(isDoctorOk(""), false)
+test("ComputerUse isCuaDoctorOk: probes [ok] sin errores ni warns bloqueantes cuentan como ok", () => {
+  const okOut = "[ok  ] binary: cua-driver 0.73.7 (x86_64-linux)\n[ok  ] install dir: /home/x/.cua-driver/packages/releases/0.73.7-x86_64-unknown-linux-gnu/cua-driver\n[ok  ] home dir: /home/x/.cua-driver (1 release dir cached)\n"
+  assert.equal(isCuaDoctorOk(okOut), true)
+  assert.equal(isCuaDoctorOk(okOut + "[warn] update available: 0.74.0\n"), true)
+  assert.equal(isCuaDoctorOk(okOut + "[warn] display server: neither DISPLAY nor WAYLAND_DISPLAY set — window-driving tools will fail\n"), false)
+  assert.equal(isCuaDoctorOk(okOut + "[warn] AT-SPI: accessibility bus not reachable\n"), false)
+  assert.equal(isCuaDoctorOk("[error] binary: not found\n"), false)
+  assert.equal(isCuaDoctorOk("permission broken: accessibility denied"), false)
+  assert.equal(isCuaDoctorOk(""), false)
 })
 
-test("ComputerUse linux: el doctor solo cuenta ok con sesión de escritorio y sin fallos duros", () => {
-  const hint = "Linux runtime: the native AT-SPI2 bridge runs against the signed-in desktop user's accessibility session. When Codex starts without XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS, or display variables, open-computer-use tries to discover the same user's session from /run/user/<uid> and desktop processes."
-  assert.equal(hasLinuxDesktopSession({ DISPLAY: ":99" }, false), true)
-  assert.equal(hasLinuxDesktopSession({ WAYLAND_DISPLAY: "wayland-0" }, false), true)
-  assert.equal(hasLinuxDesktopSession({}, true), true)
-  assert.equal(hasLinuxDesktopSession({}, false), false)
-  assert.equal(isLinuxDoctorOk(hint, { DISPLAY: ":99" }, false), true)
-  assert.equal(isLinuxDoctorOk(hint, {}, true), true)
-  assert.equal(isLinuxDoctorOk(hint, {}, false), false)
-  assert.equal(isLinuxDoctorOk("permission broken", { DISPLAY: ":99" }, false), false)
-  assert.equal(isLinuxDoctorOk("", { DISPLAY: ":99" }, false), false)
-})
-
-test("ComputerUseService.check: resuelve el binario por MEDFEX_COMPUTER_USE_BIN y expone el comando MCP", async () => {
+test("ComputerUseService.check: resuelve el binario por MEDFEX_COMPUTER_USE_BIN y por CUA_DRIVER_PATH", async () => {
   if (process.platform === "win32") return
   const dir = tmp()
-  const fake = join(dir, "ocu-fake")
-  writeTextSync(fake, "#!/bin/sh\necho \"accessibility: granted\"\n")
+  const fake = join(dir, "cua-driver-fake")
+  writeTextSync(fake, "#!/bin/sh\nprintf '[ok  ] binary: cua-driver 0.73.7 (x86_64-linux)\\n[ok  ] home dir: /tmp\\n'\n")
   chmodSync(fake, 0o755)
   const prevEnv = process.env[COMPUTER_USE_BIN_ENV]
-  const prevDisplay = process.env.DISPLAY
-  process.env[COMPUTER_USE_BIN_ENV] = fake
-  process.env.DISPLAY = ":99"
+  const prevCuaPath = process.env[CUA_DRIVER_PATH_ENV]
   try {
-    const status = await new ComputerUseService().check()
-    assert.equal(status.installed, true)
-    assert.equal(status.via, "env")
-    assert.deepEqual(status.command, [fake])
-    assert.equal(status.doctorOk, true)
+    process.env[COMPUTER_USE_BIN_ENV] = fake
+    delete process.env[CUA_DRIVER_PATH_ENV]
+    const byMedfex = await new ComputerUseService().check()
+    assert.equal(byMedfex.installed, true)
+    assert.equal(byMedfex.via, "env")
+    assert.deepEqual(byMedfex.command, [fake])
+    assert.equal(byMedfex.doctorOk, true)
+    delete process.env[COMPUTER_USE_BIN_ENV]
+    process.env[CUA_DRIVER_PATH_ENV] = fake
+    const byCuaPath = await new ComputerUseService().check()
+    assert.equal(byCuaPath.installed, true)
+    assert.equal(byCuaPath.via, "env")
+    assert.deepEqual(byCuaPath.command, [fake])
+    assert.equal(byCuaPath.doctorOk, true)
   } finally {
     if (prevEnv === undefined) delete process.env[COMPUTER_USE_BIN_ENV]
     else process.env[COMPUTER_USE_BIN_ENV] = prevEnv
-    if (prevDisplay === undefined) delete process.env.DISPLAY
-    else process.env.DISPLAY = prevDisplay
+    if (prevCuaPath === undefined) delete process.env[CUA_DRIVER_PATH_ENV]
+    else process.env[CUA_DRIVER_PATH_ENV] = prevCuaPath
   }
 })
 
-test("ComputerUse launcher: los scripts node se lanzan con el runtime del sidecar, sin depender del PATH", () => {
-  assert.deepEqual(launcherCommand("/x/bin/open-computer-use", "/sidecar/node", "#!/usr/bin/env node"), ["/sidecar/node", "/x/bin/open-computer-use"])
-  assert.deepEqual(launcherCommand("/x/bin/ocu", "/sidecar/node", "#!/bin/sh"), ["/x/bin/ocu"])
-  assert.deepEqual(launcherCommand("/x/bin/ocu", "/sidecar/node", null), ["/x/bin/ocu"])
+test("ComputerUse dirs: incluye las rutas donde instala Cua Driver en cada SO", () => {
   const dirs = computerUseCandidateDirs("/home/test")
-  assert.ok(dirs.includes(join("/home/test", ".bun", "bin")))
+  assert.ok(dirs.includes(join("/home/test", ".local", "bin")))
+  assert.ok(dirs.includes(join("/home/test", ".cua-driver", "packages", "current")))
+  assert.ok(dirs.includes("/Applications/CuaDriver.app/Contents/MacOS"))
   assert.ok(dirs.includes("/opt/homebrew/bin"))
   assert.ok(dirs.includes("/usr/local/bin"))
 })

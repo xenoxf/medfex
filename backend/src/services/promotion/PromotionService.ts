@@ -186,11 +186,11 @@ export class PromotionService {
         promotionLog.warn(`campaña ${campaign.id}: Computer Use no disponible en esta máquina (${cu.detail}); la campaña sigue sin escritorio`)
         return
       }
-      await this.deps.mcp.add("computer-use", { command: [...cu.command, "mcp"] }, campaign.workspaceDir)
-      promotionLog.info(`campaña ${campaign.id}: MCP computer-use habilitado vía ${cu.via ?? "path"} (${cu.bin ?? cu.command.join(" ")}) doctorOk=${cu.doctorOk}`)
+      await this.deps.mcp.add("cua-driver", { command: [...cu.command, "mcp"] }, campaign.workspaceDir)
+      promotionLog.info(`campaña ${campaign.id}: MCP cua-driver habilitado vía ${cu.via ?? "path"} (${cu.bin ?? cu.command.join(" ")}) doctorOk=${cu.doctorOk}`)
       this.deps.audit.record({ campaignID: campaign.id, action: "computer_use.enabled", detail: { via: cu.via ?? null, doctorOk: cu.doctorOk, command: cu.command.join(" ") } })
     } catch (err) {
-      promotionLog.warn(`campaña ${campaign.id}: no se pudo habilitar el MCP computer-use; sigo la campaña sin escritorio`, errorMessage(err))
+      promotionLog.warn(`campaña ${campaign.id}: no se pudo habilitar el MCP cua-driver; sigo la campaña sin escritorio`, errorMessage(err))
     }
   }
 

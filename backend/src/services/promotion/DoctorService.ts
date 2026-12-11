@@ -72,14 +72,19 @@ export class DoctorService {
     })
 
     const cu = await this.deps.computerUse.check()
+    const cuFix = !cu.installed
+      ? "La app instala Cua Driver sola la primera vez con el instalador oficial; a mano: macOS/Linux `curl -fsSL https://cua.ai/driver/install.sh | bash`, Windows (PowerShell) `irm https://cua.ai/driver/install.ps1 | iex`, o define MEDFEX_COMPUTER_USE_BIN / CUA_DRIVER_PATH"
+      : process.platform === "darwin"
+        ? "Ejecuta `cua-driver permissions grant` y concede Accessibility y Screen Recording a CuaDriver.app (no a la terminal)"
+        : process.platform === "win32"
+          ? "Inicia sesión en el escritorio interactivo de Windows y revisa `cua-driver doctor`"
+          : "Abre la app desde una sesión de escritorio con DISPLAY o Wayland y AT-SPI2/D-Bus activos, y revisa `cua-driver doctor`"
     push({
       id: "computer-use",
-      label: "Computer Use (open-computer-use)",
+      label: "Computer Use (Cua Driver)",
       status: cu.installed ? (cu.doctorOk ? "ok" : "warn") : "warn",
       detail: cu.bin ? `${cu.detail} · bin: ${cu.bin}` : cu.detail,
-      fix: cu.installed
-        ? (cu.doctorOk ? undefined : "Revisa los permisos del doctor (macOS: Accessibility y Screen Recording para la app que lanza el agente; Linux: sesión de escritorio con AT-SPI2/D-Bus)")
-        : "Instala el binario (npm i -g @opensymph/open-computer-use) o define MEDFEX_COMPUTER_USE_BIN; sin binario local la app lo lanza con npx y lo habilita sola en cada campaña",
+      fix: cu.installed && cu.doctorOk ? undefined : cuFix,
     })
 
     try {

@@ -61,7 +61,7 @@ export function toolCategory(toolName: string | undefined): string {
   const name = (toolName ?? "").toLowerCase()
   if (!name) return "generic"
   if (/(webfetch|websearch|tavily|fetch|search|exa)/.test(name)) return "searching"
-  if (/(playwright|browser|computer|click|navigate|snapshot|screenshot)/.test(name)) return "browser"
+  if (/(playwright|browser|computer|cua|click|navigate|snapshot|screenshot)/.test(name)) return "browser"
   if (/(generate.*image|image.*generat|imagen)/.test(name)) return "image"
   if (/(generate.*video|video.*generat|record|grab)/.test(name)) return "video"
   if (/(^|[^a-z])(read|leer|cat)([^a-z]|$)/.test(name) || name === "read") return "reading"

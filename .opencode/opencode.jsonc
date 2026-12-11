@@ -19,9 +19,10 @@
         "codemode": false
       },
 
-      "computer-use": {
+      "cua-driver": {
         "type": "local",
-        "command": ["npx", "-y", "@opensymph/open-computer-use@1", "mcp"]
+        "command": ["cua-driver", "mcp"],
+        "codemode": false
       },
       
       "chrome-devtools": {
