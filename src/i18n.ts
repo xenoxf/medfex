@@ -349,6 +349,7 @@ const es = {
   deleteCampaignAria: "Borrar {name}",
   attachmentOnlyText: "Te envío un archivo adjunto en el chat.",
   attachmentTooLarge: "Ese archivo es demasiado grande (máximo 20 MB).",
+  dropFilesHint: "Suelta aquí para adjuntar",
 }
 
 export type Dict = typeof es
@@ -701,6 +702,7 @@ const en: Dict = {
   deleteCampaignAria: "Delete {name}",
   attachmentOnlyText: "I'm sending an attachment in the chat.",
   attachmentTooLarge: "That file is too large (20 MB max).",
+  dropFilesHint: "Drop here to attach",
 }
 
 const DICTS: Record<Lang, Dict> = { es, en }

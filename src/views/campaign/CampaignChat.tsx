@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type ReactNode } from "react"
 import { Check, FileText, Loader2, LogIn, Mic, MicOff, Paperclip, SendHorizonal, Square, X } from "lucide-react"
 import { Banner, EmptyState } from "../../components/primitives"
 import { useI18n, type Dict } from "../../i18n"
@@ -10,7 +10,8 @@ import { parseChatSegments, type LoginSpec } from "./loginBlock"
 
 const chatLog = createLogger("chat")
 
-interface ChatMessage { id: string; role: "user" | "assistant"; text: string; ts: number }
+interface ChatImage { url: string; name?: string }
+interface ChatMessage { id: string; role: "user" | "assistant"; text: string; ts: number; images?: ChatImage[] }
 interface AccountRow { channelID: string; username: string; email?: string; profileUrl?: string; passwordSet: boolean; createdAt: number }
 interface ProgressItem { id: string; ts: number; title: string; body?: string; url?: string; linkLabel?: string; tone: "ok" | "warn" }
 interface AttachedFile { name: string; isImage: boolean; base64?: string; content?: string; mime?: string; previewUrl?: string }
@@ -36,12 +37,38 @@ const HOSTING_PLATFORMS: HostingPlatformId[] = ["netlify", "vercel", "wix"]
 const PLATFORM_NAMES: Record<string, string> = { netlify: "Netlify", vercel: "Vercel", wix: "Wix" }
 
 function textOf(msg: any): string {
-  const parts = msg?.parts ?? msg?.info?.parts ?? []
+  const parts = msg?.parts ?? msg?.info?.parts ?? msg?.content ?? msg?.info?.content ?? []
   if (Array.isArray(parts)) {
     const joined = parts.map((p: any) => (typeof p?.text === "string" ? p.text : "")).join("")
     if (joined) return joined
   }
-  return String(msg?.text ?? msg?.content ?? "")
+  return String(msg?.text ?? (typeof msg?.content === "string" ? msg.content : "") ?? "")
+}
+
+function imagesOf(msg: any): ChatImage[] {
+  const images: ChatImage[] = []
+  const files = msg?.files ?? msg?.info?.files ?? []
+  if (Array.isArray(files)) {
+    for (const file of files) {
+      const mime = String(file?.mime ?? "")
+      if (!mime.startsWith("image/")) continue
+      const raw = String(file?.data ?? file?.url ?? "")
+      if (!raw) continue
+      const url = raw.startsWith("data:") || raw.startsWith("http") ? raw : `data:${mime};base64,${raw}`
+      images.push({ url, name: typeof file?.name === "string" ? file.name : typeof file?.filename === "string" ? file.filename : undefined })
+    }
+  }
+  const parts = msg?.parts ?? msg?.info?.parts ?? msg?.content ?? msg?.info?.content ?? []
+  if (!Array.isArray(parts)) return images
+  for (const part of parts) {
+    if (part?.type !== "file") continue
+    const mime = String(part.mime ?? "")
+    const url = String(part.url ?? part.source?.uri ?? "")
+    const dataUrl = url.startsWith("data:") ? url : typeof part.data === "string" && part.data.startsWith("data:") ? part.data : ""
+    const imageUrl = mime.startsWith("image/") || dataUrl.startsWith("data:image") ? (dataUrl || url) : ""
+    if (imageUrl) images.push({ url: imageUrl, name: typeof part.filename === "string" ? part.filename : typeof part.name === "string" ? part.name : undefined })
+  }
+  return images
 }
 
 function roleOf(msg: any): "user" | "assistant" {
@@ -153,6 +180,9 @@ function MessageBubble({ campaign, message, t }: { campaign: Campaign; message: 
   const segments = parseChatSegments(message.text)
   return (
     <div className={`msg ${message.role === "user" ? "msg-user" : "msg-assistant"}`}>
+      {(message.images ?? []).map((image, i) => (
+        <img key={`img-${i}`} className="msg-image" src={image.url} alt={image.name ?? ""} />
+      ))}
       {segments.map((segment, i) =>
         segment.kind === "login"
           ? <LoginCard key={i} campaign={campaign} spec={segment.spec} />
@@ -197,6 +227,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
   const [replies, setReplies] = useState<CampaignReply[]>([])
   const [draftText, setDraftText] = useState("")
   const [attachments, setAttachments] = useState<AttachedFile[]>([])
+  const [draggingFiles, setDraggingFiles] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [permissionBusy, setPermissionBusy] = useState<string[]>([])
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -211,7 +242,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     try {
       const res = await medfex.sessions.messages(sessionID)
       const data = ((res as any)?.data ?? res ?? []) as any[]
-      const mapped = data.map((m, i) => ({ id: String(m?.id ?? m?.info?.id ?? i), role: roleOf(m), text: textOf(m), ts: tsOf(m) })).filter((m) => m.text.trim())
+      const mapped = data.map((m, i) => ({ id: String(m?.id ?? m?.info?.id ?? i), role: roleOf(m), text: textOf(m), ts: tsOf(m), images: imagesOf(m) })).filter((m) => m.text.trim() || m.images.length > 0)
       chatLog.debug(`mensajes recargados en sesión ${sessionID}: ${mapped.length}`)
       setMessages(mapped)
     } catch (e) { chatLog.warn("mensajes no disponibles (el agente aún está despertando o el backend falló); se conserva lo ya mostrado", errorMessage(e)) }
@@ -374,9 +405,8 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
     return items.sort((a, b) => (a.sortTs - b.sortTs) || (a.order - b.order))
   }, [messages, progressItems])
 
-  async function onAttach(fileList: FileList | null) {
-    if (!fileList?.length) return
-    const files = Array.from(fileList)
+  async function onAttach(files: File[]) {
+    if (!files.length) return
     chatLog.info(`adjuntando ${files.length} archivo(s) al chat: ${files.map((f) => f.name).join(", ")}`)
     setError(null)
     const accepted = files.filter((f) => f.size <= MAX_ATTACHMENT_BYTES)
@@ -399,6 +429,36 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
       setAttachments((a) => [...a, ...read])
     }
     if (failed.length > 0) setError(t.attachError.replace("{files}", failed.join(", ")))
+  }
+
+  function onPaste(e: ReactClipboardEvent<HTMLTextAreaElement>) {
+    const files = Array.from(e.clipboardData.files)
+    if (!files.length) return
+    e.preventDefault()
+    chatLog.info(`el usuario pegó ${files.length} archivo(s) en el chat desde el portapapeles: ${files.map((f) => f.name || "(sin nombre)").join(", ")}`)
+    void onAttach(files)
+  }
+
+  function onComposerDragOver(e: ReactDragEvent<HTMLDivElement>) {
+    if (!e.dataTransfer.types.includes("Files")) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = "copy"
+    if (!draggingFiles) chatLog.debug("archivos arrastrando sobre el composer del chat")
+    setDraggingFiles(true)
+  }
+
+  function onComposerDragLeave(e: ReactDragEvent<HTMLDivElement>) {
+    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
+    setDraggingFiles(false)
+  }
+
+  function onComposerDrop(e: ReactDragEvent<HTMLDivElement>) {
+    e.preventDefault()
+    setDraggingFiles(false)
+    const files = Array.from(e.dataTransfer.files)
+    if (!files.length) return
+    chatLog.info(`el usuario soltó ${files.length} archivo(s) en el composer del chat: ${files.map((f) => f.name).join(", ")}`)
+    void onAttach(files)
   }
 
   async function send() {
@@ -542,14 +602,16 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
 
       {error && <div style={{ padding: "0 var(--gutter)" }}><Banner tone="err">{error}</Banner></div>}
 
-      <div className="composer-wrap">
-        <div className="composer">
+      <div className="composer-wrap" onDragOver={onComposerDragOver} onDragLeave={onComposerDragLeave} onDrop={onComposerDrop}>
+        <div className={`composer${draggingFiles ? " is-dragging" : ""}`}>
+          {draggingFiles && <div className="drop-hint">{t.dropFilesHint}</div>}
           <textarea
             rows={2}
             placeholder={t.messagePlaceholder}
             aria-label={t.messageLabel}
             value={draftText}
             onChange={(e) => setDraftText(e.target.value)}
+            onPaste={onPaste}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send() } }}
           />
           {attachments.length > 0 && (
@@ -570,7 +632,7 @@ export default function CampaignChat({ campaign }: { campaign: Campaign }) {
           <div className="composer-row">
             <label className="btn btn-icon" style={{ cursor: "pointer" }} title={t.attachFiles} aria-label={t.attachFiles}>
               <Paperclip size={15} />
-              <input type="file" multiple hidden onChange={(e) => void onAttach(e.target.files)} />
+              <input type="file" multiple hidden onChange={(e) => { const list = e.target.files; e.target.value = ""; if (list?.length) void onAttach(Array.from(list)) }} />
             </label>
             <button className={`btn btn-icon${listening ? " mic-on" : ""}`} onClick={toggleMic} disabled={!sttSupported} aria-label={listening ? t.listeningStop : t.dictationStart} aria-pressed={listening} title={sttSupported ? t.dictationStart : t.sttUnavailable}>
               {listening ? <MicOff size={15} /> : <Mic size={15} />}

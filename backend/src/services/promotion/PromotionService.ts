@@ -2,6 +2,7 @@ import type { BackendConfig } from "../../types/config.js"
 import type { AppResource, Campaign, PromotionChannel, PromotionInput, ScheduledJob, ToolchainReport } from "../../types/promotion.js"
 import { badRequest, notFound } from "../errors.js"
 import type { SessionService } from "../opencode/SessionService.js"
+import type { PromptFileInput } from "../../types/opencode.js"
 import type { OpenCodeHostService } from "../opencode/OpenCodeHostService.js"
 import type { McpService } from "../opencode/McpService.js"
 import type { BrowserService } from "../browser/BrowserService.js"
@@ -123,8 +124,24 @@ export class PromotionService {
       ? `\n\nLa persona adjuntó archivos en el chat, guardados en ${saved.join(", ")}. Revísalos (lee las imágenes y los textos) y úsalos en la campaña.`
       : ""
     const text = `${baseText}${attachmentNote}`
-    promotionLog.info(`promptCampaign campaña=${campaignID} sesión=${campaign.sessionID} tipo=${extraText ? "mensaje libre" : "kickoff"} texto=${text.length} chars adjuntos=${saved.length}`)
-    await this.deps.sessions.prompt(campaign.sessionID, { text, skills: [{ id: "app-promoter" }, { id: "channel-research" }] })
+    const promptFiles: PromptFileInput[] = []
+    for (const [i, att] of (attachments ?? []).entries()) {
+      const mime = att.mime ?? ""
+      const isImage = att.kind === "image" || mime.startsWith("image/")
+      const isPdf = mime === "application/pdf"
+      if ((!isImage && !isPdf) || !att.base64) continue
+      const effectiveMime = mime || "image/png"
+      const savedName = saved[i]?.split("/").pop() ?? att.path?.split(/[\\/]/).pop() ?? `adjunto-${i + 1}`
+      promptFiles.push({ uri: `data:${effectiveMime};base64,${att.base64}`, name: savedName, source: { type: "inline" } })
+    }
+    promotionLog.info(`promptCampaign campaña=${campaignID} sesión=${campaign.sessionID} tipo=${extraText ? "mensaje libre" : "kickoff"} texto=${text.length} chars adjuntos=${saved.length} multimodales=${promptFiles.length} (${promptFiles.map((f) => f.name).join(", ")})`)
+    try {
+      await this.deps.sessions.prompt(campaign.sessionID, { text, files: promptFiles.length ? promptFiles : undefined, skills: [{ id: "app-promoter" }, { id: "channel-research" }] })
+    } catch (err) {
+      if (!promptFiles.length || !/could not be decoded|InvalidRequest/i.test(errorMessage(err))) throw err
+      promotionLog.warn(`el host no pudo decodificar una imagen adjunta en campaña ${campaignID}; reintento el prompt sin archivos multimodales (los archivos quedan guardados en disco)`, errorMessage(err))
+      await this.deps.sessions.prompt(campaign.sessionID, { text, skills: [{ id: "app-promoter" }, { id: "channel-research" }] })
+    }
     promotionLog.info(`promptCampaign campaña=${campaignID} entregado a la sesión ${campaign.sessionID}`)
     this.deps.audit.record({ campaignID, sessionID: campaign.sessionID, action: "campaign.prompted", detail: { attachments: saved } })
     return { sessionID: campaign.sessionID }

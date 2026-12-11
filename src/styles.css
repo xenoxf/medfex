@@ -311,6 +311,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-vis
   border-radius: 14px; box-shadow: var(--shadow); padding: 8px; display: flex; flex-direction: column; gap: 6px;
 }
 .composer textarea { border: 0; outline: none; resize: none; font-size: 14.5px; line-height: 1.5; padding: 6px 8px; background: transparent; color: var(--text); width: 100%; }
+.composer.is-dragging { border: 1.5px dashed var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); }
+.drop-hint { padding: 8px 10px 2px; font-size: 13px; font-weight: 600; color: var(--accent); text-align: center; }
+.msg-image { max-width: min(320px, 100%); height: auto; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow); }
 .composer-row { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
 .mic-on { background: var(--err-soft); color: var(--err); border-color: var(--err); }
 

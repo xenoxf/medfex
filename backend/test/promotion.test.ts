@@ -149,19 +149,57 @@ test("promptCampaign con adjuntos guarda los archivos y se los menciona al agent
   const campaign = store.save(ws.createWorkspace({ prompt: "promociona mi app", appName: "AdjPrompt" }))
   store.update(campaign.id, { sessionID: "ses_adj" })
   let promptedText = ""
-  const fakeSessions = { prompt: async (_id: string, input: { text: string }) => { promptedText = input.text } }
+  let promptedFiles: Array<{ uri: string; name?: string; source?: { type: string } }> = []
+  const fakeSessions = { prompt: async (_id: string, input: { text: string; files?: typeof promptedFiles }) => { promptedText = input.text; promptedFiles = input.files ?? [] } }
   const promotion = new PromotionService({
     campaignsStore: store,
     workspaces: ws,
     sessions: fakeSessions,
     audit: { record: () => {} },
   } as never)
+  const pngBase64 = Buffer.from("png-imagen").toString("base64")
   await promotion.promptCampaign(campaign.id, "mira esto que te adjunto", [
     { kind: "text", path: "captura.txt", content: "contenido adjunto" },
+    { kind: "image", path: "foto.png", mime: "image/png", base64: pngBase64 },
   ])
   assert.match(promptedText, /mira esto que te adjunto/)
   assert.match(promptedText, /resources\/attachments\/captura\.txt/)
   assert.equal(readFileSync(join(campaign.workspaceDir, "resources", "attachments", "captura.txt"), "utf8"), "contenido adjunto")
+  assert.equal(promptedFiles.length, 1)
+  assert.match(promptedFiles[0]!.uri, /^data:image\/png;base64,/)
+  assert.equal(promptedFiles[0]!.uri.endsWith(pngBase64), true)
+  assert.equal(promptedFiles[0]!.name, "foto.png")
+  assert.equal(promptedFiles[0]!.source?.type, "inline")
+})
+
+test("promptCampaign reintenta sin multimodales si el host no decodifica la imagen adjunta", async () => {
+  const dir = tmp()
+  const campaignsDir = join(dir, "campaigns")
+  const ws = new WorkspaceService(campaignsDir)
+  const store = new CampaignStore(campaignsDir)
+  const campaign = store.save(ws.createWorkspace({ prompt: "promociona mi app", appName: "AdjRota" }))
+  store.update(campaign.id, { sessionID: "ses_rota" })
+  const calls: Array<{ text: string; files?: unknown[] }> = []
+  const fakeSessions = {
+    prompt: async (_id: string, input: { text: string; files?: unknown[] }) => {
+      calls.push(input)
+      if (input.files?.length) throw new Error("InvalidRequestError: Image could not be decoded: rota.png")
+    },
+  }
+  const promotion = new PromotionService({
+    campaignsStore: store,
+    workspaces: ws,
+    sessions: fakeSessions,
+    audit: { record: () => {} },
+  } as never)
+  await promotion.promptCampaign(campaign.id, "mira la imagen", [
+    { kind: "image", path: "rota.png", mime: "image/png", base64: Buffer.from("no-es-png").toString("base64") },
+  ])
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0]!.files?.length, 1)
+  assert.equal(calls[1]!.files, undefined)
+  assert.match(calls[1]!.text, /resources\/attachments\/rota\.png/)
+  assert.ok(existsSync(join(campaign.workspaceDir, "resources", "attachments", "rota.png")))
 })
 
 test("deleteCampaign borra la carpeta, elimina la sesión y cancela tareas pendientes", async () => {
