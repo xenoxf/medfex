@@ -10,7 +10,7 @@ Una landing en un VPS vacío no promociona nada: el producto necesita una URL p�
 ## Orden de vías (política del producto)
 1. **Computer Use / navegador** — si tu modelo maneja bien el escritorio/navegador en esta tarea, entra tú: crea la cuenta del producto (identidad del brief) o usa la sesión existente, sube `landing/` y despliega. Es la vía por defecto.
 2. **MCP oficial conectado** — si el servidor MCP de la plataforma está conectado en el workspace, despliega con sus tools (más fiable que clics cuando hay OAuth serio de por medio).
-3. **Sesión del usuario (botón "Conectar con X")** — la persona inicia sesión/aprueba en la app (flujo tipo ChatGPT connectors). Tú preparas todo y, cuando la sesión exista, continúas. Esta vía es para cuando la plataforma exige seguridad extra o tu Computer Use no llega al 100% en esa pantalla.
+3. **Sesión del usuario (tarjeta de login en el chat)** — la persona solo usa el chat de la campaña: le pides sesión con el bloque `medfex-login` (ver orden de vías abajo) y ella pulsa «Ya inicié sesión, continuar» en la propia tarjeta; recibes ese aviso en la sesión y continúas. Esta vía es para cuando la plataforma exige seguridad extra o tu Computer Use no llega al 100% en esa pantalla.
 
 Si `computerUseReliable` es bajo para esta tarea, invierte: MCP conectado primero, sesión del usuario después, Computer Use al final.
 
@@ -19,4 +19,10 @@ Si `computerUseReliable` es bajo para esta tarea, invierte: MCP conectado primer
 2. Elige plataforma según el brief y las credenciales disponibles: Netlify (deploy simple + URL inmediata), Vercel (si hay repo/proyecto), Wix (si el usuario ya usa Wix o quiere editor visual).
 3. Ejecuta la vía que toca (arriba). Con MCP: crea proyecto/sitio → sube `landing/` → verifica URL. Con navegador: cuenta del producto → import/drop de la carpeta o zip → publish → captura de verificación.
 4. Registra la URL pública en `landing/landing.json` (status live), en RESUMEN.md y úsala como link principal en los borradores de canales (mejor que la URL del repo pelada en launches comerciales).
-5. Si te bloquea un login que no es tuyo, un captcha o un pago: deja la carpeta lista, escribe en RESUMEN.md qué botón debe pulsar la persona ("Conectar con Netlify") y sigue con el resto de la campaña.
+5. Si te bloquea un login que no es tuyo, un captcha o un pago: deja la carpeta lista, escribe en RESUMEN.md el motivo y, en el chat, un mensaje llano explicando para qué necesitas la sesión seguido de este bloque exacto (la app lo convierte en un botón de login en la propia conversación; la persona avisa desde ahí al terminar):
+
+```medfex-login
+{"platform":"netlify","reason":"Necesito tu sesión en Netlify para publicar tu página"}
+```
+
+Para Vercel/Wix cambia `platform`. Luego sigue con el resto de la campaña y espera su aviso para este canal.

@@ -8,22 +8,16 @@ export type View =
   | { kind: "board" }
   | { kind: "new" }
   | { kind: "campaign"; id: string }
-  | { kind: "channels" }
-  | { kind: "connectors" }
-  | { kind: "system" }
-  | { kind: "settings" }
 
 interface AppState {
   view: View
   campaigns: Campaign[]
   backendOk: boolean | null
-  unreadNotifications: number
   prefs: Preferences
   setView: (view: View) => void
   setPrefs: (patch: Partial<Preferences>) => void
   refreshCampaigns: () => Promise<void>
   refreshBackend: () => Promise<void>
-  refreshUnread: () => Promise<void>
 }
 
 const storeLog = createLogger("store")
@@ -32,7 +26,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   view: { kind: "board" },
   campaigns: [],
   backendOk: null,
-  unreadNotifications: 0,
   prefs: loadPreferences(),
   setPrefs: (patch) => {
     const next = { ...get().prefs, ...patch }
@@ -69,17 +62,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       storeLog.debug(`refreshBackend: health.ok=${Boolean(health.ok)}`)
       set({ backendOk: Boolean(health.ok) })
     } catch (err) {
-      storeLog.debug("refreshBackend: sin conexión con el backend", errorMessage(err))
+      storeLog.debug("refreshBackend: sin conexión con el agente", errorMessage(err))
       set({ backendOk: false })
-    }
-  },
-  refreshUnread: async () => {
-    try {
-      const list = await medfex.promotion.notifications(undefined, true)
-      storeLog.debug(`refreshUnread: ${list.length} notificaciones sin leer`)
-      set({ unreadNotifications: list.length })
-    } catch (err) {
-      storeLog.debug("refreshUnread: sin backend todavía", errorMessage(err))
     }
   },
 }))

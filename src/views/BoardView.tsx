@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { CalendarClock, FileText, Plus } from "lucide-react"
+import { Plus } from "lucide-react"
 import { Banner, EmptyState, SearchField } from "../components/primitives"
 import { useI18n, type Dict } from "../i18n"
 import { useAppStore } from "../store"
@@ -49,11 +49,11 @@ function PaperCard({ campaign, index, onOpen }: { campaign: Campaign; index: num
       </div>
       <span className="paper-title">{title}</span>
       <p className="desc">{desc}</p>
-      <div className="meta">
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><FileText size={12} /> {campaign.draftIDs.length} {campaign.draftIDs.length === 1 ? t.draftOne : t.draftsMany}</span>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><CalendarClock size={12} /> {campaign.channelIDs.length} {campaign.channelIDs.length === 1 ? t.channelOne : t.channelsMany}</span>
-        {campaign.input.appUrl && <span className="mono">{campaign.input.appUrl.replace(/^https?:\/\//, "").slice(0, 28)}</span>}
-      </div>
+      {campaign.input.appUrl && (
+        <div className="meta">
+          <span className="mono">{campaign.input.appUrl.replace(/^https?:\/\//, "").slice(0, 28)}</span>
+        </div>
+      )}
     </button>
   )
 }
@@ -95,6 +95,10 @@ export default function BoardView() {
             clearLabel={t.clearSearch}
           />
         </div>
+        <span className="spacer" />
+        <button className="btn btn-primary" onClick={() => setView({ kind: "new" })}>
+          <Plus size={15} /> {t.newCampaign}
+        </button>
       </div>
 
       {backendOk === false && (

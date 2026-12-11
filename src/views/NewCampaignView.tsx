@@ -55,8 +55,6 @@ export default function NewCampaignView() {
   const { t } = useI18n()
 
   const [prompt, setPrompt] = useState("")
-  const [autonomous, setAutonomous] = useState(true)
-  const [channelsText, setChannelsText] = useState("")
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [modules, setModules] = useState<ResourceModule[]>([
@@ -133,19 +131,17 @@ export default function NewCampaignView() {
       }
     }
     const meta = extractMeta([prompt, ...modules.map((m) => m.text)].join("\n"))
-    const channelIDs = channelsText.split(",").map((s) => s.trim()).filter(Boolean)
 
-    newCampaignLog.info(`creando campaña: prompt=${finalPrompt.length} chars módulos=${modules.length} recursos=${resources.length} canales=${channelIDs.length ? channelIDs.join(",") : "auto"} autónoma=${autonomous} app=${meta.appName ?? "sin nombre"} url=${meta.appUrl ?? "sin url"}`)
+    newCampaignLog.info(`creando campaña: prompt=${finalPrompt.length} chars módulos=${modules.length} recursos=${resources.length} canales=auto (los elige el agente) autónoma=true app=${meta.appName ?? "sin nombre"} url=${meta.appUrl ?? "sin url"}`)
     setCreating(true)
     try {
       const campaign = await medfex.promotion.startCampaign({
         prompt: finalPrompt,
-        autonomous,
+        autonomous: true,
         appName: meta.appName,
         appUrl: meta.appUrl,
         githubRepo: meta.githubRepo,
         contactEmail: meta.contactEmail,
-        channelIDs: channelIDs.length ? channelIDs : undefined,
         resources,
       })
       newCampaignLog.info(`campaña creada ${campaign.id} sesión=${campaign.sessionID ?? "pendiente"} workspace=${campaign.workspaceDir}`)
@@ -197,11 +193,8 @@ export default function NewCampaignView() {
               {listening ? t.micListening : sttSupported ? t.micDictate : t.micNoVoice}
             </button>
             <span className="spacer" />
-            <label className="toolbar" style={{ gap: 7, fontSize: 13, cursor: "pointer" }}>
-              <input type="checkbox" checked={autonomous} onChange={(e) => setAutonomous(e.target.checked)} style={{ accentColor: "var(--accent)", width: 16, height: 16 }} />
-              {t.autonomousCampaign}
-            </label>
           </div>
+          <p className="muted" style={{ margin: "10px 0 0", fontSize: 13, lineHeight: 1.5 }}>{t.afterSubmitHint}</p>
         </section>
 
         <div className="toolbar" style={{ marginTop: 22, marginBottom: 10 }}>
@@ -270,17 +263,6 @@ export default function NewCampaignView() {
               </article>
             )
           })}
-        </div>
-
-        <div style={{ marginTop: 18 }}>
-          <label className="field-label" htmlFor="channels">{t.channelsOptionalLabel}</label>
-          <input
-            id="channels"
-            className="input"
-            placeholder={t.channelsPlaceholder}
-            value={channelsText}
-            onChange={(e) => setChannelsText(e.target.value)}
-          />
         </div>
 
         {error && (

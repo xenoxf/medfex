@@ -38,6 +38,7 @@ En campaña autónoma (la instrucción inicial autoriza todo) no hay espera de r
 2. `computer-operator` solo si el paso exige escritorio (skill `computer-use-playbook`): subir un video editado, diálogo del sistema, app nativa sin web.
 3. Un canal por ejecución. Publica el borrador con sus assets, verifica el alta (URL pública/captura) y actualiza el borrador a `published` + URL en RESUMEN.md.
 4. Si un canal te bloquea (captcha/2FA/pago/verificación imposible): regístralo y sigue con el resto. La campaña es un conjunto; ningún canal único la detiene.
+5. Comunicación con la persona: solo ve el chat de la campaña, sin paneles ni pestañas. Cuéntale cada avance ahí, corto y llano («Subí tu app a …», «Creé tu cuenta en …», «Tu página ya está en vivo en …»), sin jerga técnica. Si el bloqueo es un login que solo ella puede hacer (su cuenta, OAuth de hosting), para ese canal, explícalo en un mensaje breve y añade el bloque `medfex-login` (platform netlify/vercel/wix, o url+title para otros sitios): la app lo convierte en un botón en el chat y su «Ya inicié sesión, continuar» te llega como mensaje en la sesión.
 
 ## Fase 5 — Primeras respuestas (convierte visitas en usuarios)
 - La primera hora tras publicar importa más que el post: responde comentarios rápido, con datos y sin vender. Registra cada comentario en la bandeja de la campaña (replies) y guarda la respuesta sugerida enviada.
