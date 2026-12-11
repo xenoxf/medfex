@@ -135,7 +135,7 @@ export default function BoardView() {
     const q = query.trim().toLowerCase()
     if (!q) return campaigns
     return campaigns.filter((c) =>
-      [c.input?.targetName, c.input?.appName, c.input?.prompt, c.input?.tagline, c.input?.location, c.slug].some((v) => v?.toLowerCase().includes(q)),
+      [c.input?.targetName, c.input?.appName, c.input?.targetUrl, c.input?.appUrl, c.input?.prompt, c.input?.tagline, c.input?.location, c.slug].some((v) => v?.toLowerCase().includes(q)),
     )
   }, [campaigns, query])
 
@@ -200,7 +200,11 @@ export default function BoardView() {
         </div>
       ) : filtered.length === 0 ? (
         <div style={{ padding: "26px var(--gutter)" }}>
-          {campaigns.length === 0 ? (
+          {campaigns.length === 0 && backendOk === false ? (
+            <EmptyState title={t.backendUnavailable}>
+              <p>{t.backendUnavailableHint}</p>
+            </EmptyState>
+          ) : campaigns.length === 0 ? (
             <EmptyState
               title={t.emptyNoCampaignsTitle}
               action={

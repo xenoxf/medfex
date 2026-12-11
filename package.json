@@ -19,7 +19,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p backend/tsconfig.json --noEmit",
     "typecheck:frontend": "tsc -p tsconfig.json --noEmit",
     "typecheck:backend": "tsc -p backend/tsconfig.json --noEmit",
-    "test": "tsx --test backend/test/*.test.ts src/views/campaign/modelList.test.ts",
+    "test": "tsx --test backend/test/*.test.ts src/views/campaign/modelList.test.ts src/views/campaign/loginBlock.test.ts",
     "promote": "tsx backend/scripts/promote.ts"
   },
   "dependencies": {

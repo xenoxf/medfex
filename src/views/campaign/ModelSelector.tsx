@@ -206,6 +206,12 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
     } else {
       selectorLog.debug("modelo por defecto no disponible para el selector", errorMessage(defaultResult.reason))
     }
+    if (loaded.length === 0) {
+      selectorLog.warn("el catálogo de modelos llegó vacío; se reintentará al volver a abrir el selector")
+      setLoadError(t.modelLoadError)
+      setLoading(false)
+      return
+    }
     loadedRef.current = true
     setLoading(false)
     selectorLog.info(`catálogo de modelos listo para elegir: ${loaded.length} modelo(s) en ${new Set(loaded.map((option) => option.providerID)).size} proveedor(es)`)

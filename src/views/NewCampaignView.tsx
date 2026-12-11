@@ -205,7 +205,8 @@ export default function NewCampaignView() {
       setView({ kind: "campaign", id: campaign.id })
     } catch (err) {
       newCampaignLog.error("no se pudo crear la campaña", errorMessage(err))
-      setError(err instanceof Error ? err.message : t.createCampaignError)
+      const message = err instanceof Error ? err.message : ""
+      setError(/failed to fetch|networkerror|load failed/i.test(message) ? `${t.backendUnavailable} ${t.backendUnavailableHint}` : message || t.createCampaignError)
       setCreating(false)
     }
   }
@@ -273,7 +274,7 @@ export default function NewCampaignView() {
             style={{ fontSize: 16, border: 0, boxShadow: "none", padding: 2 }}
             placeholder={t.promptPlaceholder}
             value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
+            onChange={(e) => { setPrompt(e.target.value); if (error === t.promptEmptyError) setError(null) }}
           />
           <div className="toolbar" style={{ marginTop: 4 }}>
             <button
@@ -382,7 +383,7 @@ export default function NewCampaignView() {
                     placeholder={hintFor(mod.title)}
                     aria-label={`${t.moduleContentAria} ${mod.title}`}
                     value={mod.text}
-                    onChange={(e) => updateModule(mod.id, { text: e.target.value })}
+                    onChange={(e) => { updateModule(mod.id, { text: e.target.value }); if (error === t.promptEmptyError) setError(null) }}
                   />
                   {mod.files.length > 0 && (
                     <div className="toolbar" style={{ gap: 8 }}>

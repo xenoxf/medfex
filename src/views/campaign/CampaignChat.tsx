@@ -6,7 +6,7 @@ import { medfex, sttService, DictationRecorder, dictationCaptureSupported } from
 import { createLogger, errorMessage } from "../../services/logger"
 import type { AppNotification, AppResource, Campaign, CampaignReply, Draft, HostingPlatformId, LandingSite } from "../../types/promotion"
 import type { ActivityPhase, ModelOptionDTO, ModelRefDTO, PermissionRequestDTO, SttStatusDTO, VisibleChatMessage } from "../../types/backend"
-import { parseChatSegments, type LoginSpec } from "./loginBlock"
+import { chatTextUrls, parseChatSegments, type LoginSpec } from "./loginBlock"
 import ModelSelector from "./ModelSelector"
 import { modelOptionKey } from "./modelList"
 
@@ -240,19 +240,6 @@ function renderText(text: string): ReactNode {
   return renderRichText(text)
 }
 
-function extractUrls(text: string): string[] {
-  const found = text.match(/https?:\/\/[^\s)`]+/g) ?? []
-  const seen = new Set<string>()
-  const urls: string[] = []
-  for (const raw of found) {
-    const url = raw.replace(/[.,;:`]+$/, "")
-    if (seen.has(url)) continue
-    seen.add(url)
-    urls.push(url)
-  }
-  return urls
-}
-
 function urlCardLabel(url: string): { host: string; path: string } {
   try {
     const parsed = new URL(url)
@@ -294,12 +281,11 @@ function LoginCard({ campaign, spec }: { campaign: Campaign; spec: LoginSpec }) 
         url = channels.find((c) => c.id === platform || c.name.toLowerCase() === platform)?.url
       }
       if (!url) throw new Error("sin url de login")
-      const popup = window.open(url, "_blank", "noopener")
-      if (!popup) throw new Error("el navegador bloqueó la ventana de acceso")
+      window.open(url, "_blank", "noopener,noreferrer")
       setOpened(true)
     } catch (e) {
       chatLog.error("no se pudo abrir la página de inicio de sesión desde la tarjeta del chat", errorMessage(e))
-      setLocalError(spec.url ?? t.loginOpenError)
+      setLocalError(t.loginOpenError)
     } finally {
       setBusy(false)
     }
@@ -447,7 +433,7 @@ function MessageBubble({ campaign, message, t, existingUrls, locale }: { campaig
           ? <LoginCard key={i} campaign={campaign} spec={segment.spec} />
           : segment.text.trim() ? <div key={i} className="bubble">{renderText(segment.text)}</div> : null,
       )}
-      {message.role === "assistant" && extractUrls(message.text).filter((url) => !existingUrls?.has(url)).map((url) => {
+      {message.role === "assistant" && chatTextUrls(message.text).filter((url) => !existingUrls?.has(url)).map((url) => {
         const label = urlCardLabel(url)
         return (
           <a key={url} className="link-card" href={url} target="_blank" rel="noreferrer">

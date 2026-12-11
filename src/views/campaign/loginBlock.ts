@@ -53,3 +53,23 @@ export function parseChatSegments(text: string): ChatSegment[] {
 export function hasLoginBlock(text: string): boolean {
   return parseChatSegments(text).some((s) => s.kind === "login")
 }
+
+export function extractUrls(text: string): string[] {
+  const found = text.match(/https?:\/\/[^\s)`"'<]+/g) ?? []
+  const seen = new Set<string>()
+  const urls: string[] = []
+  for (const raw of found) {
+    const url = raw.replace(/[.,;:`]+$/, "")
+    if (seen.has(url)) continue
+    seen.add(url)
+    urls.push(url)
+  }
+  return urls
+}
+
+export function chatTextUrls(text: string): string[] {
+  const visible = parseChatSegments(text)
+    .flatMap((segment) => (segment.kind === "text" ? [segment.text] : []))
+    .join("\n")
+  return extractUrls(visible)
+}
