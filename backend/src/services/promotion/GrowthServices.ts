@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { createHash, randomUUID } from "node:crypto"
 import type { CampaignBudget, ChannelHealth, ChannelMetric, CopyWinner, PublicationRecord } from "../../types/promotion.js"
-import { badRequest } from "../errors.js"
+import { badRequest, requiredString } from "../errors.js"
 import type { CampaignStore } from "./CampaignStore.js"
 import type { AccountService } from "./AccountService.js"
 import type { ChannelCatalogService } from "./ChannelCatalogService.js"
@@ -21,6 +21,7 @@ export class ChannelMetricsService {
   private get path() { return join(this.dataDir, "channel-metrics.json") }
 
   record(metric: Omit<ChannelMetric, "ts"> & { ts?: number }): ChannelMetric {
+    requiredString(metric?.channelID, "channelID")
     const all = readJsonArray<ChannelMetric>(this.path)
     const entry: ChannelMetric = { ...metric, ts: metric.ts ?? Date.now() }
     all.push(entry)
@@ -49,7 +50,7 @@ export class CopyLibraryService {
   private get path() { return join(this.dataDir, "copy-library.json") }
 
   save(input: { channelID: string; title: string; body: string; performance?: string }): CopyWinner {
-    if (!input.channelID?.trim() || !input.title?.trim() || !input.body?.trim()) throw badRequest("channelID, title y body son obligatorios")
+    if (typeof input?.channelID !== "string" || !input.channelID.trim() || typeof input.title !== "string" || !input.title.trim() || typeof input.body !== "string" || !input.body.trim()) throw badRequest("channelID, title y body son obligatorios")
     const winner: CopyWinner = { id: randomUUID().slice(0, 8), createdAt: Date.now(), ...input }
     const all = readJsonArray<CopyWinner>(this.path)
     all.push(winner)
@@ -68,6 +69,8 @@ export class PublicationRegistryService {
   private get path() { return join(this.dataDir, "publications.json") }
 
   check(input: { appUrl?: string; appName?: string; channelID: string; title: string }) {
+    requiredString(input?.channelID, "channelID")
+    requiredString(input?.title, "title")
     const appKey = appKeyOf(input)
     const titleHash = hashTitle(input.title)
     const all = readJsonArray<PublicationRecord>(this.path)
@@ -80,6 +83,8 @@ export class PublicationRegistryService {
   }
 
   record(input: { appUrl?: string; appName?: string; channelID: string; title: string; url?: string; campaignID: string }): PublicationRecord {
+    requiredString(input?.channelID, "channelID")
+    requiredString(input?.title, "title")
     const entry: PublicationRecord = {
       appKey: appKeyOf(input),
       channelID: input.channelID,

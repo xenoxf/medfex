@@ -4,9 +4,14 @@ import { notFound } from "../services/errors.js"
 
 export function promotionRoutes(c: AppContainer): Route[] {
   const { promotion, channels, campaignsStore, drafts, accounts, audit, approvals, connectors, landing, notifications, schedules, assets, replies, metrics, copyLibrary, publications, catalogHealth, budgets, library, doctor } = c
+  const qnum = (v: string | null, fallback: number) => {
+    if (v === null) return fallback
+    const n = Number(v)
+    return Number.isFinite(n) ? n : fallback
+  }
   return [
     { method: "GET", pattern: "/api/promotion/channels", handler: ({ query }) => channels.list((query.get("kind") as never) ?? undefined) },
-    { method: "GET", pattern: "/api/promotion/channels/recommended", handler: ({ query }) => promotion.recommendChannels({ prompt: query.get("prompt") ?? "", audienceHint: query.get("audience") ?? undefined, tagline: query.get("tagline") ?? undefined, appName: query.get("app") ?? undefined }, Number(query.get("limit") ?? 6)) },
+    { method: "GET", pattern: "/api/promotion/channels/recommended", handler: ({ query }) => promotion.recommendChannels({ prompt: query.get("prompt") ?? "", audienceHint: query.get("audience") ?? undefined, tagline: query.get("tagline") ?? undefined, appName: query.get("app") ?? undefined }, qnum(query.get("limit"), 6)) },
     { method: "GET", pattern: "/api/promotion/channels/health", handler: ({ query }) => catalogHealth.check(query.get("refresh") === "true") },
     { method: "GET", pattern: "/api/promotion/channels/:channelID", handler: ({ params }) => { const channel = channels.get(params.channelID!); if (!channel) throw notFound(`Canal ${params.channelID}`); return channel } },
 
@@ -24,7 +29,7 @@ export function promotionRoutes(c: AppContainer): Route[] {
     { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/accounts", handler: ({ params, body }) => accounts.register(params.campaignID!, body) },
 
     { method: "POST", pattern: "/api/promotion/permissions/decide", handler: ({ body }) => approvals.decide(body) },
-    { method: "GET", pattern: "/api/promotion/audit", handler: ({ query }) => audit.list({ campaignID: query.get("campaignID") ?? undefined, limit: Number(query.get("limit") ?? 200) }) },
+    { method: "GET", pattern: "/api/promotion/audit", handler: ({ query }) => audit.list({ campaignID: query.get("campaignID") ?? undefined, limit: qnum(query.get("limit"), 200) }) },
     { method: "GET", pattern: "/api/promotion/toolchain", handler: ({ query }) => promotion.toolchain(query.get("campaignID") ?? undefined) },
 
     { method: "GET", pattern: "/api/promotion/connectors", handler: () => connectors.list() },
@@ -40,7 +45,7 @@ export function promotionRoutes(c: AppContainer): Route[] {
     { method: "DELETE", pattern: "/api/promotion/schedules/:jobID", handler: ({ params }) => schedules.cancel(params.jobID!) },
     { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/queues", handler: ({ params, body }) => schedules.bookQueue(params.campaignID!, body) },
     { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/weekly-review", handler: ({ params, body }) => schedules.weeklyReview(params.campaignID!, body?.firstInDays) },
-    { method: "GET", pattern: "/api/promotion/notifications", handler: ({ query }) => notifications.list({ campaignID: query.get("campaignID") ?? undefined, unreadOnly: query.get("unread") === "true", limit: Number(query.get("limit") ?? 100) }) },
+    { method: "GET", pattern: "/api/promotion/notifications", handler: ({ query }) => notifications.list({ campaignID: query.get("campaignID") ?? undefined, unreadOnly: query.get("unread") === "true", limit: qnum(query.get("limit"), 100) }) },
     { method: "POST", pattern: "/api/promotion/notifications/:notificationID/read", handler: ({ params }) => ({ ok: notifications.markRead(params.notificationID!) }) },
     { method: "POST", pattern: "/api/promotion/notifications/read-all", handler: ({ body }) => ({ marked: notifications.markAllRead(body?.campaignID) }) },
 

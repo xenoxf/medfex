@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import type { Campaign, CampaignStatus } from "../../types/promotion.js"
-import { AppError, notFound } from "../errors.js"
+import { AppError, badRequest, notFound } from "../errors.js"
 import { writeFileAtomicSync } from "../jsonStore.js"
 import { createLogger, errorMessage } from "../logger.js"
 
@@ -68,6 +68,10 @@ export class CampaignStore {
   }
 
   update(id: string, patch: Partial<Pick<Campaign, "status" | "channelIDs">> & { sessionID?: string }): Campaign {
+    const statuses: CampaignStatus[] = ["draft", "researching", "ready_to_review", "approved", "publishing", "done", "failed", "archived"]
+    if (patch.status !== undefined && !statuses.includes(patch.status)) throw badRequest(`status inválido: ${String(patch.status)}. Válidos: ${statuses.join(", ")}`)
+    if (patch.channelIDs !== undefined && (!Array.isArray(patch.channelIDs) || patch.channelIDs.some((c) => typeof c !== "string"))) throw badRequest("channelIDs debe ser un array de strings")
+    if (patch.sessionID !== undefined && (typeof patch.sessionID !== "string" || !patch.sessionID.trim())) throw badRequest("sessionID debe ser un string no vacío")
     storeLog.info(`actualizando campaña ${id}: ${JSON.stringify({ status: patch.status, channelIDs: patch.channelIDs, sessionID: patch.sessionID })}`)
     const campaign = this.get(id)
     if (patch.status) campaign.status = patch.status as CampaignStatus

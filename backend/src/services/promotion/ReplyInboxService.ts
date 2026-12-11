@@ -28,7 +28,7 @@ export class ReplyInboxService {
   }
 
   add(campaignID: string, input: { channelID: string; author?: string; text: string; url?: string }): CampaignReply {
-    if (!input.channelID?.trim() || !input.text?.trim()) throw badRequest("channelID y text son obligatorios")
+    if (typeof input?.channelID !== "string" || !input.channelID.trim() || typeof input.text !== "string" || !input.text.trim()) throw badRequest("channelID y text son obligatorios")
     const reply: CampaignReply = { id: randomUUID().slice(0, 8), campaignID, status: "new", createdAt: Date.now(), ...input }
     const all = this.readAll(campaignID)
     all.push(reply)

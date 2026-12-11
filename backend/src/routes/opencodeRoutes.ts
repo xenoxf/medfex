@@ -4,12 +4,16 @@ import type { AppContainer } from "../container.js"
 export function opencodeRoutes(c: AppContainer): Route[] {
   const { sessions, permissions, agents, skills, commands, models, providers, projects, opencodeConfig, mcp, files, worktrees, websearch, forms, generate, references, hosts } = c
   const dir = (q: URLSearchParams) => q.get("directory") ?? undefined
-  const num = (v: string | null) => (v ? Number(v) : undefined)
+  const num = (v: string | null) => {
+    if (!v) return undefined
+    const n = Number(v)
+    return Number.isFinite(n) ? n : undefined
+  }
 
   return [
     { method: "GET", pattern: "/api/server/info", handler: () => hosts.serverInfo() },
     { method: "GET", pattern: "/api/host/status", handler: async () => ({ ready: hosts.ready, events: c.events.stats() }) },
-    { method: "GET", pattern: "/api/events/recent", handler: ({ query }) => c.events.recent(Number(query.get("limit") ?? 100), query.get("since") ? Number(query.get("since")) : undefined) },
+    { method: "GET", pattern: "/api/events/recent", handler: ({ query }) => c.events.recent(num(query.get("limit")) ?? 100, num(query.get("since"))) },
 
     { method: "GET", pattern: "/api/sessions", handler: ({ query }) => sessions.list({ limit: num(query.get("limit")), search: query.get("search") ?? undefined, archived: query.get("archived") ? query.get("archived") === "true" : undefined, directory: dir(query), parentID: query.get("parentID") }) },
     { method: "GET", pattern: "/api/sessions/active", handler: () => sessions.active() },

@@ -1,5 +1,5 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
-import { badRequest } from "../errors.js"
+import { badRequest, requiredString } from "../errors.js"
 
 export class FileService {
   constructor(private readonly hosts: OpenCodeHostService) {}
@@ -9,7 +9,7 @@ export class FileService {
   }
 
   async read(path: string, directory?: string) {
-    if (!path.trim()) throw badRequest("path es obligatorio")
+    requiredString(path, "path")
     const bytes = await (await this.hosts.ensure()).file.read({ path, ...this.loc(directory) })
     return { path, base64: Buffer.from(bytes).toString("base64"), byteLength: bytes.byteLength }
   }
@@ -19,21 +19,24 @@ export class FileService {
   }
 
   async find(query: string, directory?: string, limit?: number) {
-    if (!query.trim()) throw badRequest("query es obligatoria")
+    requiredString(query, "query")
     return (await this.hosts.ensure()).file.find({ query, limit, ...this.loc(directory) })
   }
 
   async write(path: string, base64: string, directory?: string) {
-    if (!path.trim()) throw badRequest("path es obligatorio")
+    requiredString(path, "path")
+    if (typeof base64 !== "string") throw badRequest("base64 es obligatorio")
     const payload = new Uint8Array(Buffer.from(base64, "base64"))
     return (await this.hosts.ensure()).experimental.file.write({ path, payload, ...this.loc(directory) })
   }
 
   async watch(path: string, directory?: string) {
+    requiredString(path, "path")
     await (await this.hosts.ensure()).experimental.file.watch({ path, ...this.loc(directory) })
   }
 
   async unwatch(path: string, directory?: string) {
+    requiredString(path, "path")
     await (await this.hosts.ensure()).experimental.file.unwatch({ path, ...this.loc(directory) })
   }
 }

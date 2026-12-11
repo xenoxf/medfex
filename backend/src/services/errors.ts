@@ -17,6 +17,11 @@ export const badRequest = (message: string) => new AppError("BAD_REQUEST", 400, 
 export const notReady = (message = "El host de OpenCode todavía no está listo") =>
   new AppError("NOT_READY", 503, message)
 
+export function requiredString(value: unknown, field: string): string {
+  if (typeof value !== "string" || !value.trim()) throw badRequest(`${field} es obligatorio`)
+  return value
+}
+
 export function toAppError(err: unknown): AppError {
   if (err instanceof AppError) return err
   const anyErr = err as { name?: string; message?: string; status?: number; code?: string }

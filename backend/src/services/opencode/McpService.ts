@@ -1,5 +1,5 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
-import { badRequest } from "../errors.js"
+import { badRequest, requiredString } from "../errors.js"
 import { createLogger } from "../logger.js"
 
 const mcpLog = createLogger("mcp")
@@ -39,8 +39,9 @@ export class McpService {
   }
 
   async add(server: string, config: McpLocalInput | McpRemoteInput, directory?: string) {
+    requiredString(server, "server")
+    if (!config || typeof config !== "object") throw badRequest("config necesita command (local) o url (remote)")
     mcpLog.info(`añadiendo servidor MCP ${server} en ${directory ?? "Location por defecto"} (${"command" in config ? "local" : "remoto"})`)
-    if (!server.trim()) throw badRequest("server es obligatorio")
     if (!("command" in config) && !("url" in config)) throw badRequest("config necesita command (local) o url (remote)")
     const typed = "command" in config ? { type: "local" as const, ...config } : { type: "remote" as const, ...config }
     await (await this.hosts.ensure()).experimental.mcp.add({ server, ...this.loc(directory), config: typed as never })

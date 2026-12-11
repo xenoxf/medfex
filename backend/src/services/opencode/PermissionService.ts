@@ -1,5 +1,5 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
-import { badRequest } from "../errors.js"
+import { badRequest, requiredString } from "../errors.js"
 import type { PermissionDecision, PermissionRuleInput } from "../../types/opencode.js"
 import { createLogger } from "../logger.js"
 
@@ -9,8 +9,8 @@ export class PermissionService {
   constructor(private readonly hostService: OpenCodeHostService) {}
 
   private assert(sessionID: string, requestID?: string) {
-    if (!sessionID?.trim()) throw badRequest("sessionID es obligatorio")
-    if (requestID !== undefined && !requestID.trim()) throw badRequest("requestID es obligatorio")
+    requiredString(sessionID, "sessionID")
+    if (requestID !== undefined) requiredString(requestID, "requestID")
   }
 
   async list(sessionID: string) {
@@ -31,6 +31,9 @@ export class PermissionService {
   }
 
   async create(rule: PermissionRuleInput & { sessionID?: string }) {
+    requiredString(rule?.action, "action")
+    requiredString(rule?.resource, "resource")
+    requiredString(rule?.effect, "effect")
     permissionLog.info(`creando regla de permiso ${rule.action} sobre ${rule.resource} (${rule.effect}) sesión=${rule.sessionID ?? "global"}`)
     return (await this.hostService.ensure()).permission.create(rule as never)
   }

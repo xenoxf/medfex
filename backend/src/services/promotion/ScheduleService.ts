@@ -78,7 +78,7 @@ export class ScheduleService {
   }
 
   bookQueue(campaignID: string, input: { channelID: string; expectedAt?: number; inDays?: number }) {
-    if (!input.channelID?.trim()) throw badRequest("channelID es obligatorio")
+    if (typeof input?.channelID !== "string" || !input.channelID.trim()) throw badRequest("channelID es obligatorio")
     return this.create(campaignID, { kind: "queue_release", channelID: input.channelID, runAt: input.expectedAt, inDays: input.inDays })
   }
 

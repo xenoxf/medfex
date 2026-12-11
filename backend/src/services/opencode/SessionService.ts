@@ -1,5 +1,5 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
-import { badRequest } from "../errors.js"
+import { badRequest, requiredString } from "../errors.js"
 import type { ModelRefInput, PermissionRuleInput, PromptAgentInput, PromptFileInput, PromptSkillInput } from "../../types/opencode.js"
 import { createLogger } from "../logger.js"
 
@@ -37,8 +37,7 @@ export class SessionService {
   }
 
   private assertSessionID(sessionID: string): string {
-    if (!sessionID?.trim()) throw badRequest("sessionID es obligatorio")
-    return sessionID
+    return requiredString(sessionID, "sessionID")
   }
 
   async list(input: { limit?: number; search?: string; archived?: boolean; directory?: string; parentID?: string | null } = {}) {
@@ -50,7 +49,7 @@ export class SessionService {
   }
 
   async create(input: CreateSessionInput) {
-    if (!input.directory?.trim()) throw badRequest("directory (workspace) es obligatorio")
+    requiredString(input?.directory, "directory (workspace)")
     sessionLog.info(`creando sesión agente=${input.agent ?? "defecto"} título=${input.title ?? "sin título"} directorio=${input.directory} autoPermiso=${input.permissions ? "explícito" : this.autoPermission}`)
     return (await this.host()).sessions.create({
       title: input.title ?? null,
@@ -83,6 +82,8 @@ export class SessionService {
   }
 
   async switchModel(sessionID: string, model: ModelRefInput) {
+    requiredString(model?.providerID, "model.providerID")
+    requiredString(model?.id, "model.id")
     sessionLog.info(`sesión ${sessionID}: cambiar modelo -> ${model.providerID}/${model.id}`)
     await (await this.host()).sessions.switchModel({ sessionID: this.assertSessionID(sessionID), model })
   }
@@ -93,12 +94,14 @@ export class SessionService {
   }
 
   async move(sessionID: string, directory: string, delivery?: "steer" | "queue") {
+    requiredString(directory, "directory")
     sessionLog.info(`sesión ${sessionID}: mover a ${directory} entrega=${delivery ?? "defecto"}`)
     await (await this.host()).sessions.move({ sessionID: this.assertSessionID(sessionID), directory, delivery })
   }
 
   async prompt(sessionID: string, input: PromptInput) {
-    if (!input.text?.trim() && !input.files?.length) throw badRequest("El prompt necesita texto o archivos")
+    if (input?.text !== undefined && typeof input.text !== "string") throw badRequest("text debe ser un string")
+    if (!input?.text?.trim() && !input?.files?.length) throw badRequest("El prompt necesita texto o archivos")
     sessionLog.info(`prompt a la sesión ${sessionID}: texto=${input.text?.length ?? 0} chars archivos=${input.files?.length ?? 0} skills=${input.skills?.map((s) => s.id).join(",") || "ninguna"} entrega=${input.delivery ?? "defecto"}`)
     return (await this.host()).sessions.prompt({
       sessionID: this.assertSessionID(sessionID),
@@ -113,6 +116,8 @@ export class SessionService {
   }
 
   async command(sessionID: string, name: string, text: string) {
+    requiredString(name, "name")
+    if (typeof text !== "string") throw badRequest("text es obligatorio")
     sessionLog.info(`comando /${name} en la sesión ${sessionID}: ${text.length} chars`)
     await (await this.host()).sessions.command({ sessionID: this.assertSessionID(sessionID), name, text })
   }
@@ -123,6 +128,7 @@ export class SessionService {
   }
 
   async shell(sessionID: string, command: string) {
+    requiredString(command, "command")
     sessionLog.warn(`shell en la sesión ${sessionID}: ${command}`)
     await (await this.host()).sessions.shell({ sessionID: this.assertSessionID(sessionID), command })
   }

@@ -10,6 +10,9 @@ import { AppError, badRequest, toAppError, toJsonSafe } from "../src/services/er
 import { writeFileAtomicSync } from "../src/services/jsonStore.js"
 import { CampaignStore } from "../src/services/promotion/CampaignStore.js"
 import { DraftService } from "../src/services/promotion/DraftService.js"
+import { SessionService } from "../src/services/opencode/SessionService.js"
+import { McpService } from "../src/services/opencode/McpService.js"
+import { FileService } from "../src/services/opencode/FileService.js"
 import type { BackendConfig } from "../src/types/config.js"
 
 const fakeConfig: BackendConfig = {
@@ -153,4 +156,46 @@ test("DraftService: borrador corrupto -> CORRUPT_DATA al leerlo", () => {
     (err: unknown) => toAppError(err).code === "CORRUPT_DATA",
   )
   assert.equal(drafts.list("abcd1234").length, 0)
+})
+
+test("validación: status y channelIDs basura se rechazan con 400", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-valid-"))
+  const campsDir = join(dir, "campaigns")
+  mkdirSync(join(campsDir, "abcd1234-app"), { recursive: true })
+  const manifest = join(campsDir, "abcd1234-app", "manifest.json")
+  const campaign: any = { id: "abcd1234", slug: "app", status: "draft", createdAt: 1, updatedAt: 1, input: { prompt: "x" }, workspaceDir: join(campsDir, "abcd1234-app"), briefPath: "", channelIDs: [], draftIDs: [] }
+  writeFileSync(manifest, JSON.stringify(campaign))
+  const store = new CampaignStore(campsDir)
+  assert.throws(() => store.update("abcd1234", { status: "banana" as never }), (err: unknown) => toAppError(err).status === 400 && toAppError(err).code === "BAD_REQUEST")
+  assert.throws(() => store.update("abcd1234", { channelIDs: "devhunt" as never }), (err: unknown) => toAppError(err).status === 400)
+  assert.throws(() => store.update("abcd1234", { channelIDs: [42] as never }), (err: unknown) => toAppError(err).status === 400)
+  assert.equal(store.get("abcd1234").status, "draft")
+})
+
+test("validación: servicios del host rechazan inputs sin tipo correcto con 400 (no TypeError 500)", async () => {
+  const hostStub: any = { ensure: async () => { throw new Error("el host no debe tocarse con inputs inválidos") } }
+  const sessions = new SessionService(hostStub)
+  await assert.rejects(() => sessions.command("ses_1", "cmd", undefined as never), (err: unknown) => toAppError(err).status === 400)
+  await assert.rejects(() => sessions.switchModel("ses_1", undefined as never), (err: unknown) => toAppError(err).status === 400)
+  await assert.rejects(() => sessions.shell("ses_1", ""), (err: unknown) => toAppError(err).status === 400)
+
+  const mcp = new McpService(hostStub)
+  await assert.rejects(() => mcp.add("srv", undefined as never), (err: unknown) => toAppError(err).status === 400)
+  await assert.rejects(() => mcp.add("", { command: ["x"] }), (err: unknown) => toAppError(err).status === 400)
+
+  const files = new FileService(hostStub)
+  await assert.rejects(() => files.write("a.txt", undefined as never), (err: unknown) => toAppError(err).status === 400)
+  await assert.rejects(() => files.write(undefined as never, "AA=="), (err: unknown) => toAppError(err).status === 400)
+})
+
+test("validación: DraftService.update rechaza status inventado y título vacío", () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-draftvalid-"))
+  const workspaceDir = join(dir, "ws")
+  mkdirSync(join(workspaceDir, "drafts"), { recursive: true })
+  const campaign: any = { id: "abcd1234", workspaceDir, draftIDs: [], channelIDs: [], status: "draft", slug: "app", createdAt: 1, updatedAt: 1, input: { prompt: "x" }, briefPath: "" }
+  const drafts = new DraftService({ get: () => campaign, addDraft: () => campaign } as never)
+  const created = drafts.create("abcd1234", { channelID: "devhunt", title: "T", body: "B" })
+  assert.throws(() => drafts.update("abcd1234", created.id, { status: "banana" as never }), (err: unknown) => toAppError(err).status === 400)
+  assert.throws(() => drafts.update("abcd1234", created.id, { title: "   " }), (err: unknown) => toAppError(err).status === 400)
+  assert.equal(drafts.get("abcd1234", created.id).status, "draft")
 })

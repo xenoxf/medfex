@@ -12,7 +12,7 @@ const draftLog = createLogger("drafts")
 const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 
 function assertSafeSegment(value: string, what: string): void {
-  if (!SAFE_SEGMENT.test(value)) throw badRequest(`${what} inválido: usa solo letras, números, "_" y "-"`)
+  if (typeof value !== "string" || !SAFE_SEGMENT.test(value)) throw badRequest(`${what} inválido: usa solo letras, números, "_" y "-"`)
 }
 
 export class DraftService {
@@ -33,7 +33,7 @@ export class DraftService {
   }
 
   create(campaignID: string, input: { channelID: string; title: string; body: string }): Draft {
-    if (!input.channelID?.trim() || !input.title?.trim() || !input.body?.trim()) throw badRequest("channelID, title y body son obligatorios")
+    if (typeof input.channelID !== "string" || !input.channelID.trim() || typeof input.title !== "string" || !input.title.trim() || typeof input.body !== "string" || !input.body.trim()) throw badRequest("channelID, title y body son obligatorios")
     assertSafeSegment(input.channelID, "channelID")
     const dir = this.dir(campaignID)
     let id = randomUUID().slice(0, 12)
@@ -73,7 +73,7 @@ export class DraftService {
   }
 
   addVariant(campaignID: string, draftID: string, variant: DraftVariant): Draft {
-    if (!variant.label?.trim() || !variant.title?.trim() || !variant.body?.trim()) throw badRequest("label, title y body son obligatorios")
+    if (typeof variant?.label !== "string" || !variant.label.trim() || typeof variant.title !== "string" || !variant.title.trim() || typeof variant.body !== "string" || !variant.body.trim()) throw badRequest("label, title y body son obligatorios")
     const draft = this.get(campaignID, draftID)
     draft.variants = [...(draft.variants ?? []), variant]
     draft.updatedAt = Date.now()
@@ -84,6 +84,11 @@ export class DraftService {
 
   update(campaignID: string, draftID: string, patch: { title?: string; body?: string; status?: DraftStatus; publishedUrl?: string; channelID?: string }): Draft {
     const draft = this.get(campaignID, draftID)
+    const draftStatuses: DraftStatus[] = ["draft", "pending_approval", "approved", "published", "rejected"]
+    if (patch.status !== undefined && !draftStatuses.includes(patch.status)) throw badRequest(`status inválido: ${String(patch.status)}. Válidos: ${draftStatuses.join(", ")}`)
+    if (patch.title !== undefined && (typeof patch.title !== "string" || !patch.title.trim())) throw badRequest("title no puede quedar vacío")
+    if (patch.body !== undefined && (typeof patch.body !== "string" || !patch.body.trim())) throw badRequest("body no puede quedar vacío")
+    if (patch.publishedUrl !== undefined && typeof patch.publishedUrl !== "string") throw badRequest("publishedUrl debe ser un string")
     if (patch.channelID !== undefined) assertSafeSegment(patch.channelID, "channelID")
     if (patch.title !== undefined) draft.title = patch.title
     if (patch.body !== undefined) draft.body = patch.body

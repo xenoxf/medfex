@@ -173,6 +173,8 @@ export class PromotionService {
   }
 
   recommendChannels(input: PromotionInput, limit = 6) {
+    if (!Number.isFinite(limit) || limit <= 0) limit = 6
+    limit = Math.min(Math.floor(limit), 50)
     const scored = this.deps.channels.recommend(input, Math.max(limit * 3, limit))
     const withMetrics = scored.map((c) => ({ ...c, score: c.score + (this.deps.metrics?.boostFor(c.id) ?? 0) }))
     return withMetrics.sort((a, b) => b.score - a.score).slice(0, limit)

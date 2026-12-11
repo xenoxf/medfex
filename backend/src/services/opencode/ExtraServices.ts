@@ -1,12 +1,11 @@
 import type { OpenCodeHostService } from "./OpenCodeHostService.js"
-import { badRequest } from "../errors.js"
+import { requiredString } from "../errors.js"
 import type { ModelRefInput } from "../../types/opencode.js"
 
 export class WorktreeService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   private req(projectID: string) {
-    if (!projectID.trim()) throw badRequest("projectID es obligatorio")
-    return projectID
+    return requiredString(projectID, "projectID")
   }
   async list(projectID: string) {
     return (await this.hosts.ensure()).worktree.list({ projectID: this.req(projectID) })
@@ -28,7 +27,7 @@ export class WebSearchService {
     return (await this.hosts.ensure()).websearch.providers(directory ? { location: { directory } } : undefined)
   }
   async query(query: string, directory?: string, providerID?: string) {
-    if (!query.trim()) throw badRequest("query es obligatoria")
+    requiredString(query, "query")
     return (await this.hosts.ensure()).websearch.query({ query, providerID, ...(directory ? { location: { directory } } : {}) })
   }
 }
@@ -59,16 +58,19 @@ export class FormService {
 export class GenerateService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async text(prompt: string, model?: ModelRefInput) {
-    if (!prompt.trim()) throw badRequest("prompt es obligatorio")
+    requiredString(prompt, "prompt")
     return (await this.hosts.ensure()).experimental.generate.text({ prompt, model: model ?? null })
   }
   async image(prompt: string, model?: ModelRefInput) {
+    requiredString(prompt, "prompt")
     return (await this.hosts.ensure()).experimental.generate.image({ prompt, model: model ?? null } as never)
   }
   async videoCreate(prompt: string, model?: ModelRefInput) {
+    requiredString(prompt, "prompt")
     return (await this.hosts.ensure()).experimental.generate.video.create({ prompt, model: model ?? null } as never)
   }
   async videoGet(id: string) {
+    requiredString(id, "id")
     return (await this.hosts.ensure()).experimental.generate.video.get({ id } as never)
   }
   async decisions(input: unknown) {

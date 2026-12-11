@@ -30,7 +30,7 @@ export class AccountService {
   }
 
   register(campaignID: string, input: { channelID: string; username: string; email?: string; profileUrl?: string; password?: string }) {
-    if (!input.channelID?.trim() || !input.username?.trim()) throw badRequest("channelID y username son obligatorios")
+    if (typeof input?.channelID !== "string" || !input.channelID.trim() || typeof input.username !== "string" || !input.username.trim()) throw badRequest("channelID y username son obligatorios")
     const all = this.readAll(campaignID)
     const entry: StoredAccount = {
       channelID: input.channelID,
