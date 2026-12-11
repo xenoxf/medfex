@@ -1,5 +1,6 @@
 import type { Route } from "../transport/RequestDispatcher.js"
 import type { AppContainer } from "../container.js"
+import { notFound } from "../services/errors.js"
 
 export function promotionRoutes(c: AppContainer): Route[] {
   const { promotion, channels, campaignsStore, drafts, accounts, audit, approvals, connectors, landing, notifications, schedules, assets, replies, metrics, copyLibrary, publications, catalogHealth, budgets, library, doctor } = c
@@ -7,7 +8,7 @@ export function promotionRoutes(c: AppContainer): Route[] {
     { method: "GET", pattern: "/api/promotion/channels", handler: ({ query }) => channels.list((query.get("kind") as never) ?? undefined) },
     { method: "GET", pattern: "/api/promotion/channels/recommended", handler: ({ query }) => promotion.recommendChannels({ prompt: query.get("prompt") ?? "", audienceHint: query.get("audience") ?? undefined, tagline: query.get("tagline") ?? undefined, appName: query.get("app") ?? undefined }, Number(query.get("limit") ?? 6)) },
     { method: "GET", pattern: "/api/promotion/channels/health", handler: ({ query }) => catalogHealth.check(query.get("refresh") === "true") },
-    { method: "GET", pattern: "/api/promotion/channels/:channelID", handler: ({ params }) => channels.get(params.channelID!) ?? { error: "canal no encontrado" } },
+    { method: "GET", pattern: "/api/promotion/channels/:channelID", handler: ({ params }) => { const channel = channels.get(params.channelID!); if (!channel) throw notFound(`Canal ${params.channelID}`); return channel } },
 
     { method: "POST", pattern: "/api/promotion/campaigns", handler: ({ body }) => promotion.startCampaign(body) },
     { method: "GET", pattern: "/api/promotion/campaigns", handler: () => campaignsStore.list() },
@@ -28,7 +29,7 @@ export function promotionRoutes(c: AppContainer): Route[] {
 
     { method: "GET", pattern: "/api/promotion/connectors", handler: () => connectors.list() },
     { method: "GET", pattern: "/api/promotion/connectors/:platform/access-path", handler: ({ params, query }) => ({ platform: params.platform, paths: connectors.accessPaths(params.platform!, { computerUseReliable: query.get("computerUseReliable") !== "false" }) }) },
-    { method: "GET", pattern: "/api/promotion/connectors/:platform", handler: ({ params }) => connectors.get(params.platform!) ?? { error: "plataforma no encontrada" } },
+    { method: "GET", pattern: "/api/promotion/connectors/:platform", handler: ({ params }) => { const platform = connectors.get(params.platform!); if (!platform) throw notFound(`Plataforma ${params.platform}`); return platform } },
     { method: "POST", pattern: "/api/promotion/connectors/:platform/connect-intent", handler: ({ params }) => connectors.connectIntent(params.platform!) },
     { method: "POST", pattern: "/api/promotion/campaigns/:campaignID/landing/generate", handler: ({ params }) => landing.generate(params.campaignID!) },
     { method: "GET", pattern: "/api/promotion/campaigns/:campaignID/landing", handler: ({ params }) => landing.list(params.campaignID!) },

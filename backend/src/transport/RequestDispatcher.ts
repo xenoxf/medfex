@@ -1,5 +1,5 @@
 import type { BackendConfig } from "../types/config.js"
-import { AppError, toAppError, toJsonSafe } from "../services/errors.js"
+import { AppError, badRequest, toAppError, toJsonSafe } from "../services/errors.js"
 import { createLogger } from "../services/logger.js"
 
 const dispatchLog = createLogger("dispatch")
@@ -33,8 +33,13 @@ function match(pattern: string, pathname: string): Record<string, string> | null
   const params: Record<string, string> = {}
   for (let i = 0; i < pSegs.length; i++) {
     const p = pSegs[i]!
-    if (p.startsWith(":")) params[p.slice(1)] = decodeURIComponent(aSegs[i]!)
-    else if (p !== aSegs[i]) return null
+    if (p.startsWith(":")) {
+      try {
+        params[p.slice(1)] = decodeURIComponent(aSegs[i]!)
+      } catch {
+        throw badRequest(`Parámetro de ruta mal formado: "${aSegs[i]}"`)
+      }
+    } else if (p !== aSegs[i]) return null
   }
   return params
 }
@@ -56,14 +61,28 @@ export class RequestDispatcher {
         dispatchLog.debug(`<- GET /health 200 (${Date.now() - startedAt}ms)`)
         return { status: 200, payload: { ok: true, service: "medfex-backend", version: "0.1.0", transport: this.config.transport ?? "ipc" } }
       }
+      const allowedMethods = new Set<string>()
       for (const route of this.routes) {
-        if (route.method !== method) continue
         const params = match(route.pattern, pathname)
         if (!params) continue
-        const body = method === "GET" || method === "DELETE" ? {} : (req.body ?? {})
+        if (route.method !== method) {
+          allowedMethods.add(route.method)
+          continue
+        }
+        let body: unknown = method === "GET" || method === "DELETE" ? {} : req.body ?? {}
+        const freeBody = route.pattern.endsWith("/api/generate/decisions")
+        if (!freeBody) {
+          if (method !== "GET" && method !== "DELETE" && (typeof body !== "object" || body === null || Array.isArray(body))) throw badRequest("El body debe ser un objeto JSON")
+          if (typeof body !== "object" || body === null) body = {}
+        }
         const out = await route.handler({ params, query: url.searchParams, body, config: this.config })
         dispatchLog.info(`<- ${method} ${pathname} 200 (${Date.now() - startedAt}ms) ruta=${route.pattern}`)
         return { status: 200, payload: toJsonSafe(out === undefined ? { ok: true } : out) }
+      }
+      if (allowedMethods.size > 0) {
+        const allowed = [...allowedMethods].join(", ")
+        dispatchLog.warn(`<- ${method} ${pathname} 405 (${Date.now() - startedAt}ms) permitidos: ${allowed}`)
+        return { status: 405, payload: { error: { code: "METHOD_NOT_ALLOWED", message: `Método ${method} no permitido en ${pathname}. Permitidos: ${allowed}` } } }
       }
       dispatchLog.warn(`<- ${method} ${pathname} 404 (${Date.now() - startedAt}ms) ruta no encontrada`)
       return { status: 404, payload: { error: { code: "NOT_FOUND", message: `Ruta no encontrada: ${method} ${pathname}` } } }

@@ -1,0 +1,105 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { mkdtempSync } from "node:fs"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
+import { RequestDispatcher } from "../src/transport/RequestDispatcher.js"
+import { promotionRoutes } from "../src/routes/promotionRoutes.js"
+import { createContainer } from "../src/container.js"
+import { AppError, badRequest, toAppError, toJsonSafe } from "../src/services/errors.js"
+import type { BackendConfig } from "../src/types/config.js"
+
+const fakeConfig: BackendConfig = {
+  transport: "ipc",
+  port: 0,
+  host: "127.0.0.1",
+  token: "unused",
+  dataDir: "/tmp",
+  databasePath: "/tmp/x.db",
+  campaignsDir: "/tmp/campaigns",
+  logLevel: "warn",
+  autoPermission: true,
+  requireApprovalBeforePublish: false,
+}
+
+test("dispatcher: URI malformada -> 400, método incorrecto -> 405, body no objeto -> 400", async () => {
+  const d = new RequestDispatcher(fakeConfig, [
+    { method: "GET", pattern: "/api/cosas/:id", handler: () => ({ ok: true }) },
+    { method: "POST", pattern: "/api/cosas", handler: () => ({ ok: true }) },
+  ])
+  const badUri = await d.dispatch({ method: "GET", path: "/api/cosas/%E0%A4%A" })
+  assert.equal(badUri.status, 400)
+  assert.equal((badUri.payload as any).error.code, "BAD_REQUEST")
+
+  const wrong = await d.dispatch({ method: "DELETE", path: "/api/cosas/abc" })
+  assert.equal(wrong.status, 405)
+  assert.equal((wrong.payload as any).error.code, "METHOD_NOT_ALLOWED")
+
+  for (const body of [[1, 2], "texto", 42] as unknown[]) {
+    const res = await d.dispatch({ method: "POST", path: "/api/cosas", body })
+    assert.equal(res.status, 400, `body=${JSON.stringify(body)}`)
+  }
+  const missing = await d.dispatch({ method: "GET", path: "/api/nope" })
+  assert.equal(missing.status, 404)
+})
+
+test("errors: toAppError sanitiza 5xx y conserva AppError y 4xx del SDK", () => {
+  const leak = toAppError(new Error("ENOENT: open '/home/user/.local/share/medfex/secrets.db' failed"))
+  assert.equal(leak.status, 500)
+  assert.equal(leak.code, "INTERNAL_ERROR")
+  assert.ok(!leak.message.includes("secrets.db"), "el mensaje 5xx no debe filtrar rutas internas")
+
+  const own = badRequest("petición mala")
+  assert.equal(toAppError(own), own)
+
+  const sdk404 = toAppError(Object.assign(new Error("la sesión no existe"), { status: 404, code: "NOT_FOUND" }))
+  assert.equal(sdk404.status, 404)
+  assert.equal(sdk404.message, "la sesión no existe")
+})
+
+test("errors: toJsonSafe tolera ciclos, fechas, bigint y Uint8Array", async () => {
+  const circular: any = { name: "x" }
+  circular.self = circular
+  const out = toJsonSafe({ circular, when: new Date("2026-01-02T03:04:05.000Z"), big: 10n, bytes: new Uint8Array([1, 2]) }) as any
+  assert.equal(out.circular.self, "[Circular]")
+  assert.equal(out.when, "2026-01-02T03:04:05.000Z")
+  assert.equal(out.big, "10")
+  assert.equal(out.bytes.byteLength, 2)
+  assert.doesNotThrow(() => JSON.stringify(out))
+
+  const d = new RequestDispatcher(fakeConfig, [
+    { method: "GET", pattern: "/api/circular", handler: () => circular },
+  ])
+  const res = await d.dispatch({ method: "GET", path: "/api/circular" })
+  assert.equal(res.status, 200)
+  assert.doesNotThrow(() => JSON.stringify(res.payload))
+})
+
+test("promotionRoutes: canal y conector desconocidos -> 404 (no 200 con error)", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "medfex-reliability-"))
+  const container = createContainer({
+    dataDir,
+    campaignsDir: join(dataDir, "campaigns"),
+    databasePath: join(dataDir, "test.db"),
+    token: "token-de-test-con-longitud-suficiente",
+  })
+  const d = new RequestDispatcher(container.config, promotionRoutes(container))
+
+  const noChannel = await d.dispatch({ method: "GET", path: "/api/promotion/channels/no-existe" })
+  assert.equal(noChannel.status, 404)
+  assert.equal((noChannel.payload as any).error.code, "NOT_FOUND")
+
+  const channel = await d.dispatch({ method: "GET", path: "/api/promotion/channels/product-hunt" })
+  assert.equal(channel.status, 200)
+  assert.equal((channel.payload as any).id, "product-hunt")
+
+  const noPlatform = await d.dispatch({ method: "GET", path: "/api/promotion/connectors/fake-leasing.json" })
+  assert.equal(noPlatform.status, 404)
+
+  const platform = await d.dispatch({ method: "GET", path: "/api/promotion/connectors/netlify" })
+  assert.equal(platform.status, 200)
+  assert.equal((platform.payload as any).id, "netlify")
+
+  const checked = new AppError("X", 500, "x")
+  assert.equal(checked.status, 500)
+})

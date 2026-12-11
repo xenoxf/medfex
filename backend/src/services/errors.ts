@@ -21,17 +21,34 @@ export function toAppError(err: unknown): AppError {
   if (err instanceof AppError) return err
   const anyErr = err as { name?: string; message?: string; status?: number; code?: string }
   const status = typeof anyErr?.status === "number" && anyErr.status >= 400 && anyErr.status < 600 ? anyErr.status : 500
+  if (status >= 500) return new AppError("INTERNAL_ERROR", status, "Error interno del servidor", err)
   return new AppError(anyErr?.code ?? "INTERNAL_ERROR", status, anyErr?.message ?? "Error interno", err)
 }
 
-export function toJsonSafe(value: unknown): unknown {
+function toJsonSafeInner(value: unknown, seen: WeakSet<object>): unknown {
   if (value instanceof Uint8Array) return { base64: Buffer.from(value).toString("base64"), byteLength: value.byteLength }
   if (value instanceof Error) return { name: value.name, message: value.message }
-  if (Array.isArray(value)) return value.map(toJsonSafe)
+  if (value instanceof Date) return value.toISOString()
+  if (typeof value === "bigint") return value.toString()
+  if (typeof value === "function" || typeof value === "symbol") return undefined
+  if (Array.isArray(value)) {
+    if (seen.has(value)) return "[Circular]"
+    seen.add(value)
+    const out = value.map((v) => toJsonSafeInner(v, seen))
+    seen.delete(value)
+    return out
+  }
   if (value && typeof value === "object") {
+    if (seen.has(value)) return "[Circular]"
+    seen.add(value)
     const out: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = toJsonSafe(v)
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = toJsonSafeInner(v, seen)
+    seen.delete(value)
     return out
   }
   return value
+}
+
+export function toJsonSafe(value: unknown): unknown {
+  return toJsonSafeInner(value, new WeakSet())
 }
