@@ -5,7 +5,8 @@ import {
 } from "lucide-react"
 import { Banner } from "../components/primitives"
 import { useI18n, type Dict } from "../i18n"
-import { medfex } from "../services"
+import { medfex, sttService, DictationRecorder, dictationCaptureSupported } from "../services"
+import type { SttStatusDTO } from "../types/backend"
 import { createLogger, errorMessage } from "../services/logger"
 import { useAppStore } from "../store"
 import type { AppResource, PromotionCategory, PromotionGoal, WebsiteMode } from "../types/promotion"
@@ -69,56 +70,56 @@ export default function NewCampaignView() {
   ])
 
   const [listening, setListening] = useState(false)
-  const recognitionRef = useRef<any>(null)
+  const [transcribing, setTranscribing] = useState(false)
+  const [sttStatus, setSttStatus] = useState<SttStatusDTO | null>(null)
+  const recorderRef = useRef<DictationRecorder | null>(null)
   const promptRef = useRef(prompt)
   promptRef.current = prompt
-  const sttSupported = useMemo(() => typeof window !== "undefined" && Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition), [])
+  const captureSupported = useMemo(() => dictationCaptureSupported(), [])
+  const micEnabled = captureSupported && sttStatus?.available !== false
 
-  function toggleMic() {
+  useEffect(() => {
+    let alive = true
+    sttService.status()
+      .then((status) => { if (alive) setSttStatus(status) })
+      .catch((err) => newCampaignLog.warn("no se pudo comprobar el motor de voz local", errorMessage(err)))
+    return () => { alive = false }
+  }, [])
+
+  async function toggleMic() {
+    if (transcribing) return
     if (listening) {
-      newCampaignLog.info("dictado por voz parado por la persona")
-      recognitionRef.current?.stop()
+      newCampaignLog.info("dictado por voz parado; transcribiendo con el motor local")
+      const recorder = recorderRef.current
+      recorderRef.current = null
       setListening(false)
-      return
-    }
-    const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-    if (!Ctor) {
-      newCampaignLog.warn("STT no disponible en este webview/navegador")
-      return
-    }
-    newCampaignLog.info("dictado por voz iniciado (es-ES)")
-    const rec = new Ctor()
-    rec.lang = "es-ES"
-    rec.interimResults = false
-    rec.continuous = true
-    rec.onresult = (event: any) => {
-      let transcript = ""
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (event.results[i].isFinal) transcript += event.results[i][0].transcript
+      setTranscribing(true)
+      try {
+        const transcript = recorder ? await recorder.stopAndTranscribe("es") : ""
+        if (transcript.trim()) setPrompt((promptRef.current ? promptRef.current.replace(/\s+$/, "") + " " : "") + transcript.trim())
+      } catch (err) {
+        newCampaignLog.warn("falló la transcripción del dictado", errorMessage(err))
+        setError(err instanceof Error ? err.message : t.sttUnavailable)
+      } finally {
+        setTranscribing(false)
       }
-      if (transcript.trim()) setPrompt((promptRef.current ? promptRef.current.replace(/\s+$/, "") + " " : "") + transcript.trim())
-    }
-    rec.onerror = (event: any) => { newCampaignLog.warn("error de STT", event?.error ?? "desconocido"); setListening(false) }
-    rec.onend = () => setListening(false)
-    recognitionRef.current = rec
-    try {
-      rec.start()
-    } catch (err) {
-      newCampaignLog.warn("no se pudo iniciar el dictado", errorMessage(err))
-      setListening(false)
       return
     }
-    setListening(true)
+    try {
+      const recorder = new DictationRecorder()
+      await recorder.start()
+      recorderRef.current = recorder
+      setListening(true)
+    } catch (err) {
+      newCampaignLog.warn("no se pudo abrir el micrófono para dictar", errorMessage(err))
+      setError(t.micPermissionDenied)
+    }
   }
 
   useEffect(() => {
     return () => {
-      try {
-        recognitionRef.current?.stop()
-      } catch (err) {
-        newCampaignLog.debug("no se pudo parar el dictado al salir de la pantalla", errorMessage(err))
-      }
-      recognitionRef.current = null
+      recorderRef.current?.cancel()
+      recorderRef.current = null
     }
   }, [])
 
@@ -277,13 +278,13 @@ export default function NewCampaignView() {
           <div className="toolbar" style={{ marginTop: 4 }}>
             <button
               className={`btn btn-sm${listening ? " mic-on" : ""}`}
-              onClick={toggleMic}
-              disabled={!sttSupported}
-              title={sttSupported ? (listening ? t.dictationStopTitle : t.dictationStartTitle) : t.sttNotAvailableHere}
+              onClick={() => void toggleMic()}
+              disabled={!micEnabled || transcribing}
+              title={!captureSupported ? t.sttNotAvailableHere : sttStatus && !sttStatus.available ? sttStatus.detail : listening ? t.dictationStopTitle : t.dictationStartTitle}
               aria-pressed={listening}
             >
-              {listening ? <MicOff size={14} /> : <Mic size={14} />}
-              {listening ? t.micListening : sttSupported ? t.micDictate : t.micNoVoice}
+              {transcribing ? <Loader2 size={14} className="spin" /> : listening ? <MicOff size={14} /> : <Mic size={14} />}
+              {transcribing ? t.micTranscribing : listening ? t.micListening : micEnabled ? t.micDictate : t.micNoVoice}
             </button>
             <span className="spacer" />
           </div>

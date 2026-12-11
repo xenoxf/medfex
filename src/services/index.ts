@@ -3,6 +3,7 @@ export { createLogger, errorMessage, log, type Logger, type LogLevel } from "./l
 export { sessionService } from "./sessionService"
 export { promotionService } from "./promotionService"
 export { catalogService } from "./catalogService"
+export { sttService, DictationRecorder, dictationCaptureSupported } from "./sttService"
 export type * from "../types/backend"
 export type * from "../types/promotion"
 

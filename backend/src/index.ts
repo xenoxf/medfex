@@ -4,6 +4,7 @@ import { IpcServer } from "./transport/IpcServer.js"
 import { RequestDispatcher } from "./transport/RequestDispatcher.js"
 import { opencodeRoutes } from "./routes/opencodeRoutes.js"
 import { promotionRoutes } from "./routes/promotionRoutes.js"
+import { sttRoutes } from "./routes/sttRoutes.js"
 import { createLogger, errorMessage } from "./services/logger.js"
 
 const bootLog = createLogger("boot")
@@ -11,7 +12,7 @@ const bootLog = createLogger("boot")
 async function main(): Promise<void> {
   bootLog.info(`arrancando el backend (pid ${process.pid})`)
   const container = createContainer()
-  const routes = [...opencodeRoutes(container), ...promotionRoutes(container)]
+  const routes = [...opencodeRoutes(container), ...promotionRoutes(container), ...sttRoutes(container)]
   const transport = container.config.transport ?? "ipc"
   bootLog.info(`config resuelta transporte=${transport} rutas=${routes.length} dataDir=${container.config.dataDir} campaignsDir=${container.config.campaignsDir} host=${container.config.host}:${container.config.port} modelo=${container.config.defaultModel ?? "por defecto de OpenCode"} autoPermiso=${container.config.autoPermission}`)
   bootLog.debug(`rutas registradas: ${routes.map((r) => `${r.method} ${r.pattern}`).join(" | ")}`)

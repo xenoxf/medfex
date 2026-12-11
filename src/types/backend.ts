@@ -83,6 +83,27 @@ export interface VisibleChatMessage {
 
 export type ActivityPhase = "thinking" | "writing" | "tool" | "compacting" | "retrying" | "working" | "model"
 
+export interface SttStatusDTO {
+  available: boolean
+  engine: string | null
+  language: string
+  model: string
+  detail: string
+  whisperCpp: { ok: boolean; detail: string }
+  fasterWhisper: { ok: boolean; detail: string }
+  vad: { silero: boolean; deepFilterNet: boolean; detail: string }
+}
+
+export interface SttTranscriptionDTO {
+  text: string
+  engine: string
+  vadMode: string
+  denoised: boolean
+  language: string
+  model: string
+  durationMs: number
+}
+
 export interface BackendHealth { ok: boolean; service?: string; version?: string }
 
 export interface BackendStatus { running: boolean; ready?: boolean; transport?: string }

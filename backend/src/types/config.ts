@@ -24,4 +24,20 @@ export interface BackendConfig {
   autoPermission: boolean
 
   requireApprovalBeforePublish: boolean
+
+  sttEngine?: "auto" | "whispercpp" | "faster-whisper"
+
+  sttDir?: string
+
+  whisperCppBin?: string
+
+  whisperModel?: string
+
+  sttPython?: string
+
+  sttModel?: string
+
+  sttLanguage?: string
+
+  sttDeepFilter?: boolean
 }

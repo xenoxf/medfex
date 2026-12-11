@@ -27,6 +27,7 @@ import { ReplyInboxService } from "./services/promotion/ReplyInboxService.js"
 import { CampaignBudgetService, CatalogFreshnessService, ChannelMetricsService, CopyLibraryService, LibraryService, PublicationRegistryService } from "./services/promotion/GrowthServices.js"
 import { VaultService } from "./services/promotion/VaultService.js"
 import { DoctorService } from "./services/promotion/DoctorService.js"
+import { SttService } from "./services/stt/SttService.js"
 import type { BackendConfig } from "./types/config.js"
 import { createLogger, errorMessage } from "./services/logger.js"
 
@@ -78,6 +79,7 @@ export class AppContainer {
   readonly vault: VaultService
   readonly doctor: DoctorService
   readonly modelFallbacks: ModelFallbackService
+  readonly stt: SttService
 
   constructor(configOverrides: Partial<BackendConfig> = {}) {
     this.configService = new ConfigService(configOverrides)
@@ -138,7 +140,8 @@ export class AppContainer {
     })
     this.connectors = new ConnectorService()
     this.landing = new LandingService({ campaigns: this.campaignsStore, sessions: this.sessions, mcp: this.mcp, connectors: this.connectors })
-    this.doctor = new DoctorService({ config: this.config, hosts: this.hosts, mcp: this.mcp, browser: this.browser, computerUse: this.computerUse, workspaces: this.workspaces, schedules: this.schedules })
+    this.stt = new SttService(this.config)
+    this.doctor = new DoctorService({ config: this.config, hosts: this.hosts, mcp: this.mcp, browser: this.browser, computerUse: this.computerUse, workspaces: this.workspaces, schedules: this.schedules, stt: this.stt })
     this.modelFallbacks = new ModelFallbackService({
       hosts: this.hosts,
       sessions: this.sessions,

@@ -10,6 +10,7 @@ import type { BrowserService } from "../browser/BrowserService.js"
 import type { ComputerUseService } from "../computer-use/ComputerUseService.js"
 import type { WorkspaceService } from "./WorkspaceService.js"
 import type { ScheduleService } from "./ScheduleService.js"
+import type { SttService } from "../stt/SttService.js"
 import { createLogger, errorMessage } from "../logger.js"
 
 const doctorLog = createLogger("doctor")
@@ -39,6 +40,7 @@ export class DoctorService {
     computerUse: ComputerUseService
     workspaces: WorkspaceService
     schedules: ScheduleService
+    stt: SttService
   }) {}
 
   async run(): Promise<DoctorReport> {
@@ -108,6 +110,19 @@ export class DoctorService {
 
     const pending = this.deps.schedules.list().filter((j) => j.status === "pending").length
     push({ id: "schedules", label: "Calendario de campañas", status: "ok", detail: `${pending} jobs pendientes` })
+
+    try {
+      const stt = await this.deps.stt.status()
+      push({
+        id: "stt",
+        label: "Dictado por voz (STT local)",
+        status: stt.available ? "ok" : "warn",
+        detail: stt.detail,
+        fix: stt.available ? undefined : "Ejecuta scripts/install-stt.sh (whisper.cpp + modelo) o define MEDFEX_WHISPER_BIN/MEDFEX_WHISPER_MODEL",
+      })
+    } catch (err) {
+      push({ id: "stt", label: "Dictado por voz (STT local)", status: "warn", detail: `No se pudo comprobar el motor de voz: ${errorMessage(err)}`, fix: "Ejecuta scripts/install-stt.sh" })
+    }
 
     const report = { ok: checks.every((c) => c.status !== "error"), checks, generatedAt: Date.now() }
     doctorLog.info(`doctor terminado ok=${report.ok}: ${checks.filter((c) => c.status === "ok").length} ok, ${checks.filter((c) => c.status === "warn").length} warn, ${checks.filter((c) => c.status === "error").length} error`)

@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "backend:dev": "tsx watch backend/src/index.ts",
-    "backend:build": "tsc -p backend/tsconfig.json",
+    "backend:build": "tsc -p backend/tsconfig.json && node scripts/copy-stt-assets.mjs",
     "backend:start": "node backend/dist/src/index.js",
     "backend:smoke": "tsx backend/scripts/smoke.ts",
     "backend:smoke:ipc": "tsx backend/scripts/smoke-ipc.ts",

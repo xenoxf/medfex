@@ -2,10 +2,10 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ClipboardEvent as 
 import { ArrowUp, Bot, Brain, Check, ChevronDown, ChevronRight, FileText, Globe, Image as ImageIcon, Loader2, LogIn, Mic, MicOff, Paperclip, Pencil, Search, Square, Terminal, Video, Wrench, X } from "lucide-react"
 import { Banner, ChatMessagesSkeleton, EmptyState } from "../../components/primitives"
 import { useI18n, type Dict } from "../../i18n"
-import { medfex } from "../../services"
+import { medfex, sttService, DictationRecorder, dictationCaptureSupported } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
 import type { AppNotification, AppResource, Campaign, CampaignReply, Draft, HostingPlatformId, LandingSite } from "../../types/promotion"
-import type { ActivityPhase, ModelOptionDTO, ModelRefDTO, PermissionRequestDTO, VisibleChatMessage } from "../../types/backend"
+import type { ActivityPhase, ModelOptionDTO, ModelRefDTO, PermissionRequestDTO, SttStatusDTO, VisibleChatMessage } from "../../types/backend"
 import { parseChatSegments, type LoginSpec } from "./loginBlock"
 import ModelSelector from "./ModelSelector"
 import { modelOptionKey } from "./modelList"
@@ -518,10 +518,21 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
   const [permissionBusy, setPermissionBusy] = useState<string[]>([])
   const scrollRef = useRef<HTMLDivElement>(null)
   const stickToBottomRef = useRef(true)
-  const recognitionRef = useRef<any>(null)
+  const recorderRef = useRef<DictationRecorder | null>(null)
   const [listening, setListening] = useState(false)
+  const [transcribing, setTranscribing] = useState(false)
+  const [sttStatus, setSttStatus] = useState<SttStatusDTO | null>(null)
   const { t, locale } = useI18n()
-  const sttSupported = useMemo(() => typeof window !== "undefined" && Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition), [])
+  const captureSupported = useMemo(() => dictationCaptureSupported(), [])
+  const micEnabled = captureSupported && sttStatus?.available !== false
+
+  useEffect(() => {
+    let alive = true
+    sttService.status()
+      .then((status) => { if (alive) setSttStatus(status) })
+      .catch((err) => chatLog.warn("no se pudo comprobar el motor de voz local (chat)", errorMessage(err)))
+    return () => { alive = false }
+  }, [])
 
   function markActivity(nextPhase: ActivityPhase, nextTool?: string) {
     const previous = activityRef.current
@@ -749,11 +760,11 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
   useEffect(() => {
     return () => {
       try {
-        recognitionRef.current?.stop()
+        recorderRef.current?.cancel()
       } catch (e) {
         chatLog.debug("no se pudo parar el dictado al salir del chat", errorMessage(e))
       }
-      recognitionRef.current = null
+      recorderRef.current = null
     }
   }, [])
 
@@ -985,31 +996,34 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
     }
   }
 
-  function toggleMic() {
-    if (listening) { chatLog.info("dictado por voz parado en el chat"); recognitionRef.current?.stop(); setListening(false); return }
-    const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-    if (!Ctor) { chatLog.warn("STT no disponible en este webview/navegador (chat)"); return }
-    chatLog.info("dictado por voz iniciado en el chat (es-ES)")
-    const rec = new Ctor()
-    rec.lang = "es-ES"
-    rec.interimResults = false
-    rec.continuous = true
-    rec.onresult = (event: any) => {
-      let heard = ""
-      for (let i = event.resultIndex; i < event.results.length; i++) if (event.results[i].isFinal) heard += event.results[i][0].transcript
-      if (heard.trim()) setDraftText((d) => (d ? d.replace(/\s+$/, "") + " " : "") + heard.trim())
-    }
-    rec.onerror = (event: any) => { chatLog.warn("error de STT en el chat", event?.error ?? "desconocido"); setListening(false) }
-    rec.onend = () => setListening(false)
-    recognitionRef.current = rec
-    try {
-      rec.start()
-    } catch (e) {
-      chatLog.warn("no se pudo iniciar el dictado en el chat", errorMessage(e))
+  async function toggleMic() {
+    if (transcribing) return
+    if (listening) {
+      chatLog.info("dictado por voz parado en el chat; transcribiendo con el motor local")
+      const recorder = recorderRef.current
+      recorderRef.current = null
       setListening(false)
+      setTranscribing(true)
+      try {
+        const heard = recorder ? await recorder.stopAndTranscribe("es") : ""
+        if (heard.trim()) setDraftText((d) => (d ? d.replace(/\s+$/, "") + " " : "") + heard.trim())
+      } catch (e) {
+        chatLog.warn("falló la transcripción del dictado en el chat", errorMessage(e))
+        setError(e instanceof Error ? e.message : t.sttUnavailable)
+      } finally {
+        setTranscribing(false)
+      }
       return
     }
-    setListening(true)
+    try {
+      const recorder = new DictationRecorder()
+      await recorder.start()
+      recorderRef.current = recorder
+      setListening(true)
+    } catch (e) {
+      chatLog.warn("no se pudo abrir el micrófono para dictar en el chat", errorMessage(e))
+      setError(t.micPermissionDenied)
+    }
   }
 
   async function replyPermission(p: PermissionRequestDTO, decision: "once" | "reject") {
@@ -1138,8 +1152,8 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
               <Paperclip size={15} />
               <input type="file" multiple hidden onChange={(e) => { const list = e.target.files; e.target.value = ""; if (list?.length) void onAttach(Array.from(list)) }} />
             </label>
-            <button className={`btn btn-icon${listening ? " mic-on" : ""}`} onClick={toggleMic} disabled={!sttSupported} aria-label={listening ? t.listeningStop : t.dictationStart} aria-pressed={listening} title={sttSupported ? t.dictationStart : t.sttUnavailable}>
-              {listening ? <MicOff size={15} /> : <Mic size={15} />}
+            <button className={`btn btn-icon${listening ? " mic-on" : ""}`} onClick={() => void toggleMic()} disabled={!micEnabled || transcribing} aria-label={transcribing ? t.micTranscribing : listening ? t.listeningStop : t.dictationStart} aria-pressed={listening} title={!captureSupported ? t.sttUnavailable : sttStatus && !sttStatus.available ? sttStatus.detail : t.dictationStart}>
+              {transcribing ? <Loader2 size={15} className="spin" /> : listening ? <MicOff size={15} /> : <Mic size={15} />}
             </button>
             <span className="spacer" />
             <ModelSelector current={currentModel} switching={switchingModel} onSelectModel={handleSelectModel} />

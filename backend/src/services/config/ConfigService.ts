@@ -49,6 +49,14 @@ export class ConfigService {
       autoPermission: overrides.autoPermission ?? process.env.MEDFEX_AUTO_PERMISSION !== "false",
 
       requireApprovalBeforePublish: overrides.requireApprovalBeforePublish ?? process.env.MEDFEX_REQUIRE_APPROVAL === "true",
+      sttEngine: overrides.sttEngine ?? (process.env.MEDFEX_STT_ENGINE === "whispercpp" || process.env.MEDFEX_STT_ENGINE === "faster-whisper" ? process.env.MEDFEX_STT_ENGINE : "auto"),
+      sttDir: overrides.sttDir ?? (process.env.MEDFEX_STT_DIR?.trim() || join(dataDir, "stt")),
+      whisperCppBin: overrides.whisperCppBin ?? (process.env.MEDFEX_WHISPER_BIN?.trim() || undefined),
+      whisperModel: overrides.whisperModel ?? (process.env.MEDFEX_WHISPER_MODEL?.trim() || undefined),
+      sttPython: overrides.sttPython ?? (process.env.MEDFEX_STT_PYTHON?.trim() || undefined),
+      sttModel: overrides.sttModel ?? (process.env.MEDFEX_STT_MODEL?.trim() || "small"),
+      sttLanguage: overrides.sttLanguage ?? (process.env.MEDFEX_STT_LANG?.trim() || "es"),
+      sttDeepFilter: overrides.sttDeepFilter ?? process.env.MEDFEX_STT_DEEPFILTER === "1",
     }
     const c = this.config
     configLog.info(`configuración resuelta transporte=${c.transport} host=${c.host}:${c.port} dataDir=${c.dataDir} campaignsDir=${c.campaignsDir} database=${c.databasePath} modelo=${c.defaultModel ?? "sin fijar"} fallbacksExplícitos=${c.modelFallbacks?.length ?? 0} openRouter=${c.openRouterApiKey ? "clave presente (no impresa)" : "sin clave"} logLevelSdk=${c.logLevel} autoPermiso=${c.autoPermission} requiereAprobación=${c.requireApprovalBeforePublish}`)
