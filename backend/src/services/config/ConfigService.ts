@@ -7,6 +7,8 @@ import { createLogger } from "../logger.js"
 
 const configLog = createLogger("config")
 
+export const DEFAULT_MODEL = "opencode/muse-ember-1.1-free"
+
 export class ConfigService {
   readonly config: BackendConfig
 
@@ -40,16 +42,30 @@ export class ConfigService {
       dataDir,
       databasePath: overrides.databasePath ?? join(dataDir, "opencode.db"),
       campaignsDir: overrides.campaignsDir ?? join(dataDir, "campaigns"),
-      defaultModel: overrides.defaultModel ?? (process.env.MEDFEX_DEFAULT_MODEL || undefined),
+      defaultModel: overrides.defaultModel ?? (process.env.MEDFEX_DEFAULT_MODEL || undefined) ?? DEFAULT_MODEL,
       modelFallbacks: overrides.modelFallbacks ?? (process.env.MEDFEX_MODEL_FALLBACKS ? process.env.MEDFEX_MODEL_FALLBACKS.split(",").map((part) => part.trim()).filter(Boolean) : undefined),
+      openRouterApiKey: overrides.openRouterApiKey ?? (process.env.OPENROUTER_API_KEY?.trim() || process.env.MEDFEX_OPENROUTER_API_KEY?.trim() || this.loadOpenRouterKey(join(dataDir, "openrouter.key"))),
       logLevel,
       autoPermission: overrides.autoPermission ?? process.env.MEDFEX_AUTO_PERMISSION !== "false",
 
       requireApprovalBeforePublish: overrides.requireApprovalBeforePublish ?? process.env.MEDFEX_REQUIRE_APPROVAL === "true",
     }
     const c = this.config
-    configLog.info(`configuración resuelta transporte=${c.transport} host=${c.host}:${c.port} dataDir=${c.dataDir} campaignsDir=${c.campaignsDir} database=${c.databasePath} modelo=${c.defaultModel ?? "sin fijar"} fallbacksExplícitos=${c.modelFallbacks?.length ?? 0} logLevelSdk=${c.logLevel} autoPermiso=${c.autoPermission} requiereAprobación=${c.requireApprovalBeforePublish}`)
+    configLog.info(`configuración resuelta transporte=${c.transport} host=${c.host}:${c.port} dataDir=${c.dataDir} campaignsDir=${c.campaignsDir} database=${c.databasePath} modelo=${c.defaultModel ?? "sin fijar"} fallbacksExplícitos=${c.modelFallbacks?.length ?? 0} openRouter=${c.openRouterApiKey ? "clave presente (no impresa)" : "sin clave"} logLevelSdk=${c.logLevel} autoPermiso=${c.autoPermission} requiereAprobación=${c.requireApprovalBeforePublish}`)
     configLog.debug("token del backend cargado/generado en <dataDir>/token (0600); nunca se imprime")
+  }
+
+  private loadOpenRouterKey(path: string): string | undefined {
+    if (!existsSync(path)) return undefined
+    try {
+      const key = readFileSync(path, "utf8").trim()
+      if (!key) return undefined
+      configLog.info("clave de OpenRouter leída del fichero local de datos (0600); su valor nunca se imprime")
+      return key
+    } catch (err) {
+      configLog.warn("no se pudo leer el fichero local de la clave de OpenRouter; sigo sin ese proveedor", err instanceof Error ? err.message : String(err))
+      return undefined
+    }
   }
 
   private loadOrCreateToken(path: string): string {

@@ -17,6 +17,8 @@ export interface BackendConfig {
 
   modelFallbacks?: string[]
 
+  openRouterApiKey?: string
+
   logLevel: "debug" | "info" | "warn" | "error"
 
   autoPermission: boolean

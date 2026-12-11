@@ -154,7 +154,8 @@ npm run tauri dev                      # app completa (compila sidecar vía befo
 | `MEDFEX_BACKEND_TOKEN` | generado en `<dataDir>/token` | Token Bearer — solo modo `http` de desarrollo; en IPC no existe |
 | `MEDFEX_BACKEND_BIN` | auto (bundle/binaries) | Ruta manual al worker (dev); `MEDFEX_BACKEND_ENTRY`, entry JS del backend |
 | `MEDFEX_TEMPLATE_DIR` | buscado hacia arriba desde cwd/módulo | Plantilla `.opencode` a copiar en campañas |
-| `MEDFEX_DEFAULT_MODEL` | — | `provider/model` por defecto de las sesiones |
+| `MEDFEX_DEFAULT_MODEL` | `opencode/muse-ember-1.1-free` | `provider/model` por defecto de las sesiones |
+| `OPENROUTER_API_KEY` | — | Clave de OpenRouter: conecta ese proveedor en el SDK al arrancar y sus modelos entran en el ranking de fallback. También se lee de `<dataDir>/openrouter.key` (0600, fuera del repo). Nunca se commitea ni se imprime |
 | `MEDFEX_MODEL_FALLBACKS` | — | Cadena explícita `provider/model,provider/model` a probar si el modelo falla (cuota, auth, 5xx, no encontrado…), antes que el catálogo auto-ordenado por poder multimodal (entradas imagen/video/audio/PDF, herramientas y contexto) |
 | `MEDFEX_REQUIRE_APPROVAL` | `false` (auto-permiso) | `true` reactiva la degradación always→once |
 | `MEDFEX_AUTO_PERMISSION` | `true` | `false` desactiva el plugin de auto-permiso del host SDK |

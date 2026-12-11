@@ -42,14 +42,30 @@ export class ModelService {
   }
 }
 
+function redactProviderSecrets(raw: unknown): unknown {
+  const record = (raw ?? {}) as Record<string, any>
+  const redactOne = (provider: any) => {
+    if (!provider || typeof provider !== "object" || !provider.settings || typeof provider.settings !== "object") return provider
+    const settings = { ...provider.settings }
+    if ("apiKey" in settings) settings.apiKey = "[redacted]"
+    if ("api_key" in settings) settings.api_key = "[redacted]"
+    return { ...provider, settings }
+  }
+  if (Array.isArray(record.data)) return { ...record, data: record.data.map(redactOne) }
+  if (record.data && typeof record.data === "object") return { ...record, data: redactOne(record.data) }
+  return raw
+}
+
 export class ProviderService {
   constructor(private readonly hosts: OpenCodeHostService) {}
   async list(directory?: string) {
-    return (await this.hosts.ensure()).provider.list(directory ? { location: { directory } } : undefined)
+    const raw = await (await this.hosts.ensure()).provider.list(directory ? { location: { directory } } : undefined)
+    return redactProviderSecrets(raw) as never
   }
   async get(providerID: string, directory?: string) {
     if (!providerID.trim()) throw badRequest("providerID es obligatorio")
-    return (await this.hosts.ensure()).provider.get({ providerID, ...(directory ? { location: { directory } } : {}) } as never)
+    const raw = await (await this.hosts.ensure()).provider.get({ providerID, ...(directory ? { location: { directory } } : {}) } as never)
+    return redactProviderSecrets(raw) as never
   }
 }
 

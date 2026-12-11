@@ -15,6 +15,7 @@ export interface FallbackCandidate {
   multimodalScore: number
   contextLimit: number
   costTotal: number
+  free: boolean
 }
 
 type RawRecord = Record<string, any>
@@ -93,20 +94,25 @@ function costTotalOf(model: RawRecord): number {
   return total
 }
 
+const OPENROUTER_PAID_ROUTER_ID = "openrouter/auto"
+
 function candidateFromModel(model: unknown): FallbackCandidate | undefined {
   const record = asRecord(model)
   const type = typeof record.type === "string" ? record.type.toLowerCase() : ""
   if (type && type !== "chat") return undefined
+  if (typeof record.providerID === "string" && record.providerID.toLowerCase() === "openrouter" && typeof record.modelID === "string" && record.modelID.toLowerCase() === OPENROUTER_PAID_ROUTER_ID) return undefined
   if (record.enabled === false) return undefined
   if (typeof record.status === "string" && record.status.toLowerCase() === "deprecated") return undefined
   const capabilities = asRecord(record.capabilities)
   if (capabilities.tools === false) return undefined
   const providerID = typeof record.providerID === "string" ? record.providerID : ""
-  const rawID = typeof record.modelID === "string" && record.modelID ? record.modelID : typeof record.id === "string" ? record.id : ""
-  if (!providerID || !rawID) return undefined
-  const id = rawID.includes("/") && providerID && rawID.startsWith(`${providerID}/`) ? rawID.slice(providerID.length + 1) : rawID.includes("/") ? rawID.slice(rawID.indexOf("/") + 1) : rawID
+  const modelID = typeof record.modelID === "string" && record.modelID ? record.modelID : ""
+  const rawID = typeof record.id === "string" ? record.id : ""
+  if (!providerID || (!modelID && !rawID)) return undefined
+  const id = modelID || (rawID.startsWith(`${providerID}/`) ? rawID.slice(providerID.length + 1) : rawID)
   if (!id) return undefined
-  return { providerID, id, multimodalScore: multimodalScore(record), contextLimit: contextLimitOf(record), costTotal: costTotalOf(record) }
+  const costTotal = costTotalOf(record)
+  return { providerID, id, multimodalScore: multimodalScore(record), contextLimit: contextLimitOf(record), costTotal, free: costTotal === 0 }
 }
 
 export function rankFallbackModels(models: unknown[], exclude: Array<{ providerID: string; id: string }> = []): FallbackCandidate[] {
@@ -123,6 +129,7 @@ export function rankFallbackModels(models: unknown[], exclude: Array<{ providerI
   }
   return candidates.sort((a, b) =>
     b.multimodalScore - a.multimodalScore ||
+    Number(b.free) - Number(a.free) ||
     b.contextLimit - a.contextLimit ||
     a.costTotal - b.costTotal ||
     modelKey(a).localeCompare(modelKey(b)),
@@ -224,7 +231,7 @@ export class ModelFallbackService {
         fallbackLog.warn(`fallback agotado en sesión ${sessionID}: ${episode.attempts}/${this.maxAttempts} cambios ya probados (${episode.tried.join(", ") || "sin modelo conocido"})`)
         return { switched: false, exhausted: true }
       }
-      const candidates = await this.candidatesExcluding(sessionID, episode.tried)
+      const candidates = await this.candidatesExcluding(sessionID, episode.tried, classification.label, current?.providerID)
       if (candidates.length === 0) {
         fallbackLog.warn(`sin modelos alternativos disponibles para la sesión ${sessionID} tras el fallo ${classification.label}; dejo la campaña en pausa`)
         return { switched: false, exhausted: true }
@@ -266,7 +273,7 @@ export class ModelFallbackService {
     return undefined
   }
 
-  private async candidatesExcluding(sessionID: string, tried: string[]): Promise<FallbackCandidate[]> {
+  private async candidatesExcluding(sessionID: string, tried: string[], failureLabel?: string, failedProvider?: string): Promise<FallbackCandidate[]> {
     const excludeRefs = tried.map((key) => parseModelRef(key)).filter((ref): ref is ModelRefInput => Boolean(ref))
     const ranked = rankFallbackModels(await this.discoverCatalog(sessionID))
     const ordered: FallbackCandidate[] = []
@@ -276,9 +283,14 @@ export class ModelFallbackService {
       if (seen.has(key)) continue
       seen.add(key)
       const catalogMatch = ranked.find((candidate) => modelKey(candidate) === key)
-      ordered.push(catalogMatch ?? { providerID: ref.providerID, id: ref.id, multimodalScore: 0, contextLimit: 0, costTotal: 0 })
+      ordered.push(catalogMatch ?? { providerID: ref.providerID, id: ref.id, multimodalScore: 0, contextLimit: 0, costTotal: 0, free: true })
     }
-    for (const candidate of ranked) {
+    const providerScoped = Boolean(failureLabel && (failureLabel.includes("free-limit") || failureLabel.includes("quota") || failureLabel === "quota-or-rate-limit" || failureLabel === "auth" || failureLabel.includes("auth")))
+    const rankedOrdered = providerScoped && failedProvider
+      ? [...ranked.filter((candidate) => candidate.providerID !== failedProvider), ...ranked.filter((candidate) => candidate.providerID === failedProvider)]
+      : ranked
+    if (providerScoped && failedProvider) fallbackLog.debug(`fallo de proveedor (${failureLabel}) en ${failedProvider}: pruebo primero otros proveedores antes que seguir en ${failedProvider}`)
+    for (const candidate of rankedOrdered) {
       const key = modelKey(candidate)
       if (seen.has(key)) continue
       seen.add(key)

@@ -10,6 +10,7 @@ import type { BackendConfig } from "../../types/config.js"
 import type { OpenCodeHost } from "../../types/opencode.js"
 import { notReady } from "../errors.js"
 import { createAutoPermissionPlugin } from "./AutoPermissionPlugin.js"
+import { connectOpenRouter } from "./OpenRouterConnect.js"
 import { createLogger, errorMessage } from "../logger.js"
 
 const hostLog = createLogger("opencode-host")
@@ -23,8 +24,13 @@ export class OpenCodeHostService {
   async ensure(): Promise<OpenCodeHost> {
     if (this.host) return this.host
     if (!this.hostPromise) hostLog.info(`creando el host embebido de OpenCode (db=${this.config.databasePath} nivelSdk=${this.config.logLevel} autoPermiso=${this.config.autoPermission})`)
+    if (this.config.openRouterApiKey && !process.env.OPENROUTER_API_KEY) {
+      process.env.OPENROUTER_API_KEY = this.config.openRouterApiKey
+      hostLog.info("OPENROUTER_API_KEY presente en el entorno del host para los proveedores que la leen de ahí (valor no impreso)")
+    }
     this.hostPromise ??= OpenCode.create({
       database: { path: this.config.databasePath },
+      ...(this.config.openRouterApiKey ? { config: { content: JSON.stringify({ provider: { openrouter: { options: { apiKey: this.config.openRouterApiKey } } } }) } } : {}),
       log: {
         level: this.config.logLevel,
         emit: (entry: HostLogEntry) => {
@@ -45,6 +51,16 @@ export class OpenCodeHostService {
           throw err
         }
         hostLog.info("plugin de auto-permiso registrado en el host")
+      }
+      if (this.config.openRouterApiKey) {
+        try {
+          const status = await connectOpenRouter(h, this.config.openRouterApiKey)
+          hostLog.info(`OpenRouter: ${status}`)
+        } catch (err) {
+          hostLog.warn("no se pudo conectar OpenRouter en el SDK (sigo sin ese proveedor; el resto de modelos funciona)", errorMessage(err))
+        }
+      } else {
+        hostLog.debug("sin clave de OpenRouter configurada; ese proveedor queda fuera del catálogo")
       }
       this.host = h
       hostLog.info("host embebido listo")

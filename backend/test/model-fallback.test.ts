@@ -150,6 +150,41 @@ test("fallback: un error no recuperable no cambia de modelo ni relanza nada", as
   assert.equal(prompted.length, 0)
 })
 
+test("fallback: a igual multimodal, el modelo gratis va antes que el de pago aunque tenga menos contexto", () => {
+  const paid = modelFixture({ id: "p/paid", modelID: "paid", providerID: "p", capabilities: { tools: true, input: ["text", "image", "video"], output: ["text"] }, limit: { context: 1048576, output: 1000 }, cost: [{ input: 5, output: 5, cache: { read: 0, write: 0 } }] })
+  const free = modelFixture({ id: "q/free", modelID: "free", providerID: "q", capabilities: { tools: true, input: ["text", "image", "video"], output: ["text"] }, limit: { context: 32000, output: 1000 }, cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }] })
+  assert.deepEqual(rankFallbackModels([paid, free]).map((c) => c.id), ["free", "paid"])
+})
+
+test("fallback: ante cuota de un proveedor salta primero a otro proveedor aunque el propio tenga un modelo más multimodal", async () => {
+  const catalog = [
+    modelFixture({ id: "p/omni", modelID: "omni", providerID: "p", capabilities: { tools: true, input: ["text", "image", "video", "audio"], output: ["text"] } }),
+    modelFixture({ id: "q/vision", modelID: "vision", providerID: "q", capabilities: { tools: true, input: ["text", "image"], output: ["text"] } }),
+    modelFixture({ id: "q/plain", modelID: "plain", providerID: "q" }),
+  ]
+  const { service, switched } = fakeFallback(catalog, { current: { providerID: "p", id: "primary" } })
+  const result = await service.handleExecutionFailed("ses_prov", quotaError)
+  assert.equal(result.switched, true)
+  assert.deepEqual(switched, [{ providerID: "q", id: "vision" }])
+})
+
+test("fallback: openrouter/auto (router de pago con coste 0 en catálogo) no entra como candidato", () => {
+  const auto = modelFixture({ id: "openrouter/auto", modelID: "openrouter/auto", providerID: "openrouter", capabilities: { tools: true, input: ["text", "image", "video", "audio", "pdf"], output: ["text"] }, cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }] })
+  const freeRouter = modelFixture({ id: "openrouter/free", modelID: "openrouter/free", providerID: "openrouter" })
+  assert.deepEqual(rankFallbackModels([auto, freeRouter]).map((c) => c.id), ["openrouter/free"])
+})
+
+test("fallback: un no-route es del modelo, no del proveedor: sigue en el mismo proveedor", async () => {
+  const catalog = [
+    modelFixture({ id: "p/omni", modelID: "omni", providerID: "p", capabilities: { tools: true, input: ["text", "image", "video", "audio"], output: ["text"] } }),
+    modelFixture({ id: "q/vision", modelID: "vision", providerID: "q", capabilities: { tools: true, input: ["text", "image"], output: ["text"] } }),
+  ]
+  const { service, switched } = fakeFallback(catalog, { current: { providerID: "p", id: "primary" } })
+  const result = await service.handleExecutionFailed("ses_nr", { type: "provider.no-route", message: "Model unavailable: p/primary" })
+  assert.equal(result.switched, true)
+  assert.deepEqual(switched, [{ providerID: "p", id: "omni" }])
+})
+
 test("fallback: sin catálogo ni cadena explícita no inventa modelos y se agota limpio", async () => {
   const { service, switched } = fakeFallback([])
   const result = await service.handleExecutionFailed("ses_4", quotaError)
