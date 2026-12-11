@@ -4,10 +4,14 @@ import { useI18n } from "../../i18n"
 import { medfex } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
 import type { ModelOptionDTO, ModelRefDTO } from "../../types/backend"
-import { formatContextSize, freeModelOptions, groupModelOptions, matchesModelSearch, modelDisplayName, modelOptionFromRaw, modelOptionKey, modelOptionsFromRaw, providerInitials, providerNamesFromRaw } from "./modelList"
+import { formatContextSize, formatTokenLimit, freeModelOptions, groupModelOptions, matchesModelSearch, modalityLabel, modelDisplayName, modelOptionFromRaw, modelOptionKey, modelOptionsFromRaw, providerInitials, providerNamesFromRaw } from "./modelList"
 
 const selectorLog = createLogger("model-selector")
 
+const CARD_WIDTH = 232
+const CARD_GUTTER = 6
+const CARD_HOVER_DELAY_MS = 150
+const MODALITY_ORDER = ["text", "image", "audio", "video", "pdf", "file"]
 const FAVORITES_STORAGE_KEY = "medfex:model-favorites"
 const RECENTS_STORAGE_KEY = "medfex:model-recents"
 const COLLAPSED_STORAGE_KEY = "medfex:model-collapsed-sections"
@@ -61,7 +65,7 @@ function ProviderMark({ name, className }: { name: string; className?: string })
 }
 
 export default function ModelSelector({ current, switching, onSelectModel }: ModelSelectorProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [open, setOpen] = useState(false)
   const [options, setOptions] = useState<ModelOptionDTO[]>([])
   const [defaultOption, setDefaultOption] = useState<ModelOptionDTO | undefined>(undefined)
@@ -72,9 +76,13 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
   const [favorites, setFavorites] = useState<string[]>(() => loadStoredKeys(FAVORITES_STORAGE_KEY))
   const [recents, setRecents] = useState<string[]>(() => loadStoredKeys(RECENTS_STORAGE_KEY))
   const [collapsedSections, setCollapsedSections] = useState<string[]>(() => loadStoredKeys(COLLAPSED_STORAGE_KEY))
+  const [cardNavID, setCardNavID] = useState<string | undefined>(undefined)
+  const [cardPos, setCardPos] = useState<{ left: number; top: number } | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const cardTimerRef = useRef<number | undefined>(undefined)
   const loadedRef = useRef(false)
 
   const effectiveCurrent = current ?? (defaultOption ? { providerID: defaultOption.providerID, id: defaultOption.id } : undefined)
@@ -124,6 +132,52 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
 
   const activeIndex = navEntries.findIndex((entry) => entry.navID === activeNavID)
   const activeEntry = activeIndex >= 0 ? navEntries[activeIndex] : undefined
+  const cardEntry = cardNavID ? navEntries.find((entry) => entry.navID === cardNavID) : undefined
+
+  function placeCardForNav(navID: string) {
+    const wrap = wrapRef.current
+    if (!wrap) return
+    let escaped = navID
+    try { escaped = CSS.escape(navID) } catch { selectorLog.debug("sin CSS.escape para colocar la tarjeta del modelo") }
+    const rowEl = wrap.querySelector<HTMLElement>(`[data-nav-id="${escaped}"]`)
+    const popEl = wrap.querySelector<HTMLElement>(".model-popover")
+    if (!rowEl || !popEl) return
+    const wrapRect = wrap.getBoundingClientRect()
+    const rowRect = rowEl.getBoundingClientRect()
+    const popRect = popEl.getBoundingClientRect()
+    let leftVp = rowRect.right + CARD_GUTTER
+    if (leftVp + CARD_WIDTH > window.innerWidth - 8) leftVp = popRect.left - CARD_GUTTER - CARD_WIDTH
+    leftVp = Math.max(8, Math.min(leftVp, window.innerWidth - CARD_WIDTH - 8))
+    let topVp = rowRect.top
+    const maxTop = Math.max(popRect.top, popRect.bottom - 170)
+    if (topVp > maxTop) topVp = maxTop
+    const next = { left: leftVp - wrapRect.left, top: topVp - wrapRect.top }
+    setCardPos((prev) => (prev && prev.left === next.left && prev.top === next.top ? prev : next))
+  }
+
+  function clearCardTimer() {
+    if (cardTimerRef.current !== undefined) {
+      window.clearTimeout(cardTimerRef.current)
+      cardTimerRef.current = undefined
+    }
+  }
+
+  function showCardFor(navID: string) {
+    clearCardTimer()
+    setCardNavID(navID)
+  }
+
+  function onRowEnter(navID: string) {
+    setActiveNavID(navID)
+    clearCardTimer()
+    setCardNavID(undefined)
+    cardTimerRef.current = window.setTimeout(() => setCardNavID(navID), CARD_HOVER_DELAY_MS)
+  }
+
+  function hideCard() {
+    clearCardTimer()
+    setCardNavID(undefined)
+  }
 
   async function loadModels(force = false) {
     if (loadedRef.current && !force) return
@@ -160,6 +214,8 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
     setOpen(false)
     setSearch("")
     setActiveNavID(undefined)
+    hideCard()
+    setCardPos(null)
     if (restoreFocus) triggerRef.current?.focus()
   }
 
@@ -213,7 +269,9 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
   function moveActive(delta: number) {
     if (!navEntries.length) return
     const start = activeIndex >= 0 ? activeIndex : 0
-    setActiveNavID(navEntries[(start + delta + navEntries.length) % navEntries.length]!.navID)
+    const next = navEntries[(start + delta + navEntries.length) % navEntries.length]!.navID
+    setActiveNavID(next)
+    showCardFor(next)
   }
 
   function onSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -252,6 +310,8 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
         : true,
     )
     setActiveNavID(first?.navID)
+    if (first) showCardFor(first.navID)
+    else hideCard()
   }
 
   useEffect(() => {
@@ -272,6 +332,51 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
     try { escaped = CSS.escape(activeNavID) } catch { selectorLog.debug("sin CSS.escape para marcar la opción activa del selector") }
     wrapRef.current.querySelector(`[data-nav-id="${escaped}"]`)?.scrollIntoView({ block: "nearest" })
   }, [open, activeNavID])
+
+  useEffect(() => {
+    if (!open || !cardNavID) return
+    placeCardForNav(cardNavID)
+    const scrollEl = scrollRef.current
+    const reposition = () => placeCardForNav(cardNavID)
+    scrollEl?.addEventListener("scroll", reposition, { passive: true })
+    window.addEventListener("resize", reposition)
+    return () => {
+      scrollEl?.removeEventListener("scroll", reposition)
+      window.removeEventListener("resize", reposition)
+    }
+  }, [open, cardNavID])
+
+  function cardRowsFor(item: ModelOptionDTO): Array<{ label: string; value: string }> {
+    const modalityLabels: Record<string, string> = {
+      text: t.modalityText,
+      image: t.modalityImage,
+      audio: t.modalityAudio,
+      video: t.modalityVideo,
+      pdf: t.modalityPdf,
+      file: t.modalityFile,
+    }
+    const formatModalities = (mods: string[]) => {
+      const rank = (modality: string) => {
+        const index = MODALITY_ORDER.indexOf(modality)
+        return index >= 0 ? index : MODALITY_ORDER.length
+      }
+      return [...mods].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((modality) => modalityLabel(modality, modalityLabels)).join(", ")
+    }
+    const suffix = [item.latest ? t.modelTagLatest : "", item.free ? t.modelTagFree : ""].filter(Boolean).join(", ")
+    const rows: Array<{ label: string; value: string }> = [
+      { label: t.modelCardModel, value: suffix ? `${item.name} (${suffix})` : item.name },
+      { label: t.modelCardProvider, value: item.providerName },
+    ]
+    if (item.inputModalities.length) rows.push({ label: t.modelCardInputs, value: formatModalities(item.inputModalities) })
+    if (item.outputModalities.length && !(item.outputModalities.length === 1 && item.outputModalities[0] === "text")) {
+      rows.push({ label: t.modelCardOutputs, value: formatModalities(item.outputModalities) })
+    }
+    if (item.supportsTools !== undefined) rows.push({ label: t.modelCardTools, value: item.supportsTools ? t.modelYes : t.modelNo })
+    if (item.reasoning !== undefined) rows.push({ label: t.modelCardReasoning, value: item.reasoning ? t.modelYes : t.modelNo })
+    if (item.contextLimit) rows.push({ label: t.modelCardContext, value: formatTokenLimit(item.contextLimit, locale) })
+    if (item.outputLimit) rows.push({ label: t.modelCardOutputLimit, value: formatTokenLimit(item.outputLimit, locale) })
+    return rows
+  }
 
   function renderSectionHeader(section: SelectorSection) {
     const collapsed = isCollapsed(section.sectionKey)
@@ -316,7 +421,7 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
         data-selected-model={isCurrent ? true : undefined}
         className={`model-popover-item${isActive ? " is-active" : ""}${isCurrent ? " is-current" : ""}`}
         title={`${item.providerName} · ${item.id}`}
-        onMouseEnter={() => setActiveNavID(navID)}
+        onMouseEnter={() => onRowEnter(navID)}
         onClick={() => void choose(item)}
       >
         <span className="model-popover-item-main">
@@ -364,6 +469,7 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
         <ChevronDown size={15} className="model-chip-chevron" />
       </button>
       {open && (
+        <>
         <div className="model-popover" role="dialog" aria-label={t.chooseModel}>
           <div className="model-popover-search">
             <Search size={14} className="model-popover-search-icon" />
@@ -413,7 +519,7 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
             <div className="model-popover-state">{t.modelEmpty}</div>
           ) : (
             <>
-              <div className="model-popover-scroll" id="model-selector-list" role="listbox" aria-label={t.chooseModel}>
+              <div className="model-popover-scroll" id="model-selector-list" role="listbox" aria-label={t.chooseModel} ref={scrollRef} onMouseLeave={hideCard}>
                 {sections.map((section) => (
                   <div key={section.sectionKey} role="group" aria-label={section.label}>
                     {renderSectionHeader(section)}
@@ -425,6 +531,17 @@ export default function ModelSelector({ current, switching, onSelectModel }: Mod
             </>
           )}
         </div>
+        {cardEntry && cardPos && (
+          <div className="model-popover-card" role="tooltip" style={{ left: cardPos.left, top: cardPos.top }}>
+            {cardRowsFor(cardEntry.item).map((row) => (
+              <div key={row.label} className="model-card-row">
+                <span className="model-card-label">{row.label}</span>
+                <span className="model-card-value" title={row.value}>{row.value}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        </>
       )}
     </div>
   )

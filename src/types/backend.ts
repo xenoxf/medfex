@@ -12,6 +12,11 @@ export interface ModelOptionDTO {
   free: boolean
   latest: boolean
   contextLimit?: number
+  outputLimit?: number
+  inputModalities: string[]
+  outputModalities: string[]
+  supportsTools?: boolean
+  reasoning?: boolean
 }
 
 export interface BackendSession {

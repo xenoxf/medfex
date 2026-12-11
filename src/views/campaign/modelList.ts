@@ -41,6 +41,36 @@ export function providerNamesFromRaw(raw: unknown): Map<string, string> {
   return names
 }
 
+function modalityListOf(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((entry) => String(entry).trim().toLowerCase()).filter(Boolean)
+  }
+  if (value && typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>)
+      .filter(([, enabled]) => enabled === true)
+      .map(([modality]) => modality.trim().toLowerCase())
+      .filter(Boolean)
+  }
+  return []
+}
+
+function reasoningOf(record: RawRecord, capabilities: RawRecord): boolean | undefined {
+  if (typeof capabilities.reasoning === "boolean") return capabilities.reasoning
+  if (typeof record.reasoning === "boolean") return record.reasoning
+  if (!Array.isArray(record.variants)) return undefined
+  let sawReasoningSetting = false
+  for (const rawVariant of record.variants) {
+    const settings = asRecord(asRecord(rawVariant).settings)
+    const nested = asRecord(settings.reasoning)
+    const effort = typeof nested.effort === "string" ? nested.effort : typeof settings.reasoningEffort === "string" ? settings.reasoningEffort : undefined
+    if (effort) {
+      sawReasoningSetting = true
+      if (effort.toLowerCase() !== "none") return true
+    }
+  }
+  return sawReasoningSetting ? false : undefined
+}
+
 function costInputOf(cost: unknown): number | undefined {
   if (Array.isArray(cost)) {
     for (const entry of cost) {
@@ -88,6 +118,10 @@ function selectableModelFromRaw(raw: unknown, providerNames: Map<string, string>
   const providerName = stringField(providerRecord, "name") || providerDisplayName(providerFromID, providerNames)
   const limit = asRecord(record.limit)
   const contextLimit = typeof limit.context === "number" && Number.isFinite(limit.context) && limit.context > 0 ? limit.context : undefined
+  const outputLimit = typeof limit.output === "number" && Number.isFinite(limit.output) && limit.output > 0 ? limit.output : undefined
+  const modalities = asRecord(record.modalities)
+  const inputModalities = modalityListOf(capabilities.input).length ? modalityListOf(capabilities.input) : modalityListOf(modalities.input)
+  const outputModalities = modalityListOf(capabilities.output).length ? modalityListOf(capabilities.output) : modalityListOf(modalities.output)
   return {
     key: modelOptionKey({ providerID: providerFromID, id }),
     providerID: providerFromID,
@@ -97,6 +131,11 @@ function selectableModelFromRaw(raw: unknown, providerNames: Map<string, string>
     free: isFreeModel(providerFromID, id, record.cost),
     latest: record.latest === true,
     contextLimit,
+    outputLimit,
+    inputModalities,
+    outputModalities,
+    supportsTools: typeof capabilities.tools === "boolean" ? capabilities.tools : undefined,
+    reasoning: reasoningOf(record, capabilities),
   }
 }
 
@@ -182,6 +221,15 @@ export function groupModelOptions(options: ModelOptionDTO[], query: string, curr
 
 export function flattenedModelKeys(groups: ModelGroup[]): string[] {
   return groups.flatMap((group) => group.items.map((item) => item.key))
+}
+
+export function formatTokenLimit(value: number | undefined, locale: string): string {
+  if (value === undefined || !Number.isFinite(value) || value <= 0) return ""
+  return new Intl.NumberFormat(locale).format(value)
+}
+
+export function modalityLabel(modality: string, labels: Record<string, string>): string {
+  return labels[modality] ?? modality
 }
 
 export function formatContextSize(value: number | undefined): string {

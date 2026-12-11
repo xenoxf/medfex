@@ -41,6 +41,41 @@ test("selector: normaliza modelos del SDK y descarta los que no sirven para chat
   assert.equal(byKey.get("opencode/big-pickle")?.contextLimit, 128000)
 })
 
+test("selector: la tarjeta sale de las capacidades reales (modalidades, herramientas y razonamiento)", () => {
+  const options = modelOptionsFromRaw({
+    data: [
+      rawModel({
+        id: "openai/gpt-x",
+        modelID: "gpt-x",
+        providerID: "openai",
+        name: "GPT X",
+        capabilities: { tools: true, input: ["text", "image", "video", "pdf", "audio"], output: ["text"] },
+        limit: { context: 1048576, output: 65536 },
+        variants: [{ id: "low", settings: { reasoning: { effort: "low" } } }],
+      }),
+      rawModel({
+        id: "openai/gpt-y",
+        modelID: "gpt-y",
+        providerID: "openai",
+        name: "GPT Y",
+        capabilities: { tools: true, input: ["text"], output: ["text"] },
+        variants: [{ id: "none", settings: { reasoning: { effort: "none" } } }],
+      }),
+      rawModel({ id: "openai/gpt-z", modelID: "gpt-z", providerID: "openai", name: "GPT Z" }),
+    ],
+  })
+  const byKey = new Map(options.map((option) => [option.key, option]))
+  const gptX = byKey.get("openai/gpt-x")
+  assert.deepEqual(gptX?.inputModalities, ["text", "image", "video", "pdf", "audio"])
+  assert.deepEqual(gptX?.outputModalities, ["text"])
+  assert.equal(gptX?.supportsTools, true)
+  assert.equal(gptX?.reasoning, true)
+  assert.equal(gptX?.outputLimit, 65536)
+  assert.equal(byKey.get("openai/gpt-y")?.supportsTools, true)
+  assert.equal(byKey.get("openai/gpt-y")?.reasoning, false)
+  assert.equal(byKey.get("openai/gpt-z")?.reasoning, undefined)
+})
+
 test("selector: deriva provider e id cuando solo viene el id compuesto y usa nombres de proveedor conocidos", () => {
   const names = providerNamesFromRaw({ data: [{ id: "openai", name: "OpenAI real" }] })
   const options = modelOptionsFromRaw({ data: [{ id: "openai/gpt-x", name: "GPT X", capabilities: { tools: true, input: ["text"], output: ["text"] } }] }, names)
