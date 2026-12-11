@@ -1,7 +1,7 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event"
 import { api, inTauri } from "./transport"
 import { createLogger, errorMessage } from "./logger"
-import type { AppEventEnvelope, BackendSession, PermissionRequestDTO, VisibleChatMessage, ActivityPhase } from "../types/backend"
+import type { AppEventEnvelope, BackendSession, ModelRefDTO, PermissionRequestDTO, VisibleChatMessage, ActivityPhase } from "../types/backend"
 
 const sessionLog = createLogger("sessions")
 
@@ -42,6 +42,8 @@ export const sessionService = {
   create: (input: { directory: string; title?: string; agent?: string }) => api.post<BackendSession>("/api/sessions", input),
 
   prompt: (sessionID: string, text: string) => api.post(`/api/sessions/${encodeURIComponent(sessionID)}/prompt`, { text }),
+
+  switchModel: (sessionID: string, model: ModelRefDTO) => api.post(`/api/sessions/${encodeURIComponent(sessionID)}/switch-model`, { model }),
 
   interrupt: (sessionID: string) => api.post(`/api/sessions/${encodeURIComponent(sessionID)}/interrupt`, {}),
 

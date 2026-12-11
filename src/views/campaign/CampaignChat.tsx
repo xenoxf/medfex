@@ -5,8 +5,10 @@ import { useI18n, type Dict } from "../../i18n"
 import { medfex } from "../../services"
 import { createLogger, errorMessage } from "../../services/logger"
 import type { AppNotification, AppResource, Campaign, CampaignReply, Draft, HostingPlatformId, LandingSite } from "../../types/promotion"
-import type { ActivityPhase, PermissionRequestDTO, VisibleChatMessage } from "../../types/backend"
+import type { ActivityPhase, ModelOptionDTO, ModelRefDTO, PermissionRequestDTO, VisibleChatMessage } from "../../types/backend"
 import { parseChatSegments, type LoginSpec } from "./loginBlock"
+import ModelSelector from "./ModelSelector"
+import { modelOptionKey } from "./modelList"
 
 const chatLog = createLogger("chat")
 
@@ -498,7 +500,8 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
   const [busy, setBusy] = useState(false)
   const [activity, setActivity] = useState<ActivityState | null>(null)
   const [liveActivities, setLiveActivities] = useState<LiveActivity[]>([])
-  const [composerModelLabel, setComposerModelLabel] = useState<string | undefined>(undefined)
+  const [currentModel, setCurrentModel] = useState<ModelRefDTO | undefined>(undefined)
+  const [switchingModel, setSwitchingModel] = useState(false)
   const [nowTs, setNowTs] = useState(() => Date.now())
   const activityRef = useRef<ActivityState | null>(null)
   const refreshSignalRef = useRef(refreshSignal)
@@ -607,6 +610,44 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
     } catch (e) { chatLog.warn("mensajes no disponibles (el agente aún está despertando o el backend falló); se conserva lo ya mostrado", errorMessage(e)) }
   }
 
+  async function reloadCurrentModel() {
+    if (!sessionID) return
+    try {
+      const session = await medfex.sessions.get(sessionID)
+      const model = (session as { model?: ModelRefDTO } | undefined)?.model
+      if (model?.providerID && model?.id) {
+        setCurrentModel({ providerID: model.providerID, id: model.id })
+        chatLog.debug(`modelo actual de la sesión ${sessionID}: ${model.providerID}/${model.id}`)
+      }
+    } catch (e) { chatLog.debug("modelo de la sesión no disponible para el selector del chat", errorMessage(e)) }
+  }
+
+  async function handleSelectModel(option: ModelOptionDTO): Promise<boolean> {
+    if (!sessionID) return false
+    const ref: ModelRefDTO = { providerID: option.providerID, id: option.id }
+    if (currentModel && modelOptionKey(currentModel) === option.key) {
+      chatLog.debug(`la persona eligió en el chat el modelo que ya estaba en uso en sesión ${sessionID}: ${option.key}`)
+      return true
+    }
+    chatLog.info(`cambiando el modelo de la sesión ${sessionID} a ${option.key} a petición de la persona en el chat`)
+    setSwitchingModel(true)
+    setError(null)
+    try {
+      await medfex.sessions.switchModel(sessionID, ref)
+      setCurrentModel(ref)
+      chatLog.info(`modelo cambiado en sesión ${sessionID}: ahora ${option.key}`)
+      void reloadCurrentModel()
+      return true
+    } catch (err) {
+      chatLog.error(`no se pudo cambiar el modelo de la sesión ${sessionID} a ${option.key}`, errorMessage(err))
+      setError(t.modelSwitchError)
+      void reloadCurrentModel()
+      return false
+    } finally {
+      setSwitchingModel(false)
+    }
+  }
+
   async function reloadPermissions() {
     if (!sessionID) return
     try {
@@ -675,6 +716,7 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
         void reloadPermissions()
         return
       }
+      if (type === "session.model.selected") void reloadCurrentModel()
       if (type.startsWith("session.reasoning") || type.startsWith("session.tool")) updateLiveActivity(type, data)
       const nextActivity = activityFromEvent(type, data)
       if (nextActivity) {
@@ -686,14 +728,7 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
   }, [sessionID, campaign.id])
 
   useEffect(() => {
-    if (!sessionID) return
-    let cancelled = false
-    medfex.sessions.get(sessionID).then((session) => {
-      if (cancelled) return
-      const model = (session as { model?: { providerID?: string; id?: string } } | undefined)?.model
-      if (model?.id) setComposerModelLabel(model.providerID === "openrouter" ? model.id : `${model.providerID ?? ""}/${model.id}`)
-    }).catch((err) => chatLog.debug("modelo de la sesión no disponible para el composer", errorMessage(err)))
-    return () => { cancelled = true }
+    void reloadCurrentModel()
   }, [sessionID])
 
   useEffect(() => {
@@ -1103,7 +1138,7 @@ export default function CampaignChat({ campaign, refreshSignal = 0 }: { campaign
               {listening ? <MicOff size={15} /> : <Mic size={15} />}
             </button>
             <span className="spacer" />
-            {composerModelLabel && <span className="composer-model" title={composerModelLabel}>{composerModelLabel}</span>}
+            <ModelSelector current={currentModel} switching={switchingModel} onSelectModel={handleSelectModel} />
             {busy && (
               <button className="btn btn-sm" onClick={() => void stop()}><Square size={13} /> {t.stop}</button>
             )}

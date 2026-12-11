@@ -21,7 +21,11 @@ export const catalogService = {
 
   skills: (directory?: string) => api.get<{ data: SkillDTO[] }>(`/api/skills${directory ? `?directory=${encodeURIComponent(directory)}` : ""}`),
 
-  models: () => api.get<{ data: Array<{ id: string; providerID?: string }> }>("/api/models"),
+  models: (directory?: string) => api.get<{ data: unknown[] }>(`/api/models${directory ? `?directory=${encodeURIComponent(directory)}` : ""}`),
+
+  defaultModel: (directory?: string) => api.get<unknown>(`/api/models/default${directory ? `?directory=${encodeURIComponent(directory)}` : ""}`),
+
+  providers: (directory?: string) => api.get<{ data: unknown[] }>(`/api/providers${directory ? `?directory=${encodeURIComponent(directory)}` : ""}`),
 
   mcpServers: (directory?: string) => api.get<{ data: McpServerDTO[] }>(`/api/mcp${directory ? `?directory=${encodeURIComponent(directory)}` : ""}`),
 

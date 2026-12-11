@@ -1,7 +1,24 @@
+export interface ModelRefDTO {
+  providerID: string
+  id: string
+}
+
+export interface ModelOptionDTO {
+  key: string
+  providerID: string
+  providerName: string
+  id: string
+  name: string
+  free: boolean
+  latest: boolean
+  contextLimit?: number
+}
+
 export interface BackendSession {
   id: string
   title?: string
   agent?: string
+  model?: ModelRefDTO
   projectID?: string
   parentID?: string
   time?: { created?: number; updated?: number; archived?: number }
