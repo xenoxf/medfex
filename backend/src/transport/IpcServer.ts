@@ -54,7 +54,11 @@ export class IpcServer {
     this.stopped = true
     ipcLog.info("stdin cerrado (EOF): Rust ha terminado, apago el worker")
     this.stop()
-    await this.onShutdown()
+    try {
+      await this.onShutdown()
+    } catch (err) {
+      ipcLog.error("la secuencia de apagado lanzó un error (el proceso termina igualmente)", err instanceof Error ? err.message : err)
+    }
   }
 
   private write(frame: unknown): void {
@@ -87,8 +91,13 @@ export class IpcServer {
     }
     ipcLog.debug(`frame ${id} recibido: ${frame.method} ${frame.path}`)
     const startedAt = Date.now()
-    const { status, payload } = await this.dispatcher.dispatch({ method: frame.method, path: frame.path, body: frame.body })
-    this.write({ id, status, payload })
-    ipcLog.debug(`frame ${id} respondido: ${frame.method} ${frame.path} -> ${status} (${Date.now() - startedAt}ms)`)
+    try {
+      const { status, payload } = await this.dispatcher.dispatch({ method: frame.method, path: frame.path, body: frame.body })
+      this.write({ id, status, payload })
+      ipcLog.debug(`frame ${id} respondido: ${frame.method} ${frame.path} -> ${status} (${Date.now() - startedAt}ms)`)
+    } catch (err) {
+      ipcLog.error(`frame ${id} (${frame.method} ${frame.path}) explotó fuera del dispatcher; respondo 500 para no dejar al cliente esperando`, err)
+      this.write({ id, status: 500, payload: { error: { code: "INTERNAL_ERROR", message: "Error interno del servidor" } } })
+    }
   }
 }

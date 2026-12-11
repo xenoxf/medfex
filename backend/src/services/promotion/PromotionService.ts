@@ -128,18 +128,30 @@ export class PromotionService {
     promotionLog.info(`approveDraftForPublish campaña=${campaignID} borrador=${draftID}`)
     const campaign = this.deps.campaignsStore.get(campaignID)
     const draft = this.deps.drafts.get(campaignID, draftID)
+    if (!campaign.sessionID) throw notFound(`Sesión de la campaña ${campaignID}`)
+    const previousStatus = draft.status
     promotionLog.info(`borrador ${draftID} es de ${draft.channelID} ("${draft.title}"): lo marco aprobado y ordeno publicar`)
     this.deps.drafts.update(campaignID, draftID, { status: "approved" })
     this.deps.audit.record({ campaignID, sessionID: campaign.sessionID, action: "draft.approved", detail: { draftID, channelID: draft.channelID } })
-    if (!campaign.sessionID) throw notFound(`Sesión de la campaña ${campaignID}`)
-    await this.deps.sessions.prompt(campaign.sessionID, {
-      text: [
-        `Publica ya el borrador ${draftID} para ${draft.channelID} (“${draft.title}”) siguiendo la campaña autónoma.`,
-        "Publica exactamente ese texto (con sus assets) y verifica el alta.",
-        "Si el sitio te bloquea técnicamente (captcha/2FA/pago), regístralo en RESUMEN.md y sigue con el resto.",
-        "Al publicar, actualiza el borrador a published y escribe la URL en drafts/ y en RESUMEN.md.",
-      ].join("\n"),
-    })
+    try {
+      await this.deps.sessions.prompt(campaign.sessionID, {
+        text: [
+          `Publica ya el borrador ${draftID} para ${draft.channelID} (“${draft.title}”) siguiendo la campaña autónoma.`,
+          "Publica exactamente ese texto (con sus assets) y verifica el alta.",
+          "Si el sitio te bloquea técnicamente (captcha/2FA/pago), regístralo en RESUMEN.md y sigue con el resto.",
+          "Al publicar, actualiza el borrador a published y escribe la URL en drafts/ y en RESUMEN.md.",
+        ].join("\n"),
+      })
+    } catch (err) {
+      promotionLog.error(`no se pudo ordenar la publicación del borrador ${draftID}; revierto su estado a "${previousStatus}"`, errorMessage(err))
+      try {
+        this.deps.drafts.update(campaignID, draftID, { status: previousStatus })
+      } catch (revertErr) {
+        promotionLog.error(`tampoco se pudo revertir el estado del borrador ${draftID} (queda approved y habrá que revisarlo)`, errorMessage(revertErr))
+      }
+      this.deps.audit.record({ campaignID, sessionID: campaign.sessionID, action: "draft.approve_failed", detail: { draftID, channelID: draft.channelID, error: errorMessage(err) } })
+      throw err
+    }
     return { draftId: draftID, sessionID: campaign.sessionID }
   }
 
@@ -165,11 +177,15 @@ export class PromotionService {
     const campaign = campaignID ? this.deps.campaignsStore.find(campaignID) : null
     const [browser, computerUse] = await Promise.all([this.deps.browser.check(), this.deps.computerUse.check()])
     let mcpServers: ToolchainReport["mcpServers"] = []
+    let mcpError: string | undefined
     try {
       const mcpOut = await this.deps.mcp.list(campaign?.workspaceDir)
       mcpServers = (mcpOut.data ?? []).map((m: any) => ({ name: m.name ?? "?", status: typeof m.status === "string" ? m.status : (m.status?.type ?? "unknown") }))
-    } catch { }
-    return { browser, computerUse, mcpServers }
+    } catch (err) {
+      mcpError = errorMessage(err)
+      promotionLog.warn("toolchain: no se pudo listar los MCPs (devuelvo la lista vacía con mcpError explícito)", mcpError)
+    }
+    return { browser, computerUse, mcpServers, ...(mcpError ? { mcpError } : {}) }
   }
 
   recommendChannels(input: PromotionInput, limit = 6) {

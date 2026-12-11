@@ -81,6 +81,13 @@ export class OpenCodeHostService {
   }
 
   async close(): Promise<void> {
+    if (this.hostPromise) {
+      try {
+        await this.hostPromise
+      } catch {
+        hostLog.debug("el host nunca llegó a crearse (error ya registrado al crearlo); nada que cerrar de la promesa pendiente")
+      }
+    }
     const host = this.host
     this.host = null
     this.hostPromise = null

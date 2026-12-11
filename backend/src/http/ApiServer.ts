@@ -36,6 +36,7 @@ export class ApiServer {
       this.server!.once("error", reject)
       this.server!.listen(this.config.port, this.config.host, resolve)
     })
+    this.server.on("error", (err) => httpLog.error("error del servidor HTTP tras arrancar (sigo en pie si el socket aguanta)", err))
     httpLog.info(`servidor HTTP escuchando en ${this.url} (Bearer obligatorio, SSE en /api/events)`)
   }
 
@@ -61,6 +62,10 @@ export class ApiServer {
   }
 
   private sendJson(req: IncomingMessage, res: ServerResponse, status: number, payload: unknown): void {
+    if (res.writableEnded || res.destroyed) {
+      httpLog.debug(`respuesta omitida para ${req.method ?? "?"} ${req.url ?? "?"}: el cliente ya se había ido`)
+      return
+    }
     const body = JSON.stringify(toJsonSafe(payload))
     if (status >= 500) httpLog.error(`<- ${req.method ?? "?"} ${req.url ?? "?"} -> ${status}`)
     else if (status >= 400) httpLog.warn(`<- ${req.method ?? "?"} ${req.url ?? "?"} -> ${status}`)
@@ -132,18 +137,30 @@ export class ApiServer {
       connection: "keep-alive",
       ...this.corsHeaders(_req),
     })
-    const off = this.events.on((event) => {
-      res.write(`data: ${JSON.stringify(event)}\n\n`)
-    })
-    this.sseClients.add(res)
-    const heartbeat = setInterval(() => res.write(": heartbeat\n\n"), 25_000)
+    let cleanedUp = false
     const cleanup = () => {
+      if (cleanedUp) return
+      cleanedUp = true
       httpLog.info(`cliente SSE desconectado de /api/events (${this.sseClients.size} quedan)`)
       clearInterval(heartbeat)
       off()
       this.sseClients.delete(res)
     }
+    const safeWrite = (chunk: string) => {
+      try {
+        res.write(chunk)
+      } catch (err) {
+        httpLog.warn("escritura SSE a un cliente ido; cierro su suscripción", errorMessage(err))
+        cleanup()
+      }
+    }
+    const off = this.events.on((event) => {
+      safeWrite(`data: ${JSON.stringify(event)}\n\n`)
+    })
+    this.sseClients.add(res)
+    const heartbeat = setInterval(() => safeWrite(": heartbeat\n\n"), 25_000)
     _req.on("close", cleanup)
-    res.write(`data: ${JSON.stringify({ type: "backend.connected", receivedAt: Date.now(), event: null })}\n\n`)
+    res.on("error", cleanup)
+    safeWrite(`data: ${JSON.stringify({ type: "backend.connected", receivedAt: Date.now(), event: null })}\n\n`)
   }
 }

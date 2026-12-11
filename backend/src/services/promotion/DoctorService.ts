@@ -10,7 +10,7 @@ import type { BrowserService } from "../browser/BrowserService.js"
 import type { ComputerUseService } from "../computer-use/ComputerUseService.js"
 import type { WorkspaceService } from "./WorkspaceService.js"
 import type { ScheduleService } from "./ScheduleService.js"
-import { createLogger } from "../logger.js"
+import { createLogger, errorMessage } from "../logger.js"
 
 const doctorLog = createLogger("doctor")
 
@@ -89,16 +89,16 @@ export class DoctorService {
       const models = await this.deps.hosts.hostNow().model.list()
       const count = (models.data ?? []).length
       push({ id: "models", label: "Modelos conectados", status: count > 0 ? "ok" : "warn", detail: `${count} modelos disponibles`, fix: count ? undefined : "Conecta un provider en OpenCode (opencode auth)" })
-    } catch {
-      push({ id: "models", label: "Modelos conectados", status: "warn", detail: "No se pudieron listar modelos" })
+    } catch (err) {
+      push({ id: "models", label: "Modelos conectados", status: "warn", detail: `No se pudieron listar modelos: ${errorMessage(err)}` })
     }
 
     try {
       const mcp = await this.deps.mcp.list()
       const names = (mcp.data ?? []).map((m: { name?: string }) => m.name).join(", ") || "(ninguno conectado)"
       push({ id: "mcp", label: "MCPs en el Location por defecto", status: "ok", detail: names })
-    } catch {
-      push({ id: "mcp", label: "MCPs", status: "warn", detail: "Sin catálogo MCP todavía (se carga por campaña)" })
+    } catch (err) {
+      push({ id: "mcp", label: "MCPs", status: "warn", detail: `Sin catálogo MCP todavía (se carga por campaña): ${errorMessage(err)}` })
     }
 
     const template = this.deps.workspaces.findTemplateDir()

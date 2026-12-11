@@ -8,6 +8,9 @@ import type { AccountService } from "./AccountService.js"
 import type { ChannelCatalogService } from "./ChannelCatalogService.js"
 import type { SessionService } from "../opencode/SessionService.js"
 import { readJsonArray, readJsonRecord, writeFileAtomicSync } from "../jsonStore.js"
+import { createLogger, errorMessage } from "../logger.js"
+
+const growthLog = createLogger("growth")
 function writeJson(path: string, value: unknown): void {
   mkdirSync(join(path, ".."), { recursive: true })
   writeFileAtomicSync(path, JSON.stringify(value, null, 2))
@@ -126,17 +129,20 @@ export class CampaignBudgetService {
 
   async usage(campaignID: string): Promise<CampaignBudget> {
     const campaign = this.campaigns.get(campaignID)
-    let spentUsd = 0, tokensIn = 0, tokensOut = 0
+    let spentUsd = 0, tokensIn = 0, tokensOut = 0, error: string | undefined
     if (campaign.sessionID) {
       try {
         const info = (await this.sessions.get(campaign.sessionID)) as unknown as { cost?: { amount?: number; usd?: number }; tokens?: { input?: number; output?: number; total?: number } }
         spentUsd = info.cost?.amount ?? info.cost?.usd ?? 0
         tokensIn = info.tokens?.input ?? 0
         tokensOut = info.tokens?.output ?? 0
-      } catch { }
+      } catch (err) {
+        error = errorMessage(err)
+        growthLog.warn(`usage de la campaña ${campaignID}: no se pudo leer el gasto de la sesión ${campaign.sessionID}; devuelvo 0 con error explícito`, error)
+      }
     }
     const capUsd = this.caps()[campaignID]
-    return { campaignID, capUsd, spentUsd, tokensIn, tokensOut, overBudget: capUsd !== undefined && spentUsd > capUsd }
+    return { campaignID, capUsd, spentUsd, tokensIn, tokensOut, overBudget: capUsd !== undefined && spentUsd > capUsd, ...(error ? { error } : {}) }
   }
 }
 

@@ -105,9 +105,26 @@ export class ScheduleService {
   start(intervalMs = 30_000): void {
     if (this.timer) return
     scheduleLog.info(`arrancando el calendario: revisión cada ${intervalMs}ms`)
-    this.timer = setInterval(() => void this.tick(), intervalMs)
+    const runTick = () => { void this.tick().catch((err) => scheduleLog.error("tick del calendario falló fuera de una tarea; sigue en pie", errorMessage(err))) }
+    this.timer = setInterval(runTick, intervalMs)
     this.timer.unref?.()
-    void this.tick()
+    runTick()
+  }
+
+  private safeNotify(input: Parameters<NotificationService["notify"]>[0]): void {
+    try {
+      this.deps.notifications.notify(input)
+    } catch (err) {
+      scheduleLog.error("no se pudo registrar la notificación de la tarea", errorMessage(err))
+    }
+  }
+
+  private safeAudit(entry: Parameters<AuditService["record"]>[0]): void {
+    try {
+      this.deps.audit.record(entry)
+    } catch (err) {
+      scheduleLog.error("no se pudo registrar la auditoría de la tarea", errorMessage(err))
+    }
   }
 
   stop(): void {
@@ -140,31 +157,35 @@ export class ScheduleService {
         } else {
           job.status = "done"
         }
-        this.deps.notifications.notify({
+        this.safeNotify({
           campaignID: job.campaignID,
           channelID: job.channelID,
           kind: "job_due",
           title: `Tarea programada ejecutada: ${job.kind}`,
           body: job.channelID ? `Canal ${job.channelID} (campaña ${job.campaignID})` : `Campaña ${job.campaignID}`,
         })
-        this.deps.audit.record({ campaignID: job.campaignID, sessionID: campaign.sessionID, action: "schedule.executed", detail: { jobID: job.id, kind: job.kind, channelID: job.channelID } })
+        this.safeAudit({ campaignID: job.campaignID, sessionID: campaign.sessionID, action: "schedule.executed", detail: { jobID: job.id, kind: job.kind, channelID: job.channelID } })
         scheduleLog.info(`tarea ${job.id} ejecutada: prompt enviado a la sesión ${campaign.sessionID}`)
       } catch (err) {
         scheduleLog.error(`tarea ${job.id} falló`, errorMessage(err))
         job.status = "failed"
         job.lastError = err instanceof Error ? err.message : String(err)
         job.lastRunAt = now
-        this.deps.notifications.notify({
+        this.safeNotify({
           campaignID: job.campaignID,
           channelID: job.channelID,
           kind: "blocked",
           title: `No se pudo ejecutar: ${job.kind}`,
           body: job.lastError,
         })
-        this.deps.audit.record({ campaignID: job.campaignID, action: "schedule.failed", detail: { jobID: job.id, kind: job.kind, error: job.lastError } })
+        this.safeAudit({ campaignID: job.campaignID, action: "schedule.failed", detail: { jobID: job.id, kind: job.kind, error: job.lastError } })
       }
       executed.push({ ...job })
-      this.writeAll(all)
+      try {
+        this.writeAll(all)
+      } catch (err) {
+        scheduleLog.error(`no se pudo persistir el estado de la tarea ${job.id} tras procesarla`, errorMessage(err))
+      }
     }
     scheduleLog.debug(`tick terminado: ${executed.length} tarea(s) procesadas`)
     return executed

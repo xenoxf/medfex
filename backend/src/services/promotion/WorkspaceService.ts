@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url"
 import { randomUUID } from "node:crypto"
 import type { AppResource, Campaign, PromotionInput } from "../../types/promotion.js"
 import { badRequest } from "../errors.js"
-import { createLogger } from "../logger.js"
+import { createLogger, errorMessage } from "../logger.js"
 
 const workspaceLog = createLogger("workspace")
 
@@ -52,7 +52,8 @@ export class WorkspaceService {
       const agentsMd = join(template, "instructions", "AGENTS.md")
       if (existsSync(agentsMd)) cpSync(agentsMd, join(workspaceDir, "AGENTS.md"))
       return true
-    } catch {
+    } catch (err) {
+      workspaceLog.error(`falló copiar la plantilla .opencode a ${workspaceDir}; el workspace puede quedar con la plantilla a medias`, errorMessage(err))
       return false
     }
   }
@@ -111,7 +112,7 @@ export class WorkspaceService {
     writeFileSync(briefPath, brief, "utf8")
     writeFileSync(join(dir, "RESUMEN.md"), "# Resumen (lo rellena el agente)\n", "utf8")
     workspaceLog.info(`workspace ${id} (${slug}) listo en ${dir}: ${input.resources?.length ?? 0} recursos escritos, brief.md generado`)
-    this.installTemplate(dir)
+    if (!this.installTemplate(dir)) workspaceLog.warn(`workspace ${id} creado sin plantilla .opencode completa: el agente promoter puede no cargar en esta campaña`)
 
     const now = Date.now()
     return {
@@ -138,7 +139,8 @@ export class WorkspaceService {
       else if (r.content) writeFileSync(join(dir, safe), r.content, "utf8")
       else return null
       return safe
-    } catch {
+    } catch (err) {
+      workspaceLog.warn(`no se pudo escribir el recurso ${r.kind} (${r.label ?? r.path ?? "sin nombre"}); la campaña seguirá sin ese archivo`, errorMessage(err))
       return null
     }
   }

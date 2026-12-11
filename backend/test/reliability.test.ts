@@ -13,6 +13,13 @@ import { DraftService } from "../src/services/promotion/DraftService.js"
 import { SessionService } from "../src/services/opencode/SessionService.js"
 import { McpService } from "../src/services/opencode/McpService.js"
 import { FileService } from "../src/services/opencode/FileService.js"
+import { PromotionService } from "../src/services/promotion/PromotionService.js"
+import { CampaignBudgetService } from "../src/services/promotion/GrowthServices.js"
+import { AuditService } from "../src/services/promotion/AuditService.js"
+import { ScheduleService } from "../src/services/promotion/ScheduleService.js"
+import { NotificationService } from "../src/services/promotion/NotificationService.js"
+import { LandingService } from "../src/services/landing/LandingService.js"
+import { ConnectorService } from "../src/services/landing/ConnectorService.js"
 import type { BackendConfig } from "../src/types/config.js"
 
 const fakeConfig: BackendConfig = {
@@ -198,4 +205,113 @@ test("validación: DraftService.update rechaza status inventado y título vacío
   assert.throws(() => drafts.update("abcd1234", created.id, { status: "banana" as never }), (err: unknown) => toAppError(err).status === 400)
   assert.throws(() => drafts.update("abcd1234", created.id, { title: "   " }), (err: unknown) => toAppError(err).status === 400)
   assert.equal(drafts.get("abcd1234", created.id).status, "draft")
+})
+
+test("approveDraftForPublish: sin sesión no marca nada; si el prompt falla revierte el estado", async () => {
+  const makeSvc = (sessionID: string | undefined, promptImpl: () => Promise<void>) => {
+    let status = "draft"
+    const svc = new PromotionService({
+      config: fakeConfig,
+      hosts: { hostNow: () => { throw new Error("sin host") }, reloadLocation: async () => {} },
+      sessions: { prompt: promptImpl },
+      mcp: { list: async () => ({ data: [] }) },
+      browser: { check: async () => ({ playwrightMcp: true, detail: "ok" }) },
+      computerUse: { check: async () => ({ installed: false, doctorOk: false, detail: "no" }) },
+      workspaces: {},
+      campaignsStore: { get: () => ({ id: "c1", sessionID, workspaceDir: "/tmp/x", channelIDs: [] }) },
+      channels: { get: () => undefined, recommend: () => [] },
+      drafts: {
+        get: () => ({ id: "d1", channelID: "devhunt", title: "T", status }),
+        update: (_c: string, _d: string, p: any) => { status = p.status; return {} },
+      },
+      approvals: {},
+      audit: { record: () => {} },
+    } as never)
+    return { svc, status: () => status }
+  }
+
+  const noSession = makeSvc(undefined, async () => {})
+  await assert.rejects(() => noSession.svc.approveDraftForPublish("c1", "d1"))
+  assert.equal(noSession.status(), "draft", "sin sesión el borrador no debe quedar aprobado")
+
+  const failingPrompt = makeSvc("ses_1", async () => { throw new Error("host caído") })
+  await assert.rejects(() => failingPrompt.svc.approveDraftForPublish("c1", "d1"))
+  assert.equal(failingPrompt.status(), "draft", "si el prompt falla el borrador vuelve a su estado anterior")
+
+  const okPrompt = makeSvc("ses_1", async () => {})
+  await okPrompt.svc.approveDraftForPublish("c1", "d1")
+  assert.equal(okPrompt.status(), "approved")
+})
+
+test("toolchain: MCP caído devuelve mcpError explícito, no una lista vacía aparentemente sana", async () => {
+  const svc = new PromotionService({
+    config: fakeConfig,
+    hosts: {},
+    sessions: {},
+    mcp: { list: async () => { throw new Error("connection refused 127.0.0.1:9999") } },
+    browser: { check: async () => ({ playwrightMcp: true, detail: "ok" }) },
+    computerUse: { check: async () => ({ installed: false, doctorOk: false, detail: "no" }) },
+    workspaces: {},
+    campaignsStore: { find: () => null },
+    channels: {},
+    drafts: {},
+    approvals: {},
+    audit: {},
+  } as never)
+  const report = await svc.toolchain()
+  assert.deepEqual(report.mcpServers, [])
+  assert.ok(report.mcpError?.includes("connection refused"))
+})
+
+test("CampaignBudgetService.usage: sesión caída -> error explícito, no ceros mudos", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-budget-"))
+  const budgets = new CampaignBudgetService(dir, { get: () => ({ sessionID: "ses_x" }) } as never, { get: async () => { throw new Error("sesión expirada") } } as never)
+  const usage = await budgets.usage("c1")
+  assert.equal(usage.spentUsd, 0)
+  assert.ok(usage.error?.includes("sesión expirada"))
+  assert.equal(usage.overBudget, false)
+})
+
+test("AuditService.record: si no puede escribir el fichero no tumba la operación", () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-audit-"))
+  const audit = new AuditService(dir)
+  mkdirSync(join(dir, "audit.jsonl"))
+  const entry = audit.record({ action: "test.action", detail: { x: 1 } })
+  assert.equal(entry.action, "test.action")
+})
+
+test("ScheduleService.tick: una notificación que explota no impide ejecutar ni persistir la tarea", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-sched-"))
+  const notifications = new NotificationService(dir)
+  let notifyCalls = 0
+  ;(notifications as any).notify = () => { notifyCalls++; throw new Error("disco lleno al notificar") }
+  const schedules = new ScheduleService({
+    dataDir: dir,
+    campaigns: { get: () => ({ id: "c1", sessionID: "ses_1", workspaceDir: dir }) } as never,
+    sessions: { prompt: async () => {} } as never,
+    notifications,
+    audit: new AuditService(dir),
+  })
+  schedules.create("c1", { kind: "custom", runAt: Date.now() - 1000, text: "hola" })
+  const executed = await schedules.tick()
+  assert.equal(executed.length, 1)
+  assert.equal(executed[0]!.status, "done")
+  assert.ok(notifyCalls >= 1)
+  assert.equal(schedules.list()[0]!.status, "done")
+})
+
+test("LandingService.deploy: si el prompt al agente falla, la landing queda en failed (no deploy_requested)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "medfex-landing-"))
+  const workspaceDir = join(dir, "ws")
+  mkdirSync(workspaceDir, { recursive: true })
+  const campaign: any = { id: "c1", slug: "app", status: "draft", createdAt: 1, updatedAt: 1, input: { prompt: "mi app" }, workspaceDir, briefPath: "", channelIDs: [], draftIDs: [], sessionID: "ses_1" }
+  const landing = new LandingService({
+    campaigns: { get: () => campaign } as never,
+    sessions: { prompt: async () => { throw new Error("sesión no responde") } } as never,
+    mcp: { list: async () => ({ data: [] }) } as never,
+    connectors: new ConnectorService(),
+  })
+  await assert.rejects(() => landing.deploy("c1", "netlify"))
+  const stored = JSON.parse(readFileSync(join(workspaceDir, "landing", "landing.json"), "utf8"))
+  assert.equal(stored.status, "failed")
 })

@@ -1,6 +1,7 @@
 import type { PermissionDecision } from "../../types/opencode.js"
 import type { PermissionClass } from "../../types/promotion.js"
 import type { PermissionService } from "../opencode/PermissionService.js"
+import { AppError } from "../errors.js"
 import type { AuditService } from "./AuditService.js"
 
 const PUBLISH_HINTS = ["producthunt", "product-hunt", "submit", "publish", "post", "launch", "show hn", "reddit", "indiehackers"]
@@ -42,7 +43,7 @@ export class ApprovalGateService {
 
   assertDraftPublishable(draft: { status: string }): void {
     if (draft.status !== "approved") {
-      throw new Error(`El borrador está en estado "${draft.status}"; necesita aprobación humana antes de publicar`)
+      throw new AppError("NOT_APPROVED", 409, `El borrador está en estado "${draft.status}"; necesita aprobación humana antes de publicar`)
     }
   }
 }

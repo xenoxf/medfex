@@ -88,7 +88,15 @@ export class LandingService {
     this.save(site)
 
     const task = this.deployTask(site, connector.name, accessPath)
-    await this.deps.sessions.prompt(campaign.sessionID, { text: task })
+    try {
+      await this.deps.sessions.prompt(campaign.sessionID, { text: task })
+    } catch (err) {
+      site.status = "failed"
+      site.updatedAt = Date.now()
+      this.save(site)
+      landingLog.error(`no se pudo enviar el encargo de despliegue a la sesión ${campaign.sessionID}; la landing queda en estado failed`, errorMessage(err))
+      throw err
+    }
     landingLog.info(`encargo de despliegue enviado a la sesión ${campaign.sessionID} vía ${accessPath} (${task.length} chars)`)
     return { site, accessPath, connectIntent: accessPath === "user_session" ? this.deps.connectors.connectIntent(platform) : undefined }
   }

@@ -55,6 +55,7 @@ export class ConfigService {
     if (existsSync(path)) {
       const existing = readFileSync(path, "utf8").trim()
       if (existing.length >= 32) return existing
+      configLog.warn(`el token en ${path} es demasiado corto (¿truncado?); lo regenero: los clientes con el token anterior necesitarán el nuevo`)
     }
     const token = randomBytes(32).toString("hex")
     writeFileSync(path, token, { mode: 0o600 })

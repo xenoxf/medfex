@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { AuditEntry } from "../../types/promotion.js"
-import { createLogger } from "../logger.js"
+import { createLogger, errorMessage } from "../logger.js"
 
 const auditLog = createLogger("audit")
 
@@ -15,7 +15,12 @@ export class AuditService {
 
   record(entry: Omit<AuditEntry, "ts"> & { ts?: number }): AuditEntry {
     const full: AuditEntry = { ...entry, ts: entry.ts ?? Date.now() }
-    appendFileSync(this.path, JSON.stringify(full) + "\n", "utf8")
+    try {
+      appendFileSync(this.path, JSON.stringify(full) + "\n", "utf8")
+    } catch (err) {
+      auditLog.error(`no se pudo escribir la auditoría (${full.action} campaña=${full.campaignID ?? "-"}); sigo sin tumbar la operación principal`, errorMessage(err))
+      return full
+    }
     auditLog.debug(`audit ${full.action} campaña=${full.campaignID ?? "-"} sesión=${full.sessionID ?? "-"}`)
     return full
   }

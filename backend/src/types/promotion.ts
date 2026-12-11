@@ -248,6 +248,7 @@ export interface CampaignBudget {
   tokensIn: number
   tokensOut: number
   overBudget: boolean
+  error?: string
 }
 
 export interface DraftVariant {
@@ -260,4 +261,5 @@ export interface ToolchainReport {
   browser: { playwrightMcp: boolean; detail: string }
   computerUse: { installed: boolean; doctorOk: boolean; detail: string }
   mcpServers: Array<{ name: string; status: string }>
+  mcpError?: string
 }
