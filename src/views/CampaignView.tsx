@@ -77,7 +77,7 @@ export default function CampaignView({ campaignID }: { campaignID: string }) {
       setView({ kind: "board" })
     } catch (err) {
       campaignLog.error(`no se pudo borrar la campaña ${campaign.id}`, errorMessage(err))
-      setDeleteError(err instanceof Error ? err.message : t.deleteCampaignError)
+      setDeleteError(t.deleteCampaignError)
       setDeleting(false)
     }
   }

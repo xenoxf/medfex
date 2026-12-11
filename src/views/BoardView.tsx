@@ -120,7 +120,7 @@ export default function BoardView() {
       await refreshCampaigns()
     } catch (err) {
       boardLog.error(`no se pudo borrar la campaña ${campaign.id} (${name})`, errorMessage(err))
-      setDeleteError(err instanceof Error ? err.message : t.deleteCampaignError)
+      setDeleteError(t.deleteCampaignError)
     }
   }
 
