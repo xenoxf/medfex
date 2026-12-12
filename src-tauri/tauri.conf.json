@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "pnpm run sidecar:build -- --mode=node-copy && pnpm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm run backend:build && pnpm run sidecar:build -- --mode=node-copy && pnpm run build:frontend",
+    "beforeBuildCommand": "pnpm run sidecar:build -- --mode=node-copy && node scripts/prepare-bundle.mjs && pnpm run build:frontend",
     "frontendDist": "../dist"
   },
   "app": {
@@ -42,7 +42,11 @@
     "shortDescription": "Promociona tu app, producto o servicio con un agente embebido",
     "longDescription": "Medfex es una app de escritorio para promocionar cualquier cosa legítima (una app, un producto, un servicio, un perfil freelance o de creador, un negocio local, un curso o un evento) con un agente OpenCode embebido: investiga canales, redacta textos por canal y publica en autonomía.",
     "externalBin": ["binaries/medfex-backend"],
-    "resources": ["../.opencode", "../backend/dist", "../node_modules"],
+    "resources": {
+      "../.bundle-stage/.opencode": ".opencode",
+      "../.bundle-stage/backend/dist": "backend/dist",
+      "../.bundle-stage/node_modules": "node_modules"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

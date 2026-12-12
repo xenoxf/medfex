@@ -20,9 +20,9 @@ launch_and_check() {
     ldd "$binary" >&2 || true
     fail "librerías compartidas sin resolver en $label ($binary)"
   fi
-  echo "[smoke-linux] lanzando $label: $binary"
+  echo "[smoke-linux] lanzando $label: $binary (cwd neutro: $TMP_ROOT)"
   set +e
-  timeout --signal=TERM --kill-after=5s 14s xvfb-run -a "$binary" >"$log_file" 2>&1
+  timeout --signal=TERM --kill-after=5s 14s xvfb-run -a bash -c 'cd "$1" && exec "$2"' _ "$TMP_ROOT" "$binary" >"$log_file" 2>&1
   local rc=$?
   set -e
   if grep -qiE "panic|segmentation fault|core dumped" "$log_file"; then
@@ -32,6 +32,10 @@ launch_and_check() {
   if [ "$rc" != "124" ]; then
     cat "$log_file" >&2 || true
     fail "la app salió antes de tiempo en $label (código $rc; 124 = seguía abierta al agotar el timeout)"
+  fi
+  if ! grep -q "frame ready enviado a Rust" "$log_file"; then
+    cat "$log_file" >&2 || true
+    fail "el worker IPC no arrancó desde el paquete $label (sin frame ready: la app abrió pero el backend no existe)"
   fi
   echo "[smoke-linux] $label se mantuvo abierto 14s (arranque estable); salida:"
   head -n 20 "$log_file" || true
@@ -76,6 +80,28 @@ chmod +x "$APPIMAGE"
 ( cd "$TMP_ROOT/appimage" && "$APPIMAGE" --appimage-extract >/dev/null 2>&1 )
 APPIMAGE_BIN="$(find_binary "$TMP_ROOT/appimage")"
 [ -n "$APPIMAGE_BIN" ] || fail "el AppImage no contiene el ejecutable medfex"
-launch_and_check "$APPIMAGE_BIN" "appimage"
+if ldd "$APPIMAGE_BIN" 2>/dev/null | grep -q "not found"; then
+  ldd "$APPIMAGE_BIN" >&2 || true
+  fail "librerías compartidas sin resolver en el binario del AppImage ($APPIMAGE_BIN)"
+fi
+echo "[smoke-linux] lanzando el .AppImage tal cual (extract-and-run, como una persona usuaria): $APPIMAGE"
+set +e
+timeout --signal=TERM --kill-after=5s 14s xvfb-run -a bash -c 'cd "$1" && exec env APPIMAGE_EXTRACT_AND_RUN=1 "$2"' _ "$TMP_ROOT" "$APPIMAGE" >"$TMP_ROOT/appimage-file.log" 2>&1
+APPIMAGE_RC=$?
+set -e
+if grep -qiE "panic|segmentation fault|core dumped" "$TMP_ROOT/appimage-file.log"; then
+  cat "$TMP_ROOT/appimage-file.log" >&2
+  fail "la app crasheó al arrancar desde el .AppImage"
+fi
+if [ "$APPIMAGE_RC" != "124" ]; then
+  cat "$TMP_ROOT/appimage-file.log" >&2 || true
+  fail "la app salió antes de tiempo desde el .AppImage (código $APPIMAGE_RC; 124 = seguía abierta al agotar el timeout)"
+fi
+if ! grep -q "frame ready enviado a Rust" "$TMP_ROOT/appimage-file.log"; then
+  cat "$TMP_ROOT/appimage-file.log" >&2 || true
+  fail "el worker IPC no arrancó desde el .AppImage (sin frame ready: la app abrió pero el backend no existe)"
+fi
+echo "[smoke-linux] el .AppImage se mantuvo abierto 14s (arranque estable vía AppRun); salida:"
+head -n 20 "$TMP_ROOT/appimage-file.log" || true
 
 echo "[smoke-linux] OK: deb, rpm y AppImage instalan/extraen, resuelven librerías y la app arranca sin crashear"

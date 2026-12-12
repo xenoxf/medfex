@@ -98,9 +98,11 @@ fn resolve_worker(app: &AppHandle, data_dir: PathBuf) -> WorkerConfig {
     }
     if let Some(r) = &resource_dir {
         entry_candidates.push(r.join("backend").join("dist").join("src").join("index.js"));
+        entry_candidates.push(r.join("_up_").join("backend").join("dist").join("src").join("index.js"));
     }
     if let Some(e) = &exe_dir {
         entry_candidates.push(e.join("..").join("Resources").join("backend").join("dist").join("src").join("index.js"));
+        entry_candidates.push(e.join("..").join("Resources").join("_up_").join("backend").join("dist").join("src").join("index.js"));
         entry_candidates.push(e.join("..").join("resources").join("backend").join("dist").join("src").join("index.js"));
         entry_candidates.push(e.join("..").join("..").join("..").join("backend").join("dist").join("src").join("index.js"));
     }
@@ -112,6 +114,7 @@ fn resolve_worker(app: &AppHandle, data_dir: PathBuf) -> WorkerConfig {
     let mut template_candidates: Vec<PathBuf> = Vec::new();
     if let Some(r) = &resource_dir {
         template_candidates.push(r.join(".opencode"));
+        template_candidates.push(r.join("_up_").join(".opencode"));
     }
     if let Some(e) = &exe_dir {
         template_candidates.push(e.join("..").join("Resources").join(".opencode"));

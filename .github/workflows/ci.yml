@@ -67,6 +67,7 @@ jobs:
       - name: Sidecar y frontend (externalBin y frontendDist para cargo check)
         run: |
           pnpm run sidecar:build -- --mode=node-copy
+          node scripts/prepare-bundle.mjs
           pnpm run build:frontend
       - name: cargo check
         working-directory: src-tauri

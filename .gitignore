@@ -4,6 +4,7 @@ dist/
 dist-ssr/
 backend/dist/
 backend/dist-bundle/
+.bundle-stage/
 *.local
 
 # tauri

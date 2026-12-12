@@ -98,6 +98,7 @@ jobs:
         run: |
           set -e
           pnpm run sidecar:build -- --mode=node-copy
+          node scripts/prepare-bundle.mjs
           pnpm run build:frontend
           ls src-tauri/binaries/
       - name: cargo check
