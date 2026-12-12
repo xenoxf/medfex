@@ -2,7 +2,7 @@
 
 App de escritorio (Tauri 2 + React + Vite) que promociona **cualquier cosa legítima** —una app, un producto a la venta, un servicio, un perfil freelance o de creador, un negocio local, un curso, un inmueble, un evento, una vacante o algo a medida— con un agente OpenCode embebido vía `@opencode/sdk`: la persona escribe algo como *"soy freelance y busco clientes"*, *"quiero vender mi ropa artesanal"* o *"promociona mi restaurante en Cali"*, adjunta sus recursos (link, tienda, perfil, repo, imágenes, `.md`…) y con esa instrucción como autorización total el agente perfila la oferta (categoría + objetivo), investiga canales de su mercado, crea assets (imágenes/video si su modelo lo permite) y cuentas del producto/negocio/perfil, redacta textos humanos por canal y publica con MCPs de publicación, navegador (Playwright) o Computer Use — sin pedir aprobación por borrador y sin asumir jamás que la persona es desarrolladora ni tiene una app. Las campañas antiguas con `appName`/`appUrl` siguen funcionando tal cual (son alias de `targetName`/`targetUrl`).
 
-> Estado: **backend completo y verificado. Sin UI todavía** (por decisión del proyecto). La fachada frontend (`src/services`) ya expone funciones simples para construirla después.
+> Estado: **app completa** (backend + UI de un solo chat por campaña) y empaquetable para Windows, macOS (Apple Silicon) y Linux con la release de GitHub Actions (ver «Releases de escritorio»).
 
 ## Arquitectura
 
@@ -31,7 +31,7 @@ El backend **no es un servidor aparte**: no hay HTTP, ni puerto, ni token en la 
 
 La webview **no hace ninguna petición HTTP al backend**: `src/services/transport.ts` solo usa `invoke("api_request")` de Tauri, los eventos llegan por `opencode://event` y no hay proxy de Vite ni fallback `fetch`/`EventSource`. Abrir Vite solo en un navegador no conecta con ningún backend (el worker solo existe como hijo IPC de Rust): la app se arranca con `pnpm tauri dev`, y si la UI se ejecuta fuera de Tauri falla enseguida con ese aviso en vez de martillear un puerto que nunca se abre.
 
-El servidor HTTP con token + SSE (`backend/src/http/ApiServer.ts`) queda solo como herramienta de desarrollo opt-in (`MEDFEX_TRANSPORT=http`, p. ej. `npm run backend:dev` en terminal o los smokes). Ambas vías comparten el mismo `RequestDispatcher` (sin transporte).
+El servidor HTTP con token + SSE (`backend/src/http/ApiServer.ts`) queda solo como herramienta de desarrollo opt-in (`MEDFEX_TRANSPORT=http`, p. ej. `pnpm run backend:dev` en terminal o los smokes). Ambas vías comparten el mismo `RequestDispatcher` (sin transporte).
 
 ## Estructura (por capas)
 
@@ -135,18 +135,23 @@ await medfex.promotion.toolchain()                        // avisos: falta Compu
 
 ## Desarrollo
 
-Requisitos: Node ≥ 20, npm. Para compilar Tauri además Rust (`rustup`) y en Linux las libs `libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev`.
+Requisitos: Node ≥ 20 y pnpm (gestor único del repo: `pnpm-lock.yaml`; el `packageManager` de `package.json` fija la versión en CI). Para compilar Tauri además Rust (`rustup`) y en Linux las libs `libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev`.
 
 ```sh
-npm install
-npm run typecheck                      # frontend + backend
-npm test                               # tests del dominio (node:test)
-npm run backend:smoke                  # E2E sin modelo (HTTP dev): sesión, mensajes, catálogos, MCPs
-npm run backend:smoke:ipc              # E2E sin modelo por IPC real: spawn del worker + frames por tubería
-npm run backend:dev                    # backend solo en terminal: HTTP dev opt-in (tsx watch, puerto 47631)
-npm run promote -- --prompt "Promociona mi restaurante en Cali" --target "Restaurante Cali" --url https://… --goal bookings --dry-run
-npm run tauri dev                      # app completa (compila sidecar vía beforeDevCommand/build)
+pnpm install --frozen-lockfile
+pnpm run typecheck                     # frontend + backend
+pnpm test                              # tests del dominio (node:test)
+pnpm run backend:smoke                 # E2E sin modelo (HTTP dev): sesión, mensajes, catálogos, MCPs
+pnpm run backend:smoke:ipc             # E2E sin modelo por IPC real: spawn del worker + frames por tubería
+pnpm run backend:dev                   # backend solo en terminal: HTTP dev opt-in (tsx watch, puerto 47631)
+pnpm run promote -- --prompt "Promociona mi restaurante en Cali" --target "Restaurante Cali" --url https://… --goal bookings --dry-run
+pnpm run tauri dev                     # app completa (compila sidecar vía beforeDevCommand/build)
+pnpm run tauri build                   # bundle local (las tres plataformas se construyen en CI, ver abajo)
 ```
+
+### Releases de escritorio (GitHub Actions)
+
+La release se publica desde CI, nunca desde una máquina local: `.github/workflows/release.yml` compila en ejecutores nativos (`windows-latest`, `macos-latest`, `ubuntu-latest`), corre typecheck/`cargo check`, construye los bundles de cada OS (NSIS + MSI en Windows, DMG en macOS Apple Silicon, deb + rpm + AppImage en Linux), **instala/extrae cada paquete y arranca la app instalada** (`scripts/smoke-windows.ps1`, `scripts/smoke-macos.sh`, `scripts/smoke-linux.sh`), verifica que los siete artefactos existen con cabecera y versión correctas (`scripts/verify-release-artifacts.sh`) y solo entonces crea la GitHub Release con `SHA256SUMS.txt`. Para publicar: sube la versión en `package.json`, `src-tauri/tauri.conf.json` y `src-tauri/Cargo.toml` a la vez, crea el tag `v<versión>` (p. ej. `v0.1.0`) y pushea el tag. Sin tag, el workflow también se puede lanzar a mano (`workflow_dispatch`, con `publish=false` para solo compilar y verificar). Notas: la app **no lleva firma comercial ni notarización** (en macOS sí firma ad-hoc `-`; Windows mostrará SmartScreen y macOS pedirá abrir con clic derecho) — no se fabrican certificados; para firmarla hacen falta las credenciales del proyecto como secretos de CI.
 
 ### Variables de entorno (backend)
 
@@ -175,16 +180,16 @@ El dictado **no usa el reconocimiento de voz del navegador**: la interfaz graba 
 
 La app se entrega como **un único instalable**: el bundle de Tauri (`.app` en macOS, instalador en Windows, AppImage de un solo archivo en Linux) contiene el ejecutable Rust y, dentro del mismo bundle, el worker del backend y sus recursos. Rust lo localiza en el bundle (o en `src-tauri/binaries/` en dev) y lo lanza internamente; el usuario nunca lo ve ni lo configura, y no hay ningún servidor escuchando.
 
-`scripts/build-sidecar.mjs` (`npm run worker:build`) genera `src-tauri/binaries/medfex-backend-<triple>`:
+`scripts/build-sidecar.mjs` (`pnpm run worker:build`) genera `src-tauri/binaries/medfex-backend-<triple>`:
 
 Métodos (por defecto en este orden):
 1. `--mode=node-copy` (**recomendado**): el binario de Node ES el worker; Rust le pasa el entry JS por argv. **El usuario final no necesita Node en `PATH`** (viajan `backend/dist` + `node_modules` como recursos del bundle).
 2. **Bun `--compile`** (un solo binario con todo el backend): hoy **bloqueado** — el SDK referencia la dependencia opcional `@anthropic-ai/claude-agent-sdk`, que bun no puede bundlear (`Could not resolve`); si en tu entorno compila y arranca, úsalo.
 3. **Wrapper para Node** que resuelve `backend/dist/src/index.js` en dev y en el bundle (requiere Node ≥ 20 en `PATH`).
 
-Uso recomendado para empaquetar: `npm run worker:build -- --mode=node-copy`.
+Uso recomendado para empaquetar: `pnpm run worker:build -- --mode=node-copy` (es además el modo por defecto del script y el que usa `tauri.conf.json`).
 
-Verificado en el entorno de desarrollo: `cargo check` limpio; binario Tauri compilado y lanzado bajo Xvfb arranca su worker IPC interno; y `npm run backend:smoke:ipc` ejerce el protocolo real contra el host del SDK (sesión, mensaje sintético, eventos por tubería y apagado limpio al cerrar stdin), sin abrir ningún puerto.
+Verificado en el entorno de desarrollo: `cargo check` limpio; binario Tauri compilado y lanzado bajo Xvfb arranca su worker IPC interno; y `pnpm run backend:smoke:ipc` ejerce el protocolo real contra el host del SDK (sesión, mensaje sintético, eventos por tubería y apagado limpio al cerrar stdin), sin abrir ningún puerto.
 
 ## Seguridad
 
@@ -221,11 +226,10 @@ La app está pensada para quien no programa: no hay barra lateral, ni cabecera, 
 | 16 | Doctor completo | `DoctorService` → `GET /api/promotion/doctor` |
 | 17 | Auto-update y firma | plugin updater de Tauri configurado (inactivo hasta endpoints/pubkey y firma) |
 | 18 | Observabilidad | buffer de eventos (`/api/events/recent`) + `/api/host/status` |
-| 19 | CI escritorio | `.github/workflows/ci.yml` (TS + smoke + cargo check) |
+| 19 | CI escritorio + release | `.github/workflows/ci.yml` (TS + smoke + cargo check) y `.github/workflows/release.yml` (build Win/mac/Linux + smoke de instaladores + verificación + GitHub Release por tag) |
 | 20 | Notificaciones | `NotificationService` (parte diario persistente) |
 
 ## Pendiente (fuera de esta entrega)
 
-- UI de chat/campañas consumiendo `src/services` (diseñada, no construida).
-- Empaquetado productivo del sidecar sin depender de Node en `PATH` (Bun compile cuando el SDK lo permita, o Node SEA).
+- El sidecar viaja como binario Node copiado (`--mode=node-copy`): no necesita Node en `PATH`, pero el bundle incluye `node_modules` completo y por eso los instaladores pesan cientos de MB.
 - Activar MCPs extra (Computer Use, Tavily, Context7) en la máquina del usuario.

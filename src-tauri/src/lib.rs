@@ -242,6 +242,47 @@ fn ensure_worker(app: &AppHandle, state: &BackendState) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+fn install_macos_menu(app: &AppHandle) -> Result<(), String> {
+    use tauri::menu::{MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
+    let app_menu = SubmenuBuilder::new(app, "Medfex")
+        .item(&PredefinedMenuItem::about(app, None::<&str>).map_err(|e| e.to_string())?)
+        .separator()
+        .item(&PredefinedMenuItem::services(None::<&str>).map_err(|e| e.to_string())?)
+        .separator()
+        .item(&PredefinedMenuItem::hide(None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::hide_others(None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::show_all(None::<&str>).map_err(|e| e.to_string())?)
+        .separator()
+        .item(&PredefinedMenuItem::quit(None::<&str>).map_err(|e| e.to_string())?)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let edit_menu = SubmenuBuilder::new(app, "Edit")
+        .item(&PredefinedMenuItem::undo(None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::redo(None::<&str>).map_err(|e| e.to_string())?)
+        .separator()
+        .item(&PredefinedMenuItem::cut(None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::copy(None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::paste(None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::select_all(None::<&str>).map_err(|e| e.to_string())?)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let window_menu = SubmenuBuilder::new(app, "Window")
+        .item(&PredefinedMenuItem::minimize(app, None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::maximize(app, None::<&str>).map_err(|e| e.to_string())?)
+        .separator()
+        .item(&PredefinedMenuItem::close_window(app, None::<&str>).map_err(|e| e.to_string())?)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let menu = MenuBuilder::new(app)
+        .item(&app_menu)
+        .item(&edit_menu)
+        .item(&window_menu)
+        .build()
+        .map_err(|e| e.to_string())?;
+    app.set_menu(menu).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn api_request(
     app: AppHandle,
@@ -277,13 +318,9 @@ async fn api_request(
         return Err(e);
     }
 
-    let frame = tauri::async_runtime::spawn_blocking(move || {
-        loop {
-            match rx.recv() {
-                Ok(result) => return result,
-                Err(_) => return Err("backend IPC cerrado (el worker terminó)".to_string()),
-            }
-        }
+    let frame = tauri::async_runtime::spawn_blocking(move || match rx.recv() {
+        Ok(result) => result,
+        Err(_) => Err("backend IPC cerrado (el worker terminó)".to_string()),
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -333,6 +370,10 @@ pub fn run() {
             let state = app.state::<BackendState>();
             if let Err(e) = ensure_worker(app.handle(), &state) {
                 eprintln!("[medfex] worker IPC no arrancó al inicio: {e}");
+            }
+            #[cfg(target_os = "macos")]
+            if let Err(e) = install_macos_menu(app.handle()) {
+                eprintln!("[medfex] menú nativo de macOS no instalado: {e}");
             }
             Ok(())
         })

@@ -5,26 +5,42 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   typescript:
     name: TypeScript (typecheck, tests, builds)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run backend:build
-      - run: npm run build:frontend
-      - run: npm run backend:smoke
+          cache: pnpm
+      - name: Instalar dependencias (pnpm)
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck (frontend + backend)
+        run: pnpm run typecheck
+      - name: Tests
+        run: pnpm test
+      - name: Build del backend
+        run: pnpm run backend:build
+      - name: Build del frontend
+        run: pnpm run build:frontend
+      - name: Smoke E2E sin modelo (HTTP dev opt-in)
+        run: pnpm run backend:smoke
 
   rust:
     name: Tauri (cargo check)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Instalar dependencias del sistema (WebKit/GTK)
@@ -39,6 +55,19 @@ jobs:
             ~/.cargo/git
             src-tauri/target
           key: ${{ runner.os }}-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Instalar dependencias (pnpm)
+        run: pnpm install --frozen-lockfile
+      - name: Sidecar y frontend (externalBin y frontendDist para cargo check)
+        run: |
+          pnpm run sidecar:build -- --mode=node-copy
+          pnpm run build:frontend
       - name: cargo check
         working-directory: src-tauri
-        run: cargo check
+        run: cargo check --locked

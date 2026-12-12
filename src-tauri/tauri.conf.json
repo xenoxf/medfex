@@ -2,25 +2,75 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Medfex",
   "version": "0.1.0",
-  "identifier": "medfex",
+  "identifier": "io.github.xenoxf.medfex",
   "build": {
     "beforeDevCommand": "pnpm run sidecar:build -- --mode=node-copy && pnpm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm run backend:build && pnpm run sidecar:build && pnpm run build:frontend",
+    "beforeBuildCommand": "pnpm run backend:build && pnpm run sidecar:build -- --mode=node-copy && pnpm run build:frontend",
     "frontendDist": "../dist"
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "Medfex", "width": 1280, "height": 840, "resizable": true }
+      {
+        "label": "main",
+        "title": "Medfex",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 720,
+        "minHeight": 520,
+        "center": true,
+        "resizable": true,
+        "fullscreen": false,
+        "maximizable": true,
+        "minimizable": true,
+        "closable": true,
+        "decorations": true,
+        "backgroundColor": "#faf5ec"
+      }
     ],
-    "security": { "csp": null }
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: asset: http://asset.localhost https://asset.localhost; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost ws://localhost:1420 ws://127.0.0.1:1420; object-src 'none'; base-uri 'self'; form-action 'self'"
+    }
   },
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Medfex",
+    "homepage": "https://github.com/xenoxf/medfex",
+    "copyright": "Copyright © 2026 Medfex",
+    "category": "DeveloperTool",
+    "shortDescription": "Promociona tu app, producto o servicio con un agente embebido",
+    "longDescription": "Medfex es una app de escritorio para promocionar cualquier cosa legítima (una app, un producto, un servicio, un perfil freelance o de creador, un negocio local, un curso o un evento) con un agente OpenCode embebido: investiga canales, redacta textos por canal y publica en autonomía.",
     "externalBin": ["binaries/medfex-backend"],
     "resources": ["../.opencode", "../backend/dist", "../node_modules"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"]
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "allowDowngrades": false,
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser" }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
+    },
+    "linux": {
+      "deb": {
+        "section": "utils",
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libayatana-appindicator3-1", "librsvg2-2"]
+      },
+      "rpm": {
+        "depends": ["webkit2gtk4.1", "gtk3", "libayatana-appindicator-gtk3", "librsvg2"]
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
   },
   "plugins": {
     "updater": {

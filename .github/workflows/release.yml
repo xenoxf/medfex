@@ -1,0 +1,230 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publicar la GitHub Release (desactívalo para solo compilar y verificar)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows (NSIS + MSI)
+            os: windows-latest
+            bundles: nsis,msi
+            artifact_name: release-windows
+            artifact_paths: |
+              src-tauri/target/release/bundle/nsis/*.exe
+              src-tauri/target/release/bundle/msi/*.msi
+          - platform: macOS (DMG, Apple Silicon)
+            os: macos-latest
+            bundles: dmg
+            artifact_name: release-macos
+            artifact_paths: |
+              src-tauri/target/release/bundle/dmg/*.dmg
+              src-tauri/target/release/bundle/macos/*.app.tar.gz
+          - platform: Linux (deb + rpm + AppImage)
+            os: ubuntu-latest
+            bundles: deb,rpm,appimage
+            artifact_name: release-linux
+            artifact_paths: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/rpm/*.rpm
+              src-tauri/target/release/bundle/appimage/*.AppImage
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ${{ runner.os }}-release-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-release-cargo-
+      - name: Dependencias del sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev pkg-config xvfb rpm cpio file
+      - name: Instalar dependencias (pnpm)
+        run: pnpm install --frozen-lockfile
+      - name: Versión consistente en package.json, tauri.conf.json, Cargo.toml y tag
+        shell: bash
+        run: |
+          node -e "
+          const fs = require('fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const conf = JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json', 'utf8'));
+          const cargo = fs.readFileSync('src-tauri/Cargo.toml', 'utf8').match(/^version = \"([^\"]+)\"/m)[1];
+          const expected = pkg.version;
+          const problems = [];
+          if (conf.version !== expected) problems.push('tauri.conf.json=' + conf.version);
+          if (cargo !== expected) problems.push('Cargo.toml=' + cargo);
+          const refType = process.env.GITHUB_REF_TYPE;
+          const refName = process.env.GITHUB_REF_NAME;
+          if (refType === 'tag' && refName !== 'v' + expected) problems.push('tag=' + refName + ' esperado v' + expected);
+          if (problems.length) { console.error('Versiones inconsistentes:', problems.join(', '), 'package.json=' + expected); process.exit(1); }
+          console.log('Versión consistente:', expected);
+          fs.appendFileSync(process.env.GITHUB_ENV, 'EXPECTED_VERSION=' + expected + String.fromCharCode(10));
+          "
+      - name: Sidecar y frontend (externalBin y frontendDist para cargo check y el bundler)
+        run: |
+          pnpm run sidecar:build -- --mode=node-copy
+          pnpm run build:frontend
+      - name: cargo check
+        working-directory: src-tauri
+        run: cargo check --locked
+      - name: Build de Tauri (${{ matrix.bundles }})
+        run: pnpm tauri build --bundles ${{ matrix.bundles }}
+      - name: Empaquetar .app de macOS como tar.gz
+        if: runner.os == 'macOS'
+        run: |
+          APP_PATH="$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)"
+          test -n "$APP_PATH"
+          tar -czf "src-tauri/target/release/bundle/macos/Medfex-${EXPECTED_VERSION}-macos-aarch64.app.tar.gz" -C "$(dirname "$APP_PATH")" "$(basename "$APP_PATH")"
+      - name: Smoke test del instalador (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/smoke-windows.ps1 -BundleDir "src-tauri/target/release/bundle" -ExpectedVersion "$env:EXPECTED_VERSION"
+      - name: Smoke test del instalador (macOS)
+        if: runner.os == 'macOS'
+        run: bash scripts/smoke-macos.sh src-tauri/target/release/bundle "$EXPECTED_VERSION"
+      - name: Smoke test de los instaladores (Linux)
+        if: runner.os == 'Linux'
+        run: bash scripts/smoke-linux.sh src-tauri/target/release/bundle "$EXPECTED_VERSION"
+      - name: Subir artefacto (${{ matrix.artifact_name }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_paths }}
+          if-no-files-found: error
+          retention-days: 7
+
+  verify:
+    name: Verificar artefactos de todas las plataformas
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar artefactos de los tres builds
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Versión del paquete
+        shell: bash
+        run: |
+          node -e "
+          const fs = require('fs');
+          const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+          if (process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REF_NAME !== 'v' + version) {
+            console.error('El tag no coincide con package.json:', process.env.GITHUB_REF_NAME, version);
+            process.exit(1);
+          }
+          fs.appendFileSync(process.env.GITHUB_ENV, 'EXPECTED_VERSION=' + version + String.fromCharCode(10));
+          console.log('Versión esperada:', version);
+          "
+      - name: Verificar presencia, versión, tamaño y magia de cada instalador
+        run: bash scripts/verify-release-artifacts.sh artifacts "$EXPECTED_VERSION" release-assets
+      - name: Subir el conjunto verificado para publicar
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publicar GitHub Release
+    needs: verify
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar el conjunto verificado
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Calcular tag y notas
+        shell: bash
+        run: |
+          node -e "
+          const fs = require('fs');
+          const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+          const tag = process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME : 'v' + version;
+          fs.appendFileSync(process.env.GITHUB_ENV, 'EXPECTED_VERSION=' + version + String.fromCharCode(10));
+          fs.appendFileSync(process.env.GITHUB_ENV, 'RELEASE_TAG=' + tag + String.fromCharCode(10));
+          const notesPath = 'docs/release-notes-' + tag + '.md';
+          console.log('Tag:', tag, '| notas en repo:', fs.existsSync(notesPath));
+          "
+          if [ -f "docs/release-notes-${RELEASE_TAG}.md" ]; then
+            cp "docs/release-notes-${RELEASE_TAG}.md" RELEASE_NOTES.md
+          else
+            {
+              echo "Medfex ${RELEASE_TAG}"
+              echo ""
+              echo "Artefactos verificados (ver SHA256SUMS.txt):"
+              echo ""
+              ls -1 release-assets
+            } > RELEASE_NOTES.md
+          fi
+          cat RELEASE_NOTES.md
+      - name: Crear la release o subir los assets si ya existe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "La release $RELEASE_TAG ya existe; subiendo assets con --clobber…"
+            gh release upload "$RELEASE_TAG" release-assets/* --clobber
+            gh release edit "$RELEASE_TAG" --title "Medfex $RELEASE_TAG" --notes-file RELEASE_NOTES.md
+          else
+            gh release create "$RELEASE_TAG" release-assets/* --title "Medfex $RELEASE_TAG" --notes-file RELEASE_NOTES.md
+          fi
+      - name: Verificar assets publicados y accesibles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$RELEASE_TAG" --json tagName,assets --jq '{tag: .tagName, assets: [.assets[].name]}'
+          for pattern in "*-setup.exe" "*.msi" "*.dmg" "*.app.tar.gz" "*.deb" "*.rpm" "*.AppImage" "SHA256SUMS.txt"; do
+            count="$(find release-assets -maxdepth 1 -name "$pattern" | wc -l)"
+            [ "$count" -ge 1 ] || { echo "Falta en lo publicado: $pattern"; exit 1; }
+          done
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' > /tmp/published-assets.txt
+          while IFS= read -r name; do
+            grep -qx "$name" /tmp/published-assets.txt || { echo "Asset local no publicado: $name"; exit 1; }
+          done < <(ls -1 release-assets)
+          ASSET_URL="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" --jq '[.assets[] | select(.name | endswith(".deb"))][0].browser_download_url')"
+          echo "Comprobando descarga HTTP de un asset: $ASSET_URL"
+          code="$(curl -sIL -o /dev/null -w '%{http_code}' "$ASSET_URL")"
+          [ "$code" = "200" ] || { echo "La descarga devolvió HTTP $code"; exit 1; }
+          echo "Release $RELEASE_TAG verificada: assets presentes y descarga accesible (HTTP $code)"

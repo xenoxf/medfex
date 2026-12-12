@@ -2,6 +2,7 @@
   "name": "medfex",
   "private": true,
   "version": "0.1.0",
+  "packageManager": "pnpm@10.0.0",
   "type": "module",
   "description": "Desktop app (Tauri + React + Vite) que promociona cualquier cosa legítima (apps, productos, servicios, perfiles, negocios locales, cursos, eventos…) con un agente OpenCode embebido via @opencode/sdk. Backend en TypeScript por capas en /backend/src/services.",
   "scripts": {

@@ -1,11 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permisos de la ventana principal: eventos + updater. La webview nunca abre red ni procesos directamente; todo pasa por el comando api_request hacia el worker IPC que lanza Rust (sin plugin shell: el proceso lo gestiona std::process en lib.rs).",
+  "description": "Permisos de la ventana principal: eventos de la sesión. Sin plugin updater (inactivo hasta tener endpoints y pubkey) y sin shell: la webview nunca abre procesos directamente; todo pasa por el comando api_request hacia el worker IPC que lanza Rust (el proceso lo gestiona std::process en lib.rs).",
   "windows": ["main"],
   "permissions": [
     "core:default",
-    "core:event:allow-listen",
-    "updater:default"
+    "core:event:allow-listen"
   ]
 }
