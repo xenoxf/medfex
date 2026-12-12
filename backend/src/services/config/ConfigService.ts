@@ -41,8 +41,9 @@ export class ConfigService {
     mkdirSync(join(dataDir, "campaigns"), { recursive: true })
 
     const envToken = process.env.MEDFEX_BACKEND_TOKEN?.trim()
+    const auth: BackendConfig["auth"] = overrides.auth ?? ((process.env.MEDFEX_AUTH ?? "").trim().toLowerCase() === "none" ? "none" : "token")
     const token =
-      overrides.token?.trim() || envToken || this.loadOrCreateToken(join(dataDir, "token"))
+      auth === "none" ? (overrides.token?.trim() || envToken || "") : (overrides.token?.trim() || envToken || this.loadOrCreateToken(join(dataDir, "token")))
 
     const transportEnv = overrides.transport ?? (process.env.MEDFEX_TRANSPORT as BackendConfig["transport"] | undefined)
     const transport: "ipc" | "http" = transportEnv === "http" || transportEnv === "ipc"
@@ -60,6 +61,7 @@ export class ConfigService {
       port,
       host: overrides.host ?? process.env.MEDFEX_BACKEND_HOST ?? "127.0.0.1",
       token,
+      auth,
       corsOrigins,
       dataDir,
       databasePath: overrides.databasePath ?? join(dataDir, "opencode.db"),

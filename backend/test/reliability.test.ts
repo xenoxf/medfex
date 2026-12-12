@@ -365,6 +365,33 @@ test("ApiServer: payload dentro del límite pasa (40 MB) y el excesivo responde 
   }
 })
 
+test("ApiServer MVP sin token: auth none deja pasar sin cabecera y el modo token sigue exigiendo Bearer", async () => {
+  const eventsStub: any = { on: () => () => {} }
+  const routes = [{ method: "GET", pattern: "/api/promotion/campaigns", handler: () => [] }]
+  const portNone = await freePort()
+  const open = new ApiServer({ ...fakeConfig, transport: "http", port: portNone, token: "", auth: "none" }, routes as never, eventsStub)
+  await open.start()
+  try {
+    const res = await fetch(`http://127.0.0.1:${portNone}/api/promotion/campaigns`)
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), [])
+  } finally {
+    await open.stop()
+  }
+
+  const portToken = await freePort()
+  const closed = new ApiServer({ ...fakeConfig, transport: "http", port: portToken, token: "tok" }, routes as never, eventsStub)
+  await closed.start()
+  try {
+    const denied = await fetch(`http://127.0.0.1:${portToken}/api/promotion/campaigns`)
+    assert.equal(denied.status, 401)
+    const allowed = await fetch(`http://127.0.0.1:${portToken}/api/promotion/campaigns`, { headers: { authorization: "Bearer tok" } })
+    assert.equal(allowed.status, 200)
+  } finally {
+    await closed.stop()
+  }
+})
+
 test("IpcServer: frame sobre el límite responde 413 con código claro y el servidor sigue vivo", async () => {
   const input = new PassThrough()
   const output = new PassThrough()

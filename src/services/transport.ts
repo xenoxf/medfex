@@ -12,7 +12,7 @@ export function inTauri(): boolean {
   return typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window)
 }
 
-export const BACKEND_IPC_UNAVAILABLE = "No pude conectar con el backend. En escritorio se arranca con la app; en web arranca el backend con `pnpm run backend:dev` y pon el mismo token en VITE_MEDFEX_TOKEN (y VITE_MEDFEX_API_URL si no está en 127.0.0.1:47631)."
+export const BACKEND_IPC_UNAVAILABLE = "No pude conectar con el backend. En escritorio se arranca con la app; en web arranca el backend con `pnpm run backend:dev` (MVP sin token: MEDFEX_AUTH=none y sin VITE_MEDFEX_TOKEN; con token: el mismo en ambos lados) y VITE_MEDFEX_API_URL si no está en 127.0.0.1:47631."
 
 export function medfexApiBaseUrl(): string {
   const raw = ((import.meta.env.VITE_MEDFEX_API_URL as string | undefined) ?? "").trim()

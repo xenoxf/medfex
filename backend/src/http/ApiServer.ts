@@ -105,6 +105,7 @@ export class ApiServer {
   }
 
   private authorized(req: IncomingMessage, pathname: string, searchParams: URLSearchParams): boolean {
+    if (this.config.auth === "none") return true
     const header = req.headers.authorization ?? ""
     if (header.startsWith("Bearer ") && this.tokenMatches(header.slice(7), this.config.token)) return true
     if (pathname === "/api/events") {
