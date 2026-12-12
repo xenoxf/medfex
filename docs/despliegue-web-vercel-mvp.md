@@ -53,12 +53,29 @@ Desde el repo `medfex`:
   | `MEDFEX_TRANSPORT` | `http` | El backend escucha por HTTP (no IPC de escritorio) |
   | `MEDFEX_AUTH` | `none` | MVP sin token |
   | `MEDFEX_BACKEND_HOST` | `0.0.0.0` | Escuchar fuera de la máquina |
-  | `MEDFEX_DATA_DIR` | `/data/medfex` | Campañas y base de datos en disco persistente (ajústalo a tu plataforma) |
+  | `MEDFEX_DATA_DIR` | ruta escribible según plataforma (ver Render abajo) | Campañas y base de datos |
   | `OPENROUTER_API_KEY` | tu clave | Conectar el modelo |
 
   El puerto lo coge solo si la plataforma inyecta `PORT`. En un VPS manual,
   pon también `MEDFEX_BACKEND_PORT=47631` y expón ese puerto solo tras un
   proxy HTTPS de tu elección.
+
+  **En Render (y Railway) no pongas `MEDFEX_BACKEND_PORT`** (bórrala si la
+  creaste): esas plataformas inyectan `PORT` (Render usa `10000`) y esperan
+  que la app escuche ahí; si fijas `47631`, el despliegue falla con
+  «No open ports detected».
+
+  **La ruta de datos en Render:** `/data/medfex` no existe y no es escribible
+  (la app no corre como root), y al arrancar fallaba con
+  `EACCES: permission denied, mkdir '/data/medfex'`. Opciones:
+
+  - Con disco persistente: crea el disco en Render montado en
+    `/opt/render/project/src/data` y pon
+    `MEDFEX_DATA_DIR=/opt/render/project/src/data/medfex`.
+  - Sin disco (MVP rápido): `MEDFEX_DATA_DIR=/opt/render/project/src/.medfex-data`.
+    Ojo: es efímero, las campañas se pierden en cada redeploy/reinicio.
+  - Si la ruta no es escribible, la app ya no se cae: usa `/tmp/medfex` y
+    avisa en los logs (también efímero).
 
 - Despliega y copia la URL pública del backend, por ejemplo
   `https://tu-backend.example.com` (sin barra final).
@@ -101,6 +118,12 @@ Para que el navegador deje pasar las peticiones de Vercel al backend:
 
 ## 5. Si algo falla
 
+- **Render: «No open ports detected» y el proceso sale con
+  `EACCES: permission denied, mkdir '/data/medfex'`:** borra
+  `MEDFEX_BACKEND_PORT` (Render inyecta `PORT=10000`) y cambia
+  `MEDFEX_DATA_DIR` por una ruta escribible (disco persistente en
+  `/opt/render/project/src/data/medfex`, o `/opt/render/project/src/.medfex-data`
+  efímero para el MVP). Después, *Manual Deploy → Deploy latest commit*.
 - **La web carga pero no conecta / errores 401:** el backend no está en modo
   `MEDFEX_AUTH=none`, o la web tiene un `VITE_MEDFEX_TOKEN` puesto. Revisa las
   variables de ambos lados y redespliega.

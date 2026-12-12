@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { homedir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { randomBytes } from "node:crypto"
 import type { BackendConfig } from "../../types/config.js"
@@ -32,13 +32,22 @@ export class ConfigService {
   readonly config: BackendConfig
 
   constructor(overrides: Partial<BackendConfig> = {}) {
-    const dataDir = resolve(
+    const requestedDataDir = resolve(
       overrides.dataDir ??
         process.env.MEDFEX_DATA_DIR ??
         join(homedir(), ".local", "share", "medfex"),
     )
-    mkdirSync(dataDir, { recursive: true })
-    mkdirSync(join(dataDir, "campaigns"), { recursive: true })
+    const ensureDataDir = (candidate: string): string | null => {
+      try {
+        mkdirSync(candidate, { recursive: true })
+        mkdirSync(join(candidate, "campaigns"), { recursive: true })
+        return candidate
+      } catch {
+        return null
+      }
+    }
+    const dataDir = ensureDataDir(requestedDataDir) ?? ensureDataDir(join(tmpdir(), "medfex")) ?? ensureDataDir(join(process.cwd(), ".medfex-data")) ?? requestedDataDir
+    if (dataDir !== requestedDataDir) configLog.warn(`MEDFEX_DATA_DIR ${requestedDataDir} no es escribible; uso ${dataDir} (efímero: las campañas se perderán al reiniciar/desplegar si no montas un disco persistente ahí)`)
 
     const envToken = process.env.MEDFEX_BACKEND_TOKEN?.trim()
     const auth: BackendConfig["auth"] = overrides.auth ?? ((process.env.MEDFEX_AUTH ?? "").trim().toLowerCase() === "none" ? "none" : "token")
