@@ -1,4 +1,4 @@
-import { api } from "./transport"
+import { api, inTauri } from "./transport"
 import { createLogger } from "./logger"
 
 const catalogLog = createLogger("catalog")
@@ -8,6 +8,14 @@ export const catalogService = {
   health: (timeoutMs?: number) => api.get<BackendHealth>("/health", { timeoutMs }),
 
   backendStatus: async (): Promise<BackendStatus> => {
+    if (!inTauri()) {
+      try {
+        const health = await api.get<BackendHealth>("/health")
+        return { running: true, ready: health.ok, transport: "http" }
+      } catch {
+        return { running: false, ready: false, transport: "http" }
+      }
+    }
     catalogLog.info("pidiendo backend_status a Tauri")
     const { invoke } = await import("@tauri-apps/api/core")
     const status = await invoke<BackendStatus>("backend_status")

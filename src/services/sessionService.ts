@@ -1,5 +1,5 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event"
-import { api, BACKEND_IPC_UNAVAILABLE, inTauri } from "./transport"
+import { api, inTauri, medfexApiBaseUrl, medfexApiToken } from "./transport"
 import { createLogger, errorMessage } from "./logger"
 import type { AppEventEnvelope, BackendSession, ModelRefDTO, PermissionRequestDTO, VisibleChatMessage, ActivityPhase } from "../types/backend"
 
@@ -39,8 +39,46 @@ export const sessionService = {
 
   async onEvent(handler: (event: AppEventEnvelope) => void): Promise<UnlistenFn> {
     if (!inTauri()) {
-      sessionLog.error("sin Tauri no hay eventos en vivo: el backend emite por IPC a Rust y Rust los reenvía con opencode://event, sin SSE ni HTTP")
-      throw new Error(BACKEND_IPC_UNAVAILABLE)
+      sessionLog.info("suscribiendo a eventos en vivo por SSE HTTP")
+      const controller = new AbortController()
+      const token = medfexApiToken()
+      void (async () => {
+        try {
+          const res = await fetch(`${medfexApiBaseUrl()}/api/events`, {
+            headers: token ? { authorization: `Bearer ${token}` } : {},
+            signal: controller.signal,
+          })
+          if (!res.ok || !res.body) throw new Error(`SSE HTTP -> ${res.status}`)
+          const reader = res.body.getReader()
+          const decoder = new TextDecoder()
+          let buffer = ""
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            buffer += decoder.decode(value, { stream: true })
+            let separator = buffer.indexOf("\n\n")
+            while (separator >= 0) {
+              const block = buffer.slice(0, separator)
+              buffer = buffer.slice(separator + 2)
+              for (const line of block.split("\n")) {
+                if (!line.startsWith("data:")) continue
+                const raw = line.slice(5).trim()
+                if (!raw) continue
+                try {
+                  const envelope = JSON.parse(raw) as AppEventEnvelope
+                  if (envelope && typeof envelope === "object" && envelope.event != null) handler(envelope)
+                } catch {
+                  sessionLog.warn("evento SSE no válido ignorado")
+                }
+              }
+              separator = buffer.indexOf("\n\n")
+            }
+          }
+        } catch (err) {
+          if (!controller.signal.aborted) sessionLog.error("se cortó el stream SSE HTTP", errorMessage(err))
+        }
+      })()
+      return () => controller.abort()
     }
     sessionLog.info("suscribiendo a eventos en vivo opencode://event")
     try {

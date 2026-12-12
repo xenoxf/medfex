@@ -49,7 +49,9 @@ export class ConfigService {
       ? transportEnv
       : process.stdin.isTTY ? "http" : "ipc"
 
-    const portRaw = overrides.port ?? Number(process.env.MEDFEX_BACKEND_PORT ?? 47631)
+    const corsOrigins = (overrides.corsOrigins ?? (process.env.MEDFEX_CORS_ORIGINS ?? "").split(",")).map((origin) => origin.trim().replace(/\/+$/, "")).filter(Boolean)
+    const portEnv = process.env.MEDFEX_BACKEND_PORT?.trim() || process.env.PORT?.trim() || ""
+    const portRaw = overrides.port ?? Number(portEnv || 47631)
     const port = Number.isInteger(portRaw) && portRaw >= 0 && portRaw <= 65535 ? portRaw : 47631
     const logLevelRaw = (overrides.logLevel ?? process.env.MEDFEX_LOG_LEVEL ?? "").toLowerCase()
     const logLevel = (["debug", "info", "warn", "error"].includes(logLevelRaw) ? logLevelRaw : "warn") as BackendConfig["logLevel"]
@@ -58,6 +60,7 @@ export class ConfigService {
       port,
       host: overrides.host ?? process.env.MEDFEX_BACKEND_HOST ?? "127.0.0.1",
       token,
+      corsOrigins,
       dataDir,
       databasePath: overrides.databasePath ?? join(dataDir, "opencode.db"),
       campaignsDir: overrides.campaignsDir ?? join(dataDir, "campaigns"),

@@ -7,6 +7,8 @@ export interface BackendConfig {
 
   token: string
 
+  corsOrigins?: string[]
+
   dataDir: string
 
   databasePath: string

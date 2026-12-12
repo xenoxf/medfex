@@ -56,7 +56,7 @@ export class ApiServer {
 
   private corsHeaders(req: IncomingMessage): Record<string, string> {
     const origin = req.headers.origin ?? ""
-    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) || (this.config.corsOrigins ?? []).includes(origin.replace(/\/+$/, ""))) {
       return {
         "access-control-allow-origin": origin,
         "access-control-allow-headers": "authorization, content-type",
@@ -98,10 +98,20 @@ export class ApiServer {
     }
   }
 
-  private authorized(req: IncomingMessage): boolean {
-    const expected = Buffer.from(`Bearer ${this.config.token}`, "utf8")
-    const received = Buffer.from(req.headers.authorization ?? "", "utf8")
-    return received.length === expected.length && timingSafeEqual(received, expected)
+  private tokenMatches(candidate: string, expected: string): boolean {
+    const received = Buffer.from(candidate, "utf8")
+    const wanted = Buffer.from(expected, "utf8")
+    return received.length === wanted.length && timingSafeEqual(received, wanted)
+  }
+
+  private authorized(req: IncomingMessage, pathname: string, searchParams: URLSearchParams): boolean {
+    const header = req.headers.authorization ?? ""
+    if (header.startsWith("Bearer ") && this.tokenMatches(header.slice(7), this.config.token)) return true
+    if (pathname === "/api/events") {
+      const queryToken = searchParams.get("token")
+      if (queryToken && this.tokenMatches(queryToken, this.config.token)) return true
+    }
+    return false
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -118,7 +128,7 @@ export class ApiServer {
         const { status, payload } = await this.dispatcher.dispatch({ method: "GET", path: "/health" })
         return this.sendJson(req, res, status, payload)
       }
-      if (!this.authorized(req)) {
+      if (!this.authorized(req, pathname, url.searchParams)) {
         httpLog.warn(`rechazada petición sin token válido: ${req.method ?? "?"} ${pathname}`)
         return this.sendJson(req, res, 401, { error: { code: "UNAUTHORIZED", message: "Token inválido" } })
       }
