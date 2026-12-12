@@ -94,12 +94,21 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_ENV, 'EXPECTED_VERSION=' + expected + String.fromCharCode(10));
           "
       - name: Sidecar y frontend (externalBin y frontendDist para cargo check y el bundler)
+        shell: bash
         run: |
+          set -e
           pnpm run sidecar:build -- --mode=node-copy
           pnpm run build:frontend
+          ls src-tauri/binaries/
       - name: cargo check
         working-directory: src-tauri
         run: cargo check --locked
+      - name: Podar ELF que rompen linuxdeploy en el AppImage (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -e
+          find node_modules \( -name 'librust_pty*musl*.so' -o -name 'librust_pty_arm64.so' -o -name '.pnpm-workspace-state-v1.json' \) -print -delete || true
       - name: Build de Tauri (${{ matrix.bundles }})
         run: pnpm tauri build --bundles ${{ matrix.bundles }}
       - name: Empaquetar .app de macOS como tar.gz

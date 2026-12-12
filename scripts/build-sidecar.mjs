@@ -28,7 +28,7 @@ function detectTriple() {
 function runBackendBuild() {
   const candidates = isWindows ? ["pnpm.cmd", "npm.cmd"] : ["pnpm", "npm"]
   for (const bin of candidates) {
-    const result = spawnSync(bin, ["run", "backend:build"], { cwd: root, stdio: "inherit" })
+    const result = spawnSync(bin, ["run", "backend:build"], { cwd: root, stdio: "inherit", shell: isWindows })
     if (result.status === 0) return
     console.log(`[sidecar] ${bin} run backend:build falló; probando el siguiente gestor…`)
   }

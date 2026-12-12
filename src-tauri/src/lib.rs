@@ -246,25 +246,25 @@ fn ensure_worker(app: &AppHandle, state: &BackendState) -> Result<(), String> {
 fn install_macos_menu(app: &AppHandle) -> Result<(), String> {
     use tauri::menu::{MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
     let app_menu = SubmenuBuilder::new(app, "Medfex")
-        .item(&PredefinedMenuItem::about(app, None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::about(app, None::<&str>, None).map_err(|e| e.to_string())?)
         .separator()
-        .item(&PredefinedMenuItem::services(None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::services(app, None::<&str>).map_err(|e| e.to_string())?)
         .separator()
-        .item(&PredefinedMenuItem::hide(None::<&str>).map_err(|e| e.to_string())?)
-        .item(&PredefinedMenuItem::hide_others(None::<&str>).map_err(|e| e.to_string())?)
-        .item(&PredefinedMenuItem::show_all(None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::hide(app, None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::hide_others(app, None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::show_all(app, None::<&str>).map_err(|e| e.to_string())?)
         .separator()
-        .item(&PredefinedMenuItem::quit(None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::quit(app, None::<&str>).map_err(|e| e.to_string())?)
         .build()
         .map_err(|e| e.to_string())?;
     let edit_menu = SubmenuBuilder::new(app, "Edit")
-        .item(&PredefinedMenuItem::undo(None::<&str>).map_err(|e| e.to_string())?)
-        .item(&PredefinedMenuItem::redo(None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::undo(app, None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::redo(app, None::<&str>).map_err(|e| e.to_string())?)
         .separator()
-        .item(&PredefinedMenuItem::cut(None::<&str>).map_err(|e| e.to_string())?)
-        .item(&PredefinedMenuItem::copy(None::<&str>).map_err(|e| e.to_string())?)
-        .item(&PredefinedMenuItem::paste(None::<&str>).map_err(|e| e.to_string())?)
-        .item(&PredefinedMenuItem::select_all(None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::cut(app, None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::copy(app, None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::paste(app, None::<&str>).map_err(|e| e.to_string())?)
+        .item(&PredefinedMenuItem::select_all(app, None::<&str>).map_err(|e| e.to_string())?)
         .build()
         .map_err(|e| e.to_string())?;
     let window_menu = SubmenuBuilder::new(app, "Window")
@@ -280,7 +280,7 @@ fn install_macos_menu(app: &AppHandle) -> Result<(), String> {
         .item(&window_menu)
         .build()
         .map_err(|e| e.to_string())?;
-    app.set_menu(menu).map_err(|e| e.to_string())
+    app.set_menu(menu).map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
