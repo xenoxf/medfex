@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import process from "node:process"
@@ -54,4 +54,21 @@ if (install.status !== 0) throw new Error(`npm install del worker falló (códig
 
 const sdkPkg = join(stage, "node_modules", "@opencode", "sdk", "package.json")
 if (!existsSync(sdkPkg)) throw new Error(`El staging no contiene @opencode/sdk en ${sdkPkg}`)
+
+function esElfQueRompeLinuxdeploy(nombre) {
+  return (nombre.startsWith("librust_pty") && nombre.includes("musl") && nombre.endsWith(".so")) || nombre === "librust_pty_arm64.so"
+}
+
+function podarStage(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const ruta = join(dir, entry.name)
+    if (entry.isDirectory()) podarStage(ruta)
+    else if (entry.isFile() && esElfQueRompeLinuxdeploy(entry.name)) {
+      console.log(`[bundle] podando ${ruta} (linuxdeploy muere con su ldd)`)
+      rmSync(ruta)
+    }
+  }
+}
+
+podarStage(join(stage, "node_modules"))
 console.log("[bundle] staging listo: backend/dist + .opencode + node_modules plano (sin symlinks de pnpm)")
