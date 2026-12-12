@@ -407,6 +407,8 @@ test("ApiServer: GET / y HEAD / responden 200 sin auth (health check de Render)"
     assert.equal(health.status, 200)
     const sinCors = await fetch(`http://127.0.0.1:${port}/`, { headers: { origin: "https://sitio.example" } })
     assert.equal(sinCors.headers.get("access-control-allow-origin"), null)
+    const vercel = await fetch(`http://127.0.0.1:${port}/`, { headers: { origin: "https://medfex.vercel.app" } })
+    assert.equal(vercel.headers.get("access-control-allow-origin"), "https://medfex.vercel.app")
   } finally {
     await api.stop()
   }

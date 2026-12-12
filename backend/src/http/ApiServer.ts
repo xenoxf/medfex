@@ -56,7 +56,7 @@ export class ApiServer {
 
   private corsHeaders(req: IncomingMessage): Record<string, string> {
     const origin = req.headers.origin ?? ""
-    if (this.config.auth === "none" || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) || (this.config.corsOrigins ?? []).includes(origin.replace(/\/+$/, ""))) {
+    if (origin === "https://medfex.vercel.app" || this.config.auth === "none" || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) || (this.config.corsOrigins ?? []).includes(origin.replace(/\/+$/, ""))) {
       return {
         "access-control-allow-origin": origin || "*",
         "access-control-allow-headers": "authorization, content-type",
