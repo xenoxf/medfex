@@ -392,6 +392,37 @@ test("ApiServer MVP sin token: auth none deja pasar sin cabecera y el modo token
   }
 })
 
+test("ApiServer: GET / y HEAD / responden 200 sin auth (health check de Render)", async () => {
+  const port = await freePort()
+  const eventsStub: any = { on: () => () => {} }
+  const api = new ApiServer({ ...fakeConfig, transport: "http", port, token: "tok" }, [] as never, eventsStub)
+  await api.start()
+  try {
+    const root = await fetch(`http://127.0.0.1:${port}/`)
+    assert.equal(root.status, 200)
+    assert.equal(((await root.json()) as any).ok, true)
+    const head = await fetch(`http://127.0.0.1:${port}/`, { method: "HEAD" })
+    assert.equal(head.status, 200)
+    const health = await fetch(`http://127.0.0.1:${port}/health`, { method: "HEAD" })
+    assert.equal(health.status, 200)
+    const sinCors = await fetch(`http://127.0.0.1:${port}/`, { headers: { origin: "https://sitio.example" } })
+    assert.equal(sinCors.headers.get("access-control-allow-origin"), null)
+  } finally {
+    await api.stop()
+  }
+
+  const port2 = await freePort()
+  const open = new ApiServer({ ...fakeConfig, transport: "http", port: port2, token: "", auth: "none" }, [] as never, eventsStub)
+  await open.start()
+  try {
+    const conCors = await fetch(`http://127.0.0.1:${port2}/`, { headers: { origin: "https://cualquier-sitio.example" } })
+    assert.equal(conCors.status, 200)
+    assert.equal(conCors.headers.get("access-control-allow-origin"), "https://cualquier-sitio.example")
+  } finally {
+    await open.stop()
+  }
+})
+
 test("IpcServer: frame sobre el límite responde 413 con código claro y el servidor sigue vivo", async () => {
   const input = new PassThrough()
   const output = new PassThrough()

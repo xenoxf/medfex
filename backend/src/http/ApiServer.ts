@@ -56,9 +56,9 @@ export class ApiServer {
 
   private corsHeaders(req: IncomingMessage): Record<string, string> {
     const origin = req.headers.origin ?? ""
-    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) || (this.config.corsOrigins ?? []).includes(origin.replace(/\/+$/, ""))) {
+    if (this.config.auth === "none" || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) || (this.config.corsOrigins ?? []).includes(origin.replace(/\/+$/, ""))) {
       return {
-        "access-control-allow-origin": origin,
+        "access-control-allow-origin": origin || "*",
         "access-control-allow-headers": "authorization, content-type",
         "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
       }
@@ -125,8 +125,14 @@ export class ApiServer {
         res.end()
         return
       }
-      if (req.method === "GET" && pathname === "/health") {
+      if ((req.method === "GET" || req.method === "HEAD") && (pathname === "/health" || pathname === "/")) {
         const { status, payload } = await this.dispatcher.dispatch({ method: "GET", path: "/health" })
+        if (req.method === "HEAD") {
+          const body = JSON.stringify(payload)
+          res.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(body), ...this.corsHeaders(req) })
+          res.end()
+          return
+        }
         return this.sendJson(req, res, status, payload)
       }
       if (!this.authorized(req, pathname, url.searchParams)) {
