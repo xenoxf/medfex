@@ -114,9 +114,14 @@ jobs:
       - name: Empaquetar .app de macOS como tar.gz
         if: runner.os == 'macOS'
         run: |
-          APP_PATH="$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)"
-          test -n "$APP_PATH"
-          tar -czf "src-tauri/target/release/bundle/macos/Medfex-${EXPECTED_VERSION}-macos-aarch64.app.tar.gz" -C "$(dirname "$APP_PATH")" "$(basename "$APP_PATH")"
+          DMG_PATH="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' -type f | head -n 1)"
+          test -n "$DMG_PATH"
+          MOUNT_POINT="$(mktemp -d)"
+          hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT_POINT" "$DMG_PATH" >/dev/null
+          APP_NAME="$(find "$MOUNT_POINT" -maxdepth 1 -name '*.app' -exec basename {} \; | head -n 1)"
+          test -n "$APP_NAME"
+          tar -czf "src-tauri/target/release/bundle/macos/Medfex-${EXPECTED_VERSION}-macos-aarch64.app.tar.gz" -C "$MOUNT_POINT" "$APP_NAME"
+          hdiutil detach "$MOUNT_POINT" -force >/dev/null 2>&1 || true
       - name: Smoke test del instalador (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

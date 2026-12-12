@@ -43,12 +43,15 @@ find_binary() {
   find "$root_dir" -type f -name "medfex" | head -n 1
 }
 
-DEB="$(find "$BUNDLE_DIR/deb" -name '*.deb' -type f | head -n 1)"
-RPM_FILE="$(find "$BUNDLE_DIR/rpm" -name '*.rpm' -type f | head -n 1)"
-APPIMAGE="$(find "$BUNDLE_DIR/appimage" -name '*.AppImage' -type f | head -n 1)"
+DEB="$(find "$BUNDLE_DIR/deb" -maxdepth 1 -name '*.deb' -type f | head -n 1)"
+RPM_FILE="$(find "$BUNDLE_DIR/rpm" -maxdepth 1 -name '*.rpm' -type f | head -n 1)"
+APPIMAGE="$(find "$BUNDLE_DIR/appimage" -maxdepth 1 -name '*.AppImage' -type f | head -n 1)"
 [ -n "$DEB" ] || fail "no se generó ningún .deb en $BUNDLE_DIR/deb"
 [ -n "$RPM_FILE" ] || fail "no se generó ningún .rpm en $BUNDLE_DIR/rpm"
 [ -n "$APPIMAGE" ] || fail "no se generó ningún .AppImage en $BUNDLE_DIR/appimage"
+DEB="$(realpath "$DEB")"
+RPM_FILE="$(realpath "$RPM_FILE")"
+APPIMAGE="$(realpath "$APPIMAGE")"
 
 echo "[smoke-linux] paquetes: deb=$DEB rpm=$RPM_FILE appimage=$APPIMAGE"
 
